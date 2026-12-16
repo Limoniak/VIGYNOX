@@ -125,8 +125,23 @@ Map<String, Object> frigateApi(double now) {
         'data': {'label': 'person'},
       },
     ],
-    '/api/exports': <Object>[],
-    '/api/cases': <Object>[],
+    '/api/exports': [
+      {
+        'id': 'porte_x1',
+        'camera': 'porte',
+        'name': 'Visite',
+        'date': now - 3600,
+        'video_path': '/media/frigate/exports/porte_x1.mp4',
+        'thumb_path': '/media/frigate/exports/porte_x1.webp',
+        'in_progress': false,
+        'export_case': 'c1',
+      },
+      {'id': 'cour_x2', 'camera': 'cour', 'name': '', 'date': now - 60, 'in_progress': true},
+    ],
+    '/api/cases': [
+      {'id': 'c1', 'name': 'Livraisons', 'description': 'Colis'},
+    ],
+    '/api/config/raw': jsonEncode('mqtt:\n  enabled: false\ncameras:\n  porte: {}\n'),
   };
 }
 
@@ -244,5 +259,52 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     expect(requests, containsAll(['/api/config', '/api/stats', '/api/review', '/api/timeline']));
+  });
+
+  testWidgets('les sous-écrans affichent les données', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+
+    Future<void> back() async {
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await settle(tester);
+    }
+
+    await tester.tap(find.byTooltip('Groupes de caméras'));
+    await settle(tester);
+    expect(find.text('exterieur'), findsOneWidget);
+    expect(find.text('porte, cour'), findsOneWidget);
+    await back();
+
+    await tester.tap(find.text('Explore').last);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Exports'));
+    await settle(tester);
+    expect(find.text('Livraisons'), findsWidgets, reason: 'dossier');
+    expect(find.textContaining('cour'), findsWidgets, reason: 'export hors dossier');
+    await back();
+
+    await tester.tap(find.text('Santé').last);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Configuration de Frigate'));
+    await settle(tester);
+    expect(find.textContaining('mqtt:'), findsOneWidget);
+    await back();
+
+    await tester.tap(find.text('Serveurs').last);
+    await settle(tester);
+    await tester.tap(find.text('Règles de notification'));
+    await settle(tester);
+    await back();
+    await tester.tap(find.text('Maison').last);
+    await settle(tester);
+    expect(find.textContaining('127.0.0.1'), findsWidgets, reason: 'fiche du serveur');
+    await back();
+
+    await tester.pumpWidget(const SizedBox());
   });
 }
