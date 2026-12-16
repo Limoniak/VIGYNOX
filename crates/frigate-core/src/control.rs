@@ -132,17 +132,49 @@ impl ServerConn {
         out
     }
 
-    /// POST/PATCH JSON. Un 2xx suffit : la réponse n'est pas lue.
-    pub async fn write_json(&self, method: Method, path: &str, body: &serde_json::Value) -> Result<(), Error> {
+    /// Requête JSON d'écriture. Renvoie le corps JSON de la réponse (`null` s'il est vide ou non JSON).
+    pub async fn write_json(&self, method: Method, path: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
         let bytes = serde_json::to_vec(body)?;
-        self.send(method, path, move |r| {
-            r.header(reqwest::header::CONTENT_TYPE, "application/json")
-                .body(bytes.clone())
-                .timeout(Duration::from_secs(20))
+        let resp = self
+            .send(method, path, move |r| {
+                r.header(reqwest::header::CONTENT_TYPE, "application/json")
+                    .body(bytes.clone())
+                    .timeout(Duration::from_secs(20))
+            })
+            .await?;
+        let raw = crate::net::read_limited(resp, 4 << 20).await?;
+        Ok(serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null))
+    }
+
+    /// Envoi d'un fichier en `multipart/form-data` (champ `file`), ex. photo d'un visage.
+    pub async fn upload(&self, path: &str, file_name: &str, mime: &str, data: Vec<u8>) -> Result<(), Error> {
+        let (file_name, mime) = (file_name.to_owned(), mime.to_owned());
+        self.send(Method::POST, path, move |r| {
+            // Un formulaire ne se clone pas : on le refait à chaque tentative.
+            let part = reqwest::multipart::Part::bytes(data.clone()).file_name(file_name.clone());
+            let part = part.mime_str(&mime).unwrap_or_else(|_| reqwest::multipart::Part::bytes(data.clone()));
+            r.multipart(reqwest::multipart::Form::new().part("file", part)).timeout(Duration::from_secs(60))
         })
         .await?;
         Ok(())
     }
+}
+
+/// Segment de chemin sûr pour un nom venu de Frigate ou de l'utilisateur (visage, modèle, fichier) :
+/// refuse `.`, `..`, `/`, `\\` et les caractères de contrôle, puis encode le reste en pourcentage.
+pub fn segment(s: &str) -> Result<String, Error> {
+    if s.is_empty() || s == "." || s == ".." || s.len() > 255 || s.chars().any(|c| c == '/' || c == '\\' || c.is_control()) {
+        return Err(bad("nom"));
+    }
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    Ok(out)
 }
 
 /// `camera_activity[camera].config` → état de chaque bascule connue (absent si Frigate ne la donne pas).
@@ -173,6 +205,17 @@ mod tests {
         assert!(ptz_command("porte", "preset_").is_err());
         assert!(ptz_command("porte", "move_relative_0.1_0.1").is_err());
         assert!(ptz_command("porte", "preset_a\nb").is_err());
+    }
+
+    #[test]
+    fn segments_are_encoded_and_cannot_escape() {
+        assert_eq!(segment("Alice_B").unwrap(), "Alice_B");
+        assert_eq!(segment("Jean Pierre").unwrap(), "Jean%20Pierre");
+        assert_eq!(segment("é").unwrap(), "%C3%A9");
+        assert_eq!(segment("a%2F").unwrap(), "a%252F");
+        for bad in ["", ".", "..", "a/b", "a\\b", "a\nb"] {
+            assert!(segment(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

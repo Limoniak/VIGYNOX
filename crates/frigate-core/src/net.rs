@@ -466,7 +466,7 @@ fn classify(route: Route, resp: Response) -> Result<Response, Error> {
     Ok(resp)
 }
 
-async fn read_limited(mut resp: Response, max: usize) -> Result<Vec<u8>, Error> {
+pub(crate) async fn read_limited(mut resp: Response, max: usize) -> Result<Vec<u8>, Error> {
     if resp.content_length().is_some_and(|l| l > max as u64) {
         return Err(Error::TooLarge);
     }

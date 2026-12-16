@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
+import 'classification.dart';
+import 'faces.dart';
+import 'player.dart';
 import 'review.dart';
 import 'servers.dart' show describeError;
 import 'src/rust/api/browse.dart';
@@ -68,6 +71,25 @@ class _ExploreScreenState extends State<ExploreScreen> {
               icon: const Icon(Icons.video_library_outlined),
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExportsScreen(server: server))),
+            ),
+          if (server != null)
+            PopupMenuButton<int>(
+              tooltip: 'Plus',
+              onSelected: (i) => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => i == 0 ? FaceLibraryScreen(server: server) : ClassificationScreen(server: server),
+                ),
+              ),
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 0,
+                  child: ListTile(leading: Icon(Icons.face), title: Text('Visages')),
+                ),
+                PopupMenuItem(
+                  value: 1,
+                  child: ListTile(leading: Icon(Icons.category_outlined), title: Text('Classification')),
+                ),
+              ],
             ),
         ],
       ),
@@ -356,6 +378,7 @@ class EventScreen extends StatelessWidget {
                       builder: (_) => VodScreen(
                         title: eventTitle(e),
                         subtitle: when,
+                        startTime: e.startTime - clipPadding,
                         url: reviewClipUrl(
                           serverId: server.id,
                           camera: e.camera,

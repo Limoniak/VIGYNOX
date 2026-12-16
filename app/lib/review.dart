@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:video_player/video_player.dart';
 
 import 'actions.dart';
-import 'servers.dart' show describeError, platform;
+import 'motion.dart';
+import 'player.dart';
+import 'servers.dart' show describeError;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -163,6 +164,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
       appBar: AppBar(
         title: widget.title,
         actions: [
+          if (server != null)
+            IconButton(
+              tooltip: 'Mouvement',
+              icon: const Icon(Icons.timeline),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => MotionScreen(server: server))),
+            ),
           if (server != null && _items.isNotEmpty)
             IconButton(
               tooltip: 'Tout marquer comme vu',
@@ -439,175 +447,6 @@ class _Tag extends StatelessWidget {
   );
 }
 
-/// Lecteur vidéo (HLS Frigate ou MP4 d'export) via le proxy du core, avec ses commandes.
-/// Garde l'écran allumé pendant la lecture. Pincer pour zoomer.
-class VodPlayer extends StatefulWidget {
-  const VodPlayer({super.key, required this.url, this.hls = true});
-  final String url;
-  final bool hls;
-
-  @override
-  State<VodPlayer> createState() => _VodPlayerState();
-}
-
-class _VodPlayerState extends State<VodPlayer> {
-  VideoPlayerController? _video;
-  Object? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    platform.invokeMethod('keepScreenOn', true);
-    _open();
-  }
-
-  @override
-  void didUpdateWidget(VodPlayer old) {
-    super.didUpdateWidget(old);
-    if (old.url != widget.url) _open();
-  }
-
-  Future<void> _open() async {
-    final old = _video;
-    _video = null;
-    setState(() => _error = null);
-    await old?.dispose();
-    try {
-      final video = VideoPlayerController.networkUrl(
-        Uri.parse(widget.url),
-        formatHint: widget.hls ? VideoFormat.hls : null,
-      );
-      _video = video;
-      await video.initialize();
-      await video.play();
-      if (mounted) setState(() {});
-    } catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
-  }
-
-  @override
-  void dispose() {
-    platform.invokeMethod('keepScreenOn', false);
-    _video?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final video = _video;
-    if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              describeError(_error!),
-              style: const TextStyle(color: Colors.white),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            FilledButton.tonal(onPressed: _open, child: const Text('Réessayer')),
-          ],
-        ),
-      );
-    }
-    if (video == null || !video.value.isInitialized) return const Center(child: CircularProgressIndicator());
-    return Column(
-      children: [
-        Expanded(
-          child: InteractiveViewer(
-            maxScale: 6,
-            child: Center(
-              child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
-            ),
-          ),
-        ),
-        VideoProgressIndicator(video, allowScrubbing: true, padding: const EdgeInsets.symmetric(horizontal: 16)),
-        ValueListenableBuilder(
-          valueListenable: video,
-          builder: (context, v, _) => Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(_clock(v.position), style: const TextStyle(color: Colors.white70)),
-              IconButton(
-                tooltip: 'Reculer de 10 s',
-                color: Colors.white,
-                onPressed: () => video.seekTo(v.position - const Duration(seconds: 10)),
-                icon: const Icon(Icons.replay_10),
-              ),
-              IconButton.filled(
-                tooltip: v.isPlaying ? 'Pause' : 'Lecture',
-                iconSize: 32,
-                onPressed: v.isPlaying ? video.pause : video.play,
-                icon: Icon(v.isPlaying ? Icons.pause : Icons.play_arrow),
-              ),
-              IconButton(
-                tooltip: 'Avancer de 10 s',
-                color: Colors.white,
-                onPressed: () => video.seekTo(v.position + const Duration(seconds: 10)),
-                icon: const Icon(Icons.forward_10),
-              ),
-              TextButton(
-                onPressed: () => video.setPlaybackSpeed(_nextSpeed(v.playbackSpeed)),
-                child: Text(
-                  '×${v.playbackSpeed.toStringAsFixed(v.playbackSpeed % 1 == 0 ? 0 : 1)}',
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-}
-
-const _speeds = [1.0, 2.0, 4.0, 8.0, 0.5];
-double _nextSpeed(double current) => _speeds[(_speeds.indexOf(current) + 1) % _speeds.length];
-
-String _clock(Duration d) {
-  final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
-}
-
-/// Écran noir plein écran avec un lecteur : enregistrements, clips d'objets, exports.
-class VodScreen extends StatelessWidget {
-  const VodScreen({
-    super.key,
-    required this.title,
-    required this.subtitle,
-    required this.url,
-    this.hls = true,
-    this.actions = const [],
-  });
-  final String title;
-  final String subtitle;
-  final String url;
-  final bool hls;
-  final List<Widget> actions;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    appBar: AppBar(
-      backgroundColor: Colors.transparent,
-      foregroundColor: Colors.white,
-      title: Text(title),
-      actions: actions,
-      bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(20),
-        child: Text(subtitle, style: const TextStyle(color: Colors.white70)),
-      ),
-    ),
-    body: SafeArea(
-      child: VodPlayer(url: url, hls: hls),
-    ),
-  );
-}
-
 /// Clip d'une review (HLS des enregistrements Frigate), avec son résumé et ses objets suivis.
 class ClipPlayerScreen extends StatefulWidget {
   const ClipPlayerScreen({super.key, required this.server, required this.review, this.reviewed, this.onChanged});
@@ -702,7 +541,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
     final r = widget.review;
     final start = localTime(r.startTime);
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-    final player = VodPlayer(url: _url);
+    final player = VodPlayer(url: _url, startTime: widget.review.startTime - clipPadding);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: landscape
@@ -725,7 +564,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
             ? player // paysage : la vidéo seule, en grand
             : Column(
                 children: [
-                  SizedBox(height: MediaQuery.sizeOf(context).width * 9 / 16 + 72, child: player),
+                  SizedBox(height: MediaQuery.sizeOf(context).width * 9 / 16, child: player),
                   Expanded(
                     child: _Details(server: widget.server, review: r, events: _events),
                   ),

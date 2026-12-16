@@ -15,11 +15,50 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private companion object {
         const val REQ_NOTIFICATIONS = 1
+        const val REQ_PICK_IMAGE = 2
+        const val MAX_IMAGE = 20 * 1024 * 1024
     }
 
     private var channel: MethodChannel? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var pendingWatch: MethodChannel.Result? = null
+    private var pendingPick: MethodChannel.Result? = null
+
+    private fun pickImage(result: MethodChannel.Result) {
+        pendingPick?.success(null)
+        pendingPick = result
+        val intent = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+        } else {
+            Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        startActivityForResult(intent, REQ_PICK_IMAGE)
+    }
+
+    @Deprecated("FlutterActivity n'est pas une ComponentActivity : pas d'API Activity Result.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PICK_IMAGE) return
+        val result = pendingPick ?: return
+        pendingPick = null
+        val uri = data?.data.takeIf { resultCode == RESULT_OK } ?: return result.success(null)
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                val buf = java.io.ByteArrayOutputStream()
+                val chunk = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(chunk)
+                    if (n < 0) break
+                    buf.write(chunk, 0, n)
+                    if (buf.size() > MAX_IMAGE) throw java.io.IOException("image trop lourde (20 Mo max)")
+                }
+                buf.toByteArray()
+            }
+            result.success(bytes)
+        } catch (e: Exception) {
+            result.error("pick", e.message, null)
+        }
+    }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -42,9 +81,11 @@ class MainActivity : FlutterActivity() {
                     CookieManager.getInstance().flush()
                     result.success(null)
                 }
-                // Direct et clips : l'écran ne s'éteint pas pendant la lecture.
                 // Fuseau IANA, pour les jours et heures des enregistrements Frigate.
                 "timezone" -> result.success(java.util.TimeZone.getDefault().id)
+                // Photo d'un visage : sélecteur système, sans permission de stockage.
+                "pickImage" -> pickImage(result)
+                // Direct et clips : l'écran ne s'éteint pas pendant la lecture.
                 "keepScreenOn" -> {
                     if (call.arguments as Boolean) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

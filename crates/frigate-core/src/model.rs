@@ -181,6 +181,23 @@ pub struct FrigateConfig {
     pub cameras: BTreeMap<String, CameraConfig>,
     #[serde(default)]
     pub camera_groups: BTreeMap<String, CameraGroup>,
+    #[serde(default)]
+    pub classification: ClassificationConfig,
+    #[serde(default)]
+    pub face_recognition: Toggle,
+}
+
+/// `classification.custom` : modèles de classification personnalisés (nom → réglages).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ClassificationConfig {
+    #[serde(default)]
+    pub custom: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Toggle {
+    #[serde(default)]
+    pub enabled: bool,
 }
 
 /// Groupe de caméras de l'interface Frigate. `cameras` : liste, ou chaîne seule.

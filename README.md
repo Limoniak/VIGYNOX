@@ -14,9 +14,9 @@ Le téléphone n'envoie aucune commande à Frigate.
 
 | Onglet | Contenu |
 |---|---|
-| Live | Dernière image de chaque caméra, groupes de caméras Frigate ; direct en WebRTC, repli MP4, zoom au pincement ; enregistrements par jour et par heure ; réglages de la caméra (détection, enregistrement, captures, audio, alertes, suivi PTZ), commandes PTZ et presets, interphone |
-| Review | Alertes et détections par jour ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) ; marquer vu / non vu, tout marquer vu, exporter, supprimer |
-| Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip, suppression ; exports Frigate (lecture, renommage, suppression) |
+| Live | Dernière image de chaque caméra, groupes de caméras Frigate ; direct en WebRTC, repli MP4, zoom au pincement ; enregistrements par jour et par heure ; réglages de la caméra (détection, enregistrement, captures, audio, alertes, suivi PTZ), commandes PTZ et presets, interphone ; vue debug (calques Frigate, objets suivis en direct) |
+| Review | Alertes et détections par jour ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) ; marquer vu / non vu, tout marquer vu, exporter, supprimer ; vue Mouvement (image de chaque caméra au même instant, frise d'activité, lecture ×4 à ×16, mouvement suivant / précédent) et recherche de mouvement dans une zone |
+| Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip, suppression ; exports Frigate (lecture, renommage, suppression) ; visages (récents à trier, personnes, photo depuis le téléphone, renommer, déplacer, supprimer) ; classification (images récentes, catégories, entraînement) |
 | Santé | Redémarrage de Frigate (avec confirmation) |
 | Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible |
 | Serveurs | Serveurs, état de la surveillance, notifications et leurs règles |
@@ -77,6 +77,16 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
   - REST : `POST /api/reviews/viewed`, `POST /api/reviews/delete`, `DELETE /api/events/<id>`,
     `POST /api/export/<cam>/start/<t>/end/<t>`, `PATCH /api/export/<id>/rename`, `POST /api/exports/delete`.
   - Frigate réserve la plupart de ces actions au rôle admin : un compte viewer reçoit un message clair (403).
+- Mouvement : `/api/review/activity/motion?after&before&scale` (`{start_time, motion 0–100, camera}`),
+  image à un instant `/api/<cam>/recordings/<t>/snapshot.jpg`, recherche `POST /api/<cam>/search/motion` puis
+  `GET …/search/motion/<job>` (zone en points normalisés 0–1).
+- Debug : `/api/<cam>/latest.webp?bbox=1&zones=1&mask=1&motion=1&regions=1&paths=1&timestamp=1`.
+- Visages : `/api/faces` (dossier `train` = récents, fichiers `<event>-<horodatage>-<nom>-<score>.webp`),
+  `faces/train/<nom>/classify`, `faces/<nom>/delete|reclassify|rename|create|register`, `faces/reprocess` ;
+  images sous `/clips/faces/`.
+- Classification : modèles de `classification.custom`, `/api/classification/<modèle>/dataset|train`,
+  `dataset/categorize`, `train/delete`, `dataset/<catégorie>/delete|reclassify` ; images sous `/clips/<modèle>/`.
+- Tous les noms (visage, modèle, catégorie, fichier) sont encodés segment par segment ; `/`, `..` refusés.
 
 ## Validé sur un vrai serveur (déc. 2026, Pixel 9)
 
@@ -100,6 +110,10 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Champ `date` des exports : nombre attendu ; une date texte n'est pas affichée.
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.
 - Bascules, PTZ et redémarrage sur un vrai Frigate (compte admin), et refus propre avec un compte viewer.
+- Vue Mouvement sur une journée chargée (fluidité des images à ×16) ; recherche de mouvement (Frigate 0.18+).
+- Lecteur : heure réelle affichée (début du clip ±1 s selon le découpage des segments).
+- Visages : ajout d'une photo (multipart `file`), tri des récents ; classification : entraînement.
+- Ordre des images récentes de classification (tri par nom de fichier).
 - Interphone : dépend du retour audio (backchannel) de la caméra dans go2rtc ; permission micro demandée à l'usage.
 
 - Comportement de Pangolin sur une requête non authentifiée (302 attendu).

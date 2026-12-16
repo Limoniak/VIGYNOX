@@ -8,7 +8,7 @@ import 'core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `check_camera`, `check_ids`, `write`, `ws`
+// These functions are ignored because they are not marked as `pub`: `check_camera`, `check_ids`, `write_value`, `write`, `ws`
 
 /// État des bascules d'une caméra, dans l'ordre d'affichage. Absentes : non gérées par ce Frigate.
 Future<List<SwitchView>> cameraSwitches({

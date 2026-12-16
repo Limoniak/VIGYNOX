@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
+import 'player.dart';
 import 'review.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/browse.dart';
@@ -102,6 +103,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
           builder: (_) => VodScreen(
             title: widget.camera.name,
             subtitle: '${dayLabel(start, now)} · $label',
+            startTime: start.millisecondsSinceEpoch / 1000 - clipPadding,
             actions: [
               IconButton(
                 tooltip: 'Exporter cette heure vers Frigate',

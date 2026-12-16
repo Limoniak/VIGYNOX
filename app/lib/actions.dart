@@ -59,3 +59,117 @@ Future<void> exportRange(BuildContext context, ServerView server, String camera,
     'Export lancé : il apparaîtra dans Explore › Exports.',
   );
 }
+
+/// Choisit un nom existant ou en saisit un nouveau (visage, catégorie).
+Future<String?> chooseName(BuildContext context, String title, List<String> options, {String hint = 'Nouveau nom'}) {
+  final field = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 360,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final o in options) ListTile(title: Text(o), onTap: () => Navigator.pop(context, o)),
+            TextField(
+              controller: field,
+              decoration: InputDecoration(labelText: hint),
+              onSubmitted: (v) => Navigator.pop(context, v.trim().isEmpty ? null : v.trim()),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, field.text.trim().isEmpty ? null : field.text.trim()),
+          child: const Text('Valider'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Grille de petites images ; `onTap` reçoit l'index.
+class ImageGrid extends StatelessWidget {
+  const ImageGrid({super.key, required this.urls, required this.onTap, this.captions});
+  final List<String> urls;
+  final List<String>? captions;
+  final void Function(int) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 120,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
+      ),
+      itemCount: urls.length,
+      itemBuilder: (context, i) => Material(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => onTap(i),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.network(urls[i], fit: BoxFit.cover, cacheWidth: 240, errorBuilder: (_, _, _) => const SizedBox()),
+              if (captions != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: ColoredBox(
+                    color: Colors.black54,
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Text(
+                        captions![i],
+                        style: const TextStyle(color: Colors.white, fontSize: 11),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Feuille d'actions sous une image agrandie. Renvoie la valeur choisie.
+Future<T?> imageActions<T>(BuildContext context, String imageUrl, String title, List<(T, IconData, String)> items) {
+  return showModalBottomSheet<T>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
+            child: Image.network(imageUrl, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox()),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          for (final (value, icon, label) in items)
+            ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(context, value)),
+        ],
+      ),
+    ),
+  );
+}

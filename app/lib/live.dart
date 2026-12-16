@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'camera_controls.dart';
+import 'debug.dart';
 import 'recordings.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/browse.dart';
@@ -435,10 +436,16 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                 ? showCameraSwitches(context, widget.server, widget.camera)
                 : Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => RecordingsScreen(server: widget.server, camera: widget.camera),
+                      builder: (_) => i == 1
+                          ? RecordingsScreen(server: widget.server, camera: widget.camera)
+                          : DebugScreen(server: widget.server, camera: widget.camera),
                     ),
                   ),
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 2,
+                child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Vue debug')),
+              ),
               PopupMenuItem(
                 value: 0,
                 child: ListTile(leading: Icon(Icons.tune), title: Text('Réglages caméra')),

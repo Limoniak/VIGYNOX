@@ -9,6 +9,8 @@
 import 'api/browse.dart';
 import 'api/control.dart';
 import 'api/core.dart';
+import 'api/library.dart';
+import 'api/motion.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -50,6 +52,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
+  CameraActivityView dco_decode_camera_activity_view(dynamic raw);
+
+  @protected
   CameraGroupView dco_decode_camera_group_view(dynamic raw);
 
   @protected
@@ -57,6 +62,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CameraView dco_decode_camera_view(dynamic raw);
+
+  @protected
+  ClassCategory dco_decode_class_category(dynamic raw);
+
+  @protected
+  ClassificationModel dco_decode_classification_model(dynamic raw);
 
   @protected
   CoreError dco_decode_core_error(dynamic raw);
@@ -77,6 +88,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  FaceGroup dco_decode_face_group(dynamic raw);
+
+  @protected
+  FaceLibrary dco_decode_face_library(dynamic raw);
+
+  @protected
   HeaderEntry dco_decode_header_entry(dynamic raw);
 
   @protected
@@ -87,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  LibraryImage dco_decode_library_image(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
@@ -101,6 +121,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CameraView> dco_decode_list_camera_view(dynamic raw);
 
   @protected
+  List<ClassCategory> dco_decode_list_class_category(dynamic raw);
+
+  @protected
   List<DetectorHealth> dco_decode_list_detector_health(dynamic raw);
 
   @protected
@@ -110,13 +133,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ExportView> dco_decode_list_export_view(dynamic raw);
 
   @protected
+  List<FaceGroup> dco_decode_list_face_group(dynamic raw);
+
+  @protected
   List<HeaderEntry> dco_decode_list_header_entry(dynamic raw);
+
+  @protected
+  List<LibraryImage> dco_decode_list_library_image(dynamic raw);
+
+  @protected
+  List<LiveObject> dco_decode_list_live_object(dynamic raw);
+
+  @protected
+  List<MotionHit> dco_decode_list_motion_hit(dynamic raw);
+
+  @protected
+  List<MotionPoint> dco_decode_list_motion_point(dynamic raw);
+
+  @protected
+  List<double> dco_decode_list_prim_f_64_loose(dynamic raw);
+
+  @protected
+  Float64List dco_decode_list_prim_f_64_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RecentFace> dco_decode_list_recent_face(dynamic raw);
 
   @protected
   List<RecordingDayView> dco_decode_list_recording_day_view(dynamic raw);
@@ -143,6 +190,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WatchStatusView> dco_decode_list_watch_status_view(dynamic raw);
 
   @protected
+  LiveObject dco_decode_live_object(dynamic raw);
+
+  @protected
+  MotionHit dco_decode_motion_hit(dynamic raw);
+
+  @protected
+  MotionPoint dco_decode_motion_point(dynamic raw);
+
+  @protected
+  MotionSearchView dco_decode_motion_search_view(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -159,6 +218,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PtzInfo dco_decode_ptz_info(dynamic raw);
+
+  @protected
+  RecentFace dco_decode_recent_face(dynamic raw);
 
   @protected
   RecordingDayView dco_decode_recording_day_view(dynamic raw);
@@ -239,6 +301,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
+  CameraActivityView sse_decode_camera_activity_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CameraGroupView sse_decode_camera_group_view(SseDeserializer deserializer);
 
   @protected
@@ -246,6 +313,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CameraView sse_decode_camera_view(SseDeserializer deserializer);
+
+  @protected
+  ClassCategory sse_decode_class_category(SseDeserializer deserializer);
+
+  @protected
+  ClassificationModel sse_decode_classification_model(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CoreError sse_decode_core_error(SseDeserializer deserializer);
@@ -266,6 +341,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  FaceGroup sse_decode_face_group(SseDeserializer deserializer);
+
+  @protected
+  FaceLibrary sse_decode_face_library(SseDeserializer deserializer);
+
+  @protected
   HeaderEntry sse_decode_header_entry(SseDeserializer deserializer);
 
   @protected
@@ -276,6 +357,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  LibraryImage sse_decode_library_image(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
@@ -294,6 +378,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<CameraView> sse_decode_list_camera_view(SseDeserializer deserializer);
 
   @protected
+  List<ClassCategory> sse_decode_list_class_category(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DetectorHealth> sse_decode_list_detector_health(
     SseDeserializer deserializer,
   );
@@ -305,13 +394,39 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ExportView> sse_decode_list_export_view(SseDeserializer deserializer);
 
   @protected
+  List<FaceGroup> sse_decode_list_face_group(SseDeserializer deserializer);
+
+  @protected
   List<HeaderEntry> sse_decode_list_header_entry(SseDeserializer deserializer);
+
+  @protected
+  List<LibraryImage> sse_decode_list_library_image(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LiveObject> sse_decode_list_live_object(SseDeserializer deserializer);
+
+  @protected
+  List<MotionHit> sse_decode_list_motion_hit(SseDeserializer deserializer);
+
+  @protected
+  List<MotionPoint> sse_decode_list_motion_point(SseDeserializer deserializer);
+
+  @protected
+  List<double> sse_decode_list_prim_f_64_loose(SseDeserializer deserializer);
+
+  @protected
+  Float64List sse_decode_list_prim_f_64_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<RecentFace> sse_decode_list_recent_face(SseDeserializer deserializer);
 
   @protected
   List<RecordingDayView> sse_decode_list_recording_day_view(
@@ -346,6 +461,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiveObject sse_decode_live_object(SseDeserializer deserializer);
+
+  @protected
+  MotionHit sse_decode_motion_hit(SseDeserializer deserializer);
+
+  @protected
+  MotionPoint sse_decode_motion_point(SseDeserializer deserializer);
+
+  @protected
+  MotionSearchView sse_decode_motion_search_view(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -362,6 +489,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PtzInfo sse_decode_ptz_info(SseDeserializer deserializer);
+
+  @protected
+  RecentFace sse_decode_recent_face(SseDeserializer deserializer);
 
   @protected
   RecordingDayView sse_decode_recording_day_view(SseDeserializer deserializer);
@@ -450,6 +580,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_camera_activity_view(
+    CameraActivityView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_camera_group_view(
     CameraGroupView self,
     SseSerializer serializer,
@@ -460,6 +596,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_camera_view(CameraView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_class_category(ClassCategory self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_classification_model(
+    ClassificationModel self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_core_error(CoreError self, SseSerializer serializer);
@@ -483,6 +628,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_face_group(FaceGroup self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_face_library(FaceLibrary self, SseSerializer serializer);
+
+  @protected
   void sse_encode_header_entry(HeaderEntry self, SseSerializer serializer);
 
   @protected
@@ -493,6 +644,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_library_image(LibraryImage self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
@@ -516,6 +670,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_class_category(
+    List<ClassCategory> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_detector_health(
     List<DetectorHealth> self,
     SseSerializer serializer,
@@ -534,8 +694,50 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_face_group(
+    List<FaceGroup> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_header_entry(
     List<HeaderEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_library_image(
+    List<LibraryImage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_live_object(
+    List<LiveObject> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_motion_hit(
+    List<MotionHit> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_motion_point(
+    List<MotionPoint> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_f_64_loose(
+    List<double> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_f_64_strict(
+    Float64List self,
     SseSerializer serializer,
   );
 
@@ -545,6 +747,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_recent_face(
+    List<RecentFace> self,
     SseSerializer serializer,
   );
 
@@ -594,6 +802,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_live_object(LiveObject self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_motion_hit(MotionHit self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_motion_point(MotionPoint self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_motion_search_view(
+    MotionSearchView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -613,6 +836,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_ptz_info(PtzInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_recent_face(RecentFace self, SseSerializer serializer);
 
   @protected
   void sse_encode_recording_day_view(

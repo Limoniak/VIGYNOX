@@ -70,12 +70,22 @@ async fn ws(server_id: i64, topic: String, payload: String) -> Result<(), CoreEr
     run(async move { core.conn(server_id)?.ws_send(&topic, &payload).await }).await
 }
 
-async fn write(server_id: i64, method: Method, path: String, body: serde_json::Value) -> Result<(), CoreError> {
+pub(crate) async fn write(server_id: i64, method: Method, path: String, body: serde_json::Value) -> Result<(), CoreError> {
+    write_value(server_id, method, path, body).await.map(drop)
+}
+
+/// Comme `write`, en rendant la réponse JSON de Frigate.
+pub(crate) async fn write_value(
+    server_id: i64,
+    method: Method,
+    path: String,
+    body: serde_json::Value,
+) -> Result<serde_json::Value, CoreError> {
     let core = core()?;
     run(async move { core.conn(server_id)?.write_json(method, &path, &body).await }).await
 }
 
-fn check_camera(c: &str) -> Result<(), CoreError> {
+pub(crate) fn check_camera(c: &str) -> Result<(), CoreError> {
     if valid_camera(c) { Ok(()) } else { Err(Error::Config("nom de caméra invalide".into()).into()) }
 }
 
