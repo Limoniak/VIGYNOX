@@ -88,6 +88,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     _generation++;
     setState(() {
       _items.clear();
+      _selected.clear(); // ids de l'ancienne liste, voire d'un autre serveur
       _loading = false;
       _done = widget.server == null;
       _error = null;

@@ -125,26 +125,28 @@ Future<void> shareMedia(BuildContext context, String url, String name, String mi
 /// Média proposé au partage : libellé (« la capture »), URL locale, nom de fichier, type MIME.
 typedef MediaFile = ({String what, String url, String name, String mime});
 
-/// Menu « Partager / Enregistrer » d'un ou plusieurs médias.
-Widget mediaMenu(List<MediaFile> files) => Builder(
-  builder: (context) => PopupMenuButton<(MediaFile, bool)>(
-    tooltip: 'Partager ou enregistrer',
-    icon: const Icon(Icons.share_outlined),
-    onSelected: (c) => shareMedia(context, c.$1.url, c.$1.name, c.$1.mime, save: c.$2),
-    itemBuilder: (_) => [
-      for (final f in files) ...[
-        PopupMenuItem(
-          value: (f, false),
-          child: ListTile(leading: const Icon(Icons.share_outlined), title: Text('Partager ${f.what}')),
+/// Menu « Partager / Enregistrer » d'un ou plusieurs médias ; rien sans média.
+Widget mediaMenu(List<MediaFile> files) => files.isEmpty
+    ? const SizedBox.shrink()
+    : Builder(
+        builder: (context) => PopupMenuButton<(MediaFile, bool)>(
+          tooltip: 'Partager ou enregistrer',
+          icon: const Icon(Icons.share_outlined),
+          onSelected: (c) => shareMedia(context, c.$1.url, c.$1.name, c.$1.mime, save: c.$2),
+          itemBuilder: (_) => [
+            for (final f in files) ...[
+              PopupMenuItem(
+                value: (f, false),
+                child: ListTile(leading: const Icon(Icons.share_outlined), title: Text('Partager ${f.what}')),
+              ),
+              PopupMenuItem(
+                value: (f, true),
+                child: ListTile(leading: const Icon(Icons.download_outlined), title: Text('Enregistrer ${f.what}')),
+              ),
+            ],
+          ],
         ),
-        PopupMenuItem(
-          value: (f, true),
-          child: ListTile(leading: const Icon(Icons.download_outlined), title: Text('Enregistrer ${f.what}')),
-        ),
-      ],
-    ],
-  ),
-);
+      );
 
 /// Saisie d'un texte (une ligne ou plusieurs). Rend le texte, éventuellement vide, ou null si annulé.
 Future<String?> editText(
