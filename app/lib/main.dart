@@ -58,6 +58,9 @@ class FrigateApp extends StatelessWidget {
         const seed = Color(0xFF3B6FB6);
         return MaterialApp(
           title: 'Frigate Mobile',
+          // Textes système (calendrier, copier/coller…) en français, sinon dans la langue du téléphone si fournie.
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('fr'), Locale('en')],
           theme: _theme(light ?? ColorScheme.fromSeed(seedColor: seed)),
           darkTheme: _theme(dark ?? ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark)),
           home: const Shell(),

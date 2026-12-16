@@ -26,6 +26,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   String? _camera;
   String? _label;
   String _query = '';
+  // Fin du jour choisi (secondes Unix) : la liste commence là.
+  DateTime? _day;
   List<CameraView> _cameras = [];
   int _generation = 0;
 
@@ -41,6 +43,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (widget.server?.id != old.server?.id) {
       _camera = _label = null;
       _query = '';
+      _day = null;
       _loadCameras();
     }
   }
@@ -130,6 +133,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _day == null
+                              ? ActionChip(
+                                  avatar: const Icon(Icons.calendar_today_outlined, size: 18),
+                                  label: const Text('Date'),
+                                  onPressed: _pickDay,
+                                )
+                              : InputChip(
+                                  avatar: const Icon(Icons.calendar_today, size: 18),
+                                  label: Text('Jusqu\'au ${MaterialLocalizations.of(context).formatShortDate(_day!)}'),
+                                  selected: true,
+                                  onPressed: _pickDay,
+                                  deleteButtonTooltipMessage: 'Retirer la date',
+                                  onDeleted: () => _set(() => _day = null),
+                                ),
+                        ),
                         _chip('Toutes les caméras', _camera == null, () => _set(() => _camera = null)),
                         for (final c in _cameras) _chip(c.name, _camera == c.name, () => _set(() => _camera = c.name)),
                       ],
@@ -155,12 +175,36 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         ? (before == null
                               ? searchEvents(serverId: server.id, query: _query, limit: 50)
                               : Future.value(<EventView>[])) // la recherche n'est pas paginée
-                        : listEvents(serverId: server.id, camera: _camera, label: _label, before: before, limit: 50),
+                        : listEvents(
+                            serverId: server.id,
+                            camera: _camera,
+                            label: _label,
+                            before: before ?? _until,
+                            limit: 50,
+                          ),
                   ),
                 ),
               ],
             ),
     );
+  }
+
+  /// Minuit local à la fin du jour choisi.
+  double? get _until {
+    final d = _day;
+    return d == null ? null : DateTime(d.year, d.month, d.day + 1).millisecondsSinceEpoch / 1000;
+  }
+
+  Future<void> _pickDay() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: _day ?? now,
+      firstDate: DateTime(now.year - 5),
+      lastDate: now,
+      helpText: 'Objets jusqu\'au',
+    );
+    if (day != null && mounted) _set(() => _day = day);
   }
 
   Widget _chip(String label, bool selected, VoidCallback onTap) => Padding(
