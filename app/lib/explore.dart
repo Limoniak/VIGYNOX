@@ -553,6 +553,18 @@ class _EventScreenState extends State<EventScreen> {
                     ),
                   ),
                 ),
+              if (e.hasClip)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.movie_creation_outlined),
+                  label: const Text('Exporter'),
+                  onPressed: () => exportRange(
+                    context,
+                    server,
+                    e.camera,
+                    e.startTime - clipPadding,
+                    (e.endTime ?? DateTime.now().millisecondsSinceEpoch / 1000) + clipPadding,
+                  ),
+                ),
               OutlinedButton.icon(
                 icon: const Icon(Icons.image_search),
                 label: const Text('Objets semblables'),
