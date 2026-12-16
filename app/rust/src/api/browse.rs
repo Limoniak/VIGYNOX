@@ -89,6 +89,54 @@ pub async fn list_events(
     events_at(server_id, format!("/api/events?{}", query_string(&q))).await
 }
 
+/// Étape du parcours d'un objet suivi (`/api/timeline`).
+pub struct TimelineStep {
+    /// Secondes Unix.
+    pub time: f64,
+    /// `visible`, `entered_zone`, `active`, `stationary`, `attribute`, `gone`, `heard`, `external`.
+    pub kind: String,
+    /// Phrase en français (« Entre dans allée »).
+    pub text: String,
+}
+
+/// Parcours d'un objet suivi, dans l'ordre.
+pub async fn event_timeline(server_id: i64, event_id: String) -> Result<Vec<TimelineStep>, CoreError> {
+    if !valid_review_id(&event_id) {
+        return Err(invalid("identifiant d'objet"));
+    }
+    let core = core()?;
+    run(async move {
+        let path = format!("/api/timeline?{}", query_string(&[("source_id", event_id), ("limit", "200".into())]));
+        let rows: Vec<serde_json::Value> = core.conn(server_id)?.get_json(&path).await?;
+        Ok(timeline_steps(&rows))
+    })
+    .await
+}
+
+fn timeline_steps(rows: &[serde_json::Value]) -> Vec<TimelineStep> {
+    rows.iter()
+        .filter_map(|r| {
+            let time = r["timestamp"].as_f64()?;
+            let kind = r["class_type"].as_str()?.to_owned();
+            let d = &r["data"];
+            let label = d["sub_label"].as_str().filter(|s| !s.is_empty()).or(d["label"].as_str()).unwrap_or("objet");
+            let zones = d["zones"].as_array().map(|z| z.iter().filter_map(|z| z.as_str()).collect::<Vec<_>>().join(", "));
+            let text = match kind.as_str() {
+                "visible" => format!("{label} détecté"),
+                "entered_zone" => format!("Entre dans {}", zones.filter(|z| !z.is_empty()).as_deref().unwrap_or("une zone")),
+                "active" => "Se remet en mouvement".to_owned(),
+                "stationary" => "Immobile".to_owned(),
+                "attribute" => format!("{} reconnu", d["attribute"].as_str().unwrap_or("attribut")),
+                "gone" => "Sort du champ".to_owned(),
+                "heard" => format!("{label} entendu"),
+                "external" => format!("{label} (signalé par une intégration)"),
+                other => other.to_owned(),
+            };
+            Some(TimelineStep { time, kind, text })
+        })
+        .collect()
+}
+
 /// Recherche sémantique Frigate (texte libre), ou objets semblables à `similar_to`.
 /// Exige `semantic_search` activé sur le serveur.
 pub async fn search_events(
@@ -232,6 +280,22 @@ fn groups(config: &FrigateConfig) -> Vec<CameraGroupView> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn timeline_steps_in_french() {
+        let rows: Vec<serde_json::Value> = serde_json::from_value(serde_json::json!([
+            {"timestamp": 10.0, "class_type": "visible", "data": {"label": "person", "sub_label": null}},
+            {"timestamp": 12.5, "class_type": "entered_zone", "data": {"label": "person", "zones": ["allée", "porte"]}},
+            {"timestamp": 13.0, "class_type": "attribute", "data": {"label": "person", "attribute": "face"}},
+            {"timestamp": 20.0, "class_type": "gone", "data": {"label": "person", "sub_label": "Alice"}},
+            {"timestamp": "illisible", "class_type": "gone"}
+        ]))
+        .unwrap();
+        let steps = super::timeline_steps(&rows);
+        let texts: Vec<_> = steps.iter().map(|s| s.text.as_str()).collect();
+        assert_eq!(texts, ["person détecté", "Entre dans allée, porte", "face reconnu", "Sort du champ"]);
+        assert_eq!(steps[1].time, 12.5);
+    }
+
     use super::*;
 
     #[test]

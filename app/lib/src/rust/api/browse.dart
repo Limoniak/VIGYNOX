@@ -8,7 +8,7 @@ import 'core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `day_view`, `event_view`, `events_at`, `groups`, `invalid`, `valid_name`
+// These functions are ignored because they are not marked as `pub`: `day_view`, `event_view`, `events_at`, `groups`, `invalid`, `timeline_steps`, `valid_name`
 
 /// Objets suivis d'une review (ses `detections`).
 Future<List<EventView>> reviewEvents({
@@ -34,6 +34,15 @@ Future<List<EventView>> listEvents({
   zone: zone,
   before: before,
   limit: limit,
+);
+
+/// Parcours d'un objet suivi, dans l'ordre.
+Future<List<TimelineStep>> eventTimeline({
+  required PlatformInt64 serverId,
+  required String eventId,
+}) => RustLib.instance.api.crateApiBrowseEventTimeline(
+  serverId: serverId,
+  eventId: eventId,
 );
 
 /// Recherche sémantique Frigate (texte libre), ou objets semblables à `similar_to`.
@@ -281,4 +290,34 @@ class RecordingHourView {
           hour == other.hour &&
           events == other.events &&
           duration == other.duration;
+}
+
+/// Étape du parcours d'un objet suivi (`/api/timeline`).
+class TimelineStep {
+  /// Secondes Unix.
+  final double time;
+
+  /// `visible`, `entered_zone`, `active`, `stationary`, `attribute`, `gone`, `heard`, `external`.
+  final String kind;
+
+  /// Phrase en français (« Entre dans allée »).
+  final String text;
+
+  const TimelineStep({
+    required this.time,
+    required this.kind,
+    required this.text,
+  });
+
+  @override
+  int get hashCode => time.hashCode ^ kind.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TimelineStep &&
+          runtimeType == other.runtimeType &&
+          time == other.time &&
+          kind == other.kind &&
+          text == other.text;
 }

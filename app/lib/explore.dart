@@ -11,6 +11,7 @@ import 'src/rust/api/admin.dart';
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
+import 'src/rust/api/motion.dart' show recordingFrameUrl;
 
 /// Objets suivis : les plus récents, filtrés par objet ou caméra, ou recherche sémantique.
 class ExploreScreen extends StatefulWidget {
@@ -376,6 +377,7 @@ class EventScreen extends StatefulWidget {
 class _EventScreenState extends State<EventScreen> {
   late String? _description = widget.event.description;
   late String? _subLabel = widget.event.subLabel;
+  late final Future<List<TimelineStep>> _timeline = eventTimeline(serverId: server.id, eventId: widget.event.id);
 
   ServerView get server => widget.server;
 
@@ -525,6 +527,7 @@ class _EventScreenState extends State<EventScreen> {
               ),
             ),
           ),
+          _steps(e),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
@@ -573,6 +576,68 @@ class _EventScreenState extends State<EventScreen> {
       ),
     );
   }
+
+  /// Parcours de l'objet : chaque étape avec l'image enregistrée à cet instant.
+  Widget _steps(EventView e) => FutureBuilder(
+    future: _timeline,
+    builder: (context, snap) {
+      final steps = snap.data;
+      if (steps == null || steps.isEmpty) return const SizedBox.shrink(); // erreur ou rien : pas de carte
+      String clock(double t) {
+        final d = DateTime.fromMillisecondsSinceEpoch((t * 1000).round());
+        return '${hourMinute(d)}:${d.second.toString().padLeft(2, '0')}';
+      }
+
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Card.outlined(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text('Parcours', style: Theme.of(context).textTheme.titleSmall),
+              ),
+              for (final st in steps)
+                ListTile(
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 64,
+                      height: 36,
+                      child: Image.network(
+                        recordingFrameUrl(serverId: server.id, camera: e.camera, time: st.time, height: 180),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Icon(_stepIcon(st.kind)),
+                      ),
+                    ),
+                  ),
+                  title: Text(st.text),
+                  subtitle: Text('${clock(st.time)} · +${durationLabel(st.time - steps.first.time)}'),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => Dialog(
+                      clipBehavior: Clip.antiAlias,
+                      child: InteractiveViewer(
+                        maxScale: 5,
+                        child: Image.network(
+                          recordingFrameUrl(serverId: server.id, camera: e.camera, time: st.time, height: 720),
+                          errorBuilder: (_, _, _) => const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text('Image indisponible (pas d\'enregistrement à cet instant).'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Exports Frigate : lecture du MP4, renommage, suppression, dossiers.
@@ -920,3 +985,14 @@ class _ExportsScreenState extends State<ExportsScreen> {
     );
   }
 }
+
+IconData _stepIcon(String kind) => switch (kind) {
+  'visible' => Icons.visibility_outlined,
+  'entered_zone' => Icons.location_on_outlined,
+  'active' => Icons.directions_walk,
+  'stationary' => Icons.pause_circle_outline,
+  'attribute' => Icons.badge_outlined,
+  'gone' => Icons.logout,
+  'heard' => Icons.hearing,
+  _ => Icons.circle_outlined,
+};

@@ -227,6 +227,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SwitchView> dco_decode_list_switch_view(dynamic raw);
 
   @protected
+  List<TimelineStep> dco_decode_list_timeline_step(dynamic raw);
+
+  @protected
   List<ToolDecision> dco_decode_list_tool_decision(dynamic raw);
 
   @protected
@@ -315,6 +318,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SwitchView dco_decode_switch_view(dynamic raw);
+
+  @protected
+  TimelineStep dco_decode_timeline_step(dynamic raw);
 
   @protected
   ToolDecision dco_decode_tool_decision(dynamic raw);
@@ -560,6 +566,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SwitchView> sse_decode_list_switch_view(SseDeserializer deserializer);
 
   @protected
+  List<TimelineStep> sse_decode_list_timeline_step(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ToolDecision> sse_decode_list_tool_decision(
     SseDeserializer deserializer,
   );
@@ -654,6 +665,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SwitchView sse_decode_switch_view(SseDeserializer deserializer);
+
+  @protected
+  TimelineStep sse_decode_timeline_step(SseDeserializer deserializer);
 
   @protected
   ToolDecision sse_decode_tool_decision(SseDeserializer deserializer);
@@ -992,6 +1006,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_timeline_step(
+    List<TimelineStep> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_tool_decision(
     List<ToolDecision> self,
     SseSerializer serializer,
@@ -1101,6 +1121,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_switch_view(SwitchView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_timeline_step(TimelineStep self, SseSerializer serializer);
 
   @protected
   void sse_encode_tool_decision(ToolDecision self, SseSerializer serializer);
