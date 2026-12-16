@@ -192,6 +192,13 @@ Future<HttpServer> serve(
       res.write(jsonEncode({'message': 'Unauthorized'}));
       return res.close();
     }
+    if (req.method != 'GET') {
+      // Écritures : enregistrées avec leur corps, toujours acceptées.
+      requests.add('${req.method} ${req.uri.path} ${await utf8.decoder.bind(req).join()}');
+      res.headers.contentType = ContentType.json;
+      res.write(jsonEncode({'success': true, 'message': 'ok'}));
+      return res.close();
+    }
     final body = api[req.uri.path];
     res.statusCode = body == null ? 404 : 200;
     if (body is String) {
@@ -431,6 +438,31 @@ void main() {
     expect(find.textContaining('Connecté à Frigate 0.19.0'), findsOneWidget);
     expect(find.text('Bureau'), findsWidgets, reason: 'nouvelle fiche dans la liste');
     expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Review : sélection puis « Marquer comme vues » écrit dans Frigate', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('Review').last);
+    await settle(tester);
+
+    await tester.longPress(find.textContaining('person').last);
+    await settle(tester);
+    expect(find.text('1 sélectionnée'), findsOneWidget);
+    await tester.tap(find.byTooltip('Marquer comme vues'));
+    await settle(tester);
+    expect(find.text('Marquée comme vue'), findsOneWidget);
+    expect(find.text('1 sélectionnée'), findsNothing, reason: 'sélection vidée');
+    final write = requests.lastWhere((r) => r.startsWith('POST /api/reviews/viewed'));
+    expect(jsonDecode(write.split(' ').skip(2).join(' ')), {
+      'ids': ['1718000000.5-r1'],
+      'reviewed': true,
+    });
 
     await tester.pumpWidget(const SizedBox());
   });
