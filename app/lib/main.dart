@@ -7,6 +7,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'explore.dart';
 import 'health.dart';
 import 'live.dart';
+import 'lock.dart';
 import 'review.dart';
 import 'servers.dart';
 import 'sso.dart';
@@ -22,13 +23,12 @@ Future<void> main() async {
   await RustLib.init();
   // Clé des secrets : gardée par le Keystore Android, jamais écrite en clair.
   final boot = (await platform.invokeMapMethod<String, Object?>('bootstrap'))!;
-  await core.initCore(
-    dbPath: boot['dbPath']! as String,
-    dataKey: boot['dataKey']! as Uint8List,
-  );
+  await core.initCore(dbPath: boot['dbPath']! as String, dataKey: boot['dataKey']! as Uint8List);
   pendingLink.value = boot['link'] as String?;
+  lockEnabled.value = boot['lock'] == true;
   platform.setMethodCallHandler((call) async {
     if (call.method == 'openLink') pendingLink.value = call.arguments as String;
+    if (call.method == 'pip') pipMode.value = call.arguments as bool;
   });
   runApp(const FrigateApp());
 }
@@ -37,19 +37,14 @@ ThemeData _theme(ColorScheme scheme) => ThemeData(
   colorScheme: scheme,
   inputDecorationTheme: InputDecorationTheme(
     filled: true,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide.none,
-    ),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
   ),
   cardTheme: CardThemeData(
     elevation: 0,
     color: scheme.surfaceContainer,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
   ),
-  dialogTheme: DialogThemeData(
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-  ),
+  dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28))),
 );
 
 class FrigateApp extends StatelessWidget {
@@ -64,14 +59,9 @@ class FrigateApp extends StatelessWidget {
         return MaterialApp(
           title: 'Frigate Mobile',
           theme: _theme(light ?? ColorScheme.fromSeed(seedColor: seed)),
-          darkTheme: _theme(
-            dark ??
-                ColorScheme.fromSeed(
-                  seedColor: seed,
-                  brightness: Brightness.dark,
-                ),
-          ),
+          darkTheme: _theme(dark ?? ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark)),
           home: const Shell(),
+          builder: (context, child) => LockGate(child: child!),
         );
       },
     );
@@ -133,7 +123,11 @@ class _ShellState extends State<Shell> {
     try {
       final review = await core.getReview(serverId: server.id, reviewId: segs[1]);
       if (!mounted) return;
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClipPlayerScreen(server: server, review: review)));
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ClipPlayerScreen(server: server, review: review),
+        ),
+      );
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
     }
@@ -183,7 +177,11 @@ class _ShellState extends State<Shell> {
           NavigationDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: 'Live'),
           NavigationDestination(icon: Icon(Icons.history), label: 'Review'),
           NavigationDestination(icon: Icon(Icons.travel_explore), label: 'Explore'),
-          NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart), label: 'Santé'),
+          NavigationDestination(
+            icon: Icon(Icons.monitor_heart_outlined),
+            selectedIcon: Icon(Icons.monitor_heart),
+            label: 'Santé',
+          ),
           NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Serveurs'),
         ],
       ),

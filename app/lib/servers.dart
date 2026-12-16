@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
+import 'lock.dart';
 import 'review.dart' show hourMinute;
 import 'rules.dart';
 import 'sso.dart';
@@ -59,7 +60,11 @@ class _ServersScreenState extends State<ServersScreen> {
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-            children: [_WatchSwitch(servers: list), for (final s in list) _ServerCard(server: s, onTap: () => _edit(s))],
+            children: [
+              _WatchSwitch(servers: list),
+              const _LockSwitch(),
+              for (final s in list) _ServerCard(server: s, onTap: () => _edit(s)),
+            ],
           );
         },
       ),
@@ -78,6 +83,45 @@ String watchLabel(WatchStatusView s) {
     WatchStateDto.authRequired => 'reconnexion Pangolin requise',
     WatchStateDto.failed => '${s.error ?? 'erreur'} ($at), nouvel essai automatique',
   };
+}
+
+/// Verrou de l'app par empreinte, visage ou code du téléphone.
+class _LockSwitch extends StatelessWidget {
+  const _LockSwitch();
+
+  Future<void> _set(BuildContext context, bool on) async {
+    // Désactiver demande aussi d'être reconnu : sinon quiconque tient le téléphone l'enlèverait.
+    if (!on && !(await platform.invokeMethod<bool>('authenticate') ?? false)) return;
+    final ok = await platform.invokeMethod<bool>('setLock', on) ?? false;
+    if (ok) {
+      lockEnabled.value = on;
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Définissez d\'abord un code ou une empreinte dans les réglages Android.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: ValueListenableBuilder(
+        valueListenable: lockEnabled,
+        builder: (context, on, _) => SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          secondary: const Icon(Icons.fingerprint),
+          title: const Text('Verrouiller l\'application'),
+          subtitle: const Text(
+            'Empreinte, visage ou code après une minute en arrière-plan. Aperçu masqué dans les apps récentes.',
+          ),
+          value: on,
+          onChanged: (v) => _set(context, v),
+        ),
+      ),
+    );
+  }
 }
 
 class _WatchSwitch extends StatefulWidget {
@@ -120,9 +164,8 @@ class _WatchSwitchState extends State<_WatchSwitch> {
     if (!mounted) return;
     setState(() => _on = now);
     if (on && !now) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Autorisez les notifications dans les réglages Android.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Autorisez les notifications dans les réglages Android.')));
     }
   }
 
@@ -227,7 +270,9 @@ class _ServerFormState extends State<ServerForm> {
   final _identity = TextEditingController();
   // Les valeurs secrètes ne sont jamais relues : un en-tête enregistré s'affiche par son nom,
   // et sa valeur laissée vide garde celle enregistrée.
-  late final _headers = <_HeaderRow>[for (final n in widget.server?.headerNames ?? const <String>[]) _HeaderRow(n, saved: true)];
+  late final _headers = <_HeaderRow>[
+    for (final n in widget.server?.headerNames ?? const <String>[]) _HeaderRow(n, saved: true),
+  ];
   late AuthKindDto _auth = widget.server?.authKind ?? AuthKindDto.frigate;
   late String? _pin = widget.server?.localTlsPin;
   late bool _hasIdentity = widget.server?.hasClientIdentity ?? false;
@@ -240,14 +285,21 @@ class _ServerFormState extends State<ServerForm> {
 
   @override
   void dispose() {
-    for (final c in [_name, _local, _remote, _user, _password, _identity, for (final h in _headers) ...[h.name, h.value]]) {
+    for (final c in [
+      _name,
+      _local,
+      _remote,
+      _user,
+      _password,
+      _identity,
+      for (final h in _headers) ...[h.name, h.value],
+    ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _snack(String text) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   /// Confiance au premier usage : on montre l'empreinte, l'utilisateur la compare.
   Future<void> _trustLocal() async {
@@ -264,8 +316,10 @@ class _ServerFormState extends State<ServerForm> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Comparez cette empreinte SHA-256 avec celle du serveur '
-                  '(navigateur ou « openssl x509 -fingerprint -sha256 »).'),
+              const Text(
+                'Comparez cette empreinte SHA-256 avec celle du serveur '
+                '(navigateur ou « openssl x509 -fingerprint -sha256 »).',
+              ),
               const SizedBox(height: 12),
               SelectableText(pin, style: const TextStyle(fontFamily: 'monospace')),
             ],
@@ -303,14 +357,9 @@ class _ServerFormState extends State<ServerForm> {
           remoteHeaders: [
             for (final h in _headers)
               if (h.name.text.trim().isNotEmpty)
-                HeaderEntry(
-                  name: h.name.text.trim(),
-                  value: h.saved && h.value.text.isEmpty ? null : h.value.text,
-                ),
+                HeaderEntry(name: h.name.text.trim(), value: h.saved && h.value.text.isEmpty ? null : h.value.text),
           ],
-          clientIdentityPem: _identity.text.trim().isNotEmpty
-              ? _identity.text
-              : (_removeIdentity ? '' : null),
+          clientIdentityPem: _identity.text.trim().isNotEmpty ? _identity.text : (_removeIdentity ? '' : null),
         ),
       );
       if (!mounted) return;
@@ -366,9 +415,7 @@ class _ServerFormState extends State<ServerForm> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_editing ? 'Modifier le serveur' : 'Nouveau serveur'),
-        actions: [
-          if (_editing) IconButton(onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline)),
-        ],
+        actions: [if (_editing) IconButton(onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline))],
       ),
       body: Form(
         key: _form,
@@ -405,7 +452,10 @@ class _ServerFormState extends State<ServerForm> {
             TextFormField(
               controller: _remote,
               keyboardType: TextInputType.url,
-              decoration: const InputDecoration(labelText: 'URL distante (facultatif)', hintText: 'https://frigate.exemple.fr'),
+              decoration: const InputDecoration(
+                labelText: 'URL distante (facultatif)',
+                hintText: 'https://frigate.exemple.fr',
+              ),
               validator: (v) {
                 final err = _https(v);
                 if (err != null) return err;
@@ -456,7 +506,11 @@ class _ServerFormState extends State<ServerForm> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: TextField(controller: h.name, autocorrect: false, decoration: const InputDecoration(labelText: 'Nom')),
+                      child: TextField(
+                        controller: h.name,
+                        autocorrect: false,
+                        decoration: const InputDecoration(labelText: 'Nom'),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -488,9 +542,8 @@ class _ServerFormState extends State<ServerForm> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => SsoScreen(server: widget.server!)),
-                  ),
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => SsoScreen(server: widget.server!))),
                   icon: const Icon(Icons.login),
                   label: const Text('Connexion SSO Pangolin'),
                 ),
@@ -501,7 +554,9 @@ class _ServerFormState extends State<ServerForm> {
               subtitle: Text(
                 _removeIdentity
                     ? 'Sera retiré à l\'enregistrement'
-                    : (_hasIdentity ? 'Un certificat est enregistré' : 'Facultatif : seulement si votre proxy l\'exige'),
+                    : (_hasIdentity
+                          ? 'Un certificat est enregistré'
+                          : 'Facultatif : seulement si votre proxy l\'exige'),
               ),
               children: [
                 TextField(
@@ -513,7 +568,9 @@ class _ServerFormState extends State<ServerForm> {
                   keyboardType: TextInputType.multiline,
                   style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: _hasIdentity ? 'Remplacer (certificat + clé privée, PEM)' : 'Certificat + clé privée (PEM)',
+                    labelText: _hasIdentity
+                        ? 'Remplacer (certificat + clé privée, PEM)'
+                        : 'Certificat + clé privée (PEM)',
                     hintText: '-----BEGIN CERTIFICATE-----\n…\n-----BEGIN PRIVATE KEY-----\n…',
                   ),
                 ),
@@ -547,6 +604,7 @@ class _HeaderRow {
   _HeaderRow(String name, {this.saved = false}) : name = TextEditingController(text: name);
   final TextEditingController name;
   final TextEditingController value = TextEditingController();
+
   /// Enregistré : valeur vide = garder l'actuelle.
   final bool saved;
 

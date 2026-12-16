@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import 'camera_controls.dart';
 import 'camera_groups.dart';
 import 'debug.dart';
+import 'lock.dart' show pipMode;
 import 'player.dart' show ZoomView;
 import 'recordings.dart';
 import 'servers.dart' show describeError, platform;
@@ -270,6 +271,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   void initState() {
     super.initState();
     platform.invokeMethod('keepScreenOn', true);
+    platform.invokeMethod('setPip', true); // en quittant l'app, le direct continue en petite fenêtre
     _start();
     ptzInfo(serverId: widget.server.id, camera: widget.camera.name).then((p) {
       if (!_disposed && (p.features.isNotEmpty || p.presets.isNotEmpty)) setState(() => _ptz = p);
@@ -406,6 +408,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   @override
   void dispose() {
     platform.invokeMethod('keepScreenOn', false);
+    platform.invokeMethod('setPip', false);
     _disposed = true;
     _closeWebRtc().whenComplete(() => _rendererReady.whenComplete(_renderer.dispose));
     _video?.dispose();
@@ -434,6 +437,14 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       ),
       _ => const Center(child: CircularProgressIndicator()),
     };
+    return ValueListenableBuilder(
+      valueListenable: pipMode,
+      // Petite fenêtre : la vidéo seule.
+      builder: (context, pip, _) => pip ? ColoredBox(color: Colors.black, child: player) : _full(player),
+    );
+  }
+
+  Widget _full(Widget player) {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -441,6 +452,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         foregroundColor: Colors.white,
         title: Text(widget.camera.name),
         actions: [
+          IconButton(
+            tooltip: 'Image dans l\'image',
+            icon: const Icon(Icons.picture_in_picture_alt_outlined),
+            onPressed: () => platform.invokeMethod('enterPip'),
+          ),
           if (_mode == _Mode.webrtc || _mode == _Mode.mp4)
             Padding(
               padding: const EdgeInsets.only(right: 4),

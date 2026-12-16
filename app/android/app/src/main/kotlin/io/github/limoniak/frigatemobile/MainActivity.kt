@@ -1,6 +1,13 @@
 package io.github.limoniak.frigatemobile
 
 import android.Manifest
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import android.app.PictureInPictureParams
+import android.content.res.Configuration
+import android.util.Rational
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
@@ -16,6 +23,11 @@ class MainActivity : FlutterActivity() {
     private companion object {
         const val REQ_NOTIFICATIONS = 1
         const val REQ_PICK_IMAGE = 2
+        const val REQ_UNLOCK = 3
+        const val PREFS = "frigate"
+        const val KEY_LOCK = "lock"
+        const val AUTHENTICATORS =
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         const val MAX_IMAGE = 20 * 1024 * 1024
     }
 
@@ -23,6 +35,91 @@ class MainActivity : FlutterActivity() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var pendingWatch: MethodChannel.Result? = null
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingUnlock: MethodChannel.Result? = null
+    /** Direct à l'écran : on passe en image dans l'image en quittant l'app. */
+    private var pipAllowed = false
+
+    private fun pipParams(): PictureInPictureParams.Builder {
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(pipAllowed).setSeamlessResizeEnabled(true)
+        return b
+    }
+
+    private fun hasPip() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun setPip(on: Boolean) {
+        pipAllowed = on && hasPip()
+        if (hasPip()) setPictureInPictureParams(pipParams().build())
+    }
+
+    private fun enterPip(): Boolean = hasPip() && try {
+        enterPictureInPictureMode(pipParams().build())
+    } catch (e: IllegalStateException) {
+        false // désactivé par l'utilisateur dans les réglages Android
+    }
+
+    // Avant Android 12, pas d'entrée automatique : on la déclenche au bouton Accueil.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipAllowed && Build.VERSION.SDK_INT < 31) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPip, newConfig)
+        channel?.invokeMethod("pip", inPip)
+    }
+
+    private fun lockOn() = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_LOCK, false)
+
+    /** Le téléphone a-t-il une empreinte, un visage ou un code ? Sinon le verrou serait inutile. */
+    private fun canLock(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) {
+            getSystemService(BiometricManager::class.java).canAuthenticate(AUTHENTICATORS) == BiometricManager.BIOMETRIC_SUCCESS
+        } else {
+            getSystemService(KeyguardManager::class.java).isDeviceSecure
+        }
+
+    /** Verrou actif : pas d'aperçu des caméras dans les apps récentes. */
+    private fun applyPrivacy() {
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn())
+    }
+
+    private fun setLock(on: Boolean): Boolean {
+        if (on && !canLock()) return false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LOCK, on).apply()
+        applyPrivacy()
+        return true
+    }
+
+    /** Empreinte, visage ou code du téléphone. Rend vrai si l'utilisateur est reconnu. */
+    private fun authenticate(result: MethodChannel.Result) {
+        pendingUnlock?.success(false)
+        pendingUnlock = result
+        if (Build.VERSION.SDK_INT >= 30) {
+            val prompt = BiometricPrompt.Builder(this)
+                .setTitle("Frigate Mobile")
+                .setSubtitle("Déverrouiller l'application")
+                .setAllowedAuthenticators(AUTHENTICATORS)
+                .build()
+            prompt.authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) = unlocked(true)
+                override fun onAuthenticationError(code: Int, msg: CharSequence) = unlocked(false)
+                // Échec d'une tentative : la fenêtre reste ouverte pour réessayer.
+            })
+        } else {
+            val km = getSystemService(KeyguardManager::class.java)
+            @Suppress("DEPRECATION")
+            val intent = km.createConfirmDeviceCredentialIntent("Frigate Mobile", "Déverrouiller l'application")
+                ?: return unlocked(true) // aucun verrou sur le téléphone
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_UNLOCK)
+        }
+    }
+
+    private fun unlocked(ok: Boolean) {
+        pendingUnlock?.success(ok)
+        pendingUnlock = null
+    }
 
     private fun pickImage(result: MethodChannel.Result) {
         pendingPick?.success(null)
@@ -38,6 +135,7 @@ class MainActivity : FlutterActivity() {
     @Deprecated("FlutterActivity n'est pas une ComponentActivity : pas d'API Activity Result.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_UNLOCK) return unlocked(resultCode == RESULT_OK)
         if (requestCode != REQ_PICK_IMAGE) return
         val result = pendingPick ?: return
         pendingPick = null
@@ -71,6 +169,7 @@ class MainActivity : FlutterActivity() {
                         "dataKey" to KeyVault.dataKey(this),
                         "dbPath" to NativeCore.dbPath(this),
                         "link" to intent?.dataString,
+                        "lock" to lockOn(),
                     )
                 )
                 "watching" -> result.success(WatchService.isOn(this))
@@ -92,10 +191,15 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "setWatching" -> setWatching(call.arguments as Boolean, result)
+                "setLock" -> result.success(setLock(call.arguments as Boolean))
+                "authenticate" -> authenticate(result)
+                "setPip" -> { setPip(call.arguments as Boolean); result.success(null) }
+                "enterPip" -> result.success(enterPip())
                 else -> result.notImplemented()
             }
         }
         channel = ch
+        applyPrivacy()
         watchNetwork()
         WatchService.sync(this) // relance le service s'il a été arrêté
     }
