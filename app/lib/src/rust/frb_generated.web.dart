@@ -43,6 +43,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  ModelSpec dco_decode_box_autoadd_model_spec(dynamic raw);
+
+  @protected
   RuleDto dco_decode_box_autoadd_rule_dto(dynamic raw);
 
   @protected
@@ -53,6 +56,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   CameraActivityView dco_decode_camera_activity_view(dynamic raw);
+
+  @protected
+  CameraCrop dco_decode_camera_crop(dynamic raw);
 
   @protected
   CameraGroupView dco_decode_camera_group_view(dynamic raw);
@@ -106,10 +112,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  ImageClass dco_decode_image_class(dynamic raw);
+
+  @protected
   LibraryImage dco_decode_library_image(dynamic raw);
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<CameraCrop> dco_decode_list_camera_crop(dynamic raw);
 
   @protected
   List<CameraGroupView> dco_decode_list_camera_group_view(dynamic raw);
@@ -137,6 +149,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeaderEntry> dco_decode_list_header_entry(dynamic raw);
+
+  @protected
+  List<ImageClass> dco_decode_list_image_class(dynamic raw);
 
   @protected
   List<LibraryImage> dco_decode_list_library_image(dynamic raw);
@@ -191,6 +206,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LiveObject dco_decode_live_object(dynamic raw);
+
+  @protected
+  ModelSpec dco_decode_model_spec(dynamic raw);
 
   @protected
   MotionHit dco_decode_motion_hit(dynamic raw);
@@ -292,6 +310,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  ModelSpec sse_decode_box_autoadd_model_spec(SseDeserializer deserializer);
+
+  @protected
   RuleDto sse_decode_box_autoadd_rule_dto(SseDeserializer deserializer);
 
   @protected
@@ -304,6 +325,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CameraActivityView sse_decode_camera_activity_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CameraCrop sse_decode_camera_crop(SseDeserializer deserializer);
 
   @protected
   CameraGroupView sse_decode_camera_group_view(SseDeserializer deserializer);
@@ -359,10 +383,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  ImageClass sse_decode_image_class(SseDeserializer deserializer);
+
+  @protected
   LibraryImage sse_decode_library_image(SseDeserializer deserializer);
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<CameraCrop> sse_decode_list_camera_crop(SseDeserializer deserializer);
 
   @protected
   List<CameraGroupView> sse_decode_list_camera_group_view(
@@ -398,6 +428,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeaderEntry> sse_decode_list_header_entry(SseDeserializer deserializer);
+
+  @protected
+  List<ImageClass> sse_decode_list_image_class(SseDeserializer deserializer);
 
   @protected
   List<LibraryImage> sse_decode_list_library_image(
@@ -462,6 +495,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LiveObject sse_decode_live_object(SseDeserializer deserializer);
+
+  @protected
+  ModelSpec sse_decode_model_spec(SseDeserializer deserializer);
 
   @protected
   MotionHit sse_decode_motion_hit(SseDeserializer deserializer);
@@ -568,6 +604,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_model_spec(
+    ModelSpec self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_rule_dto(RuleDto self, SseSerializer serializer);
 
   @protected
@@ -584,6 +626,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     CameraActivityView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_camera_crop(CameraCrop self, SseSerializer serializer);
 
   @protected
   void sse_encode_camera_group_view(
@@ -646,10 +691,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_image_class(ImageClass self, SseSerializer serializer);
+
+  @protected
   void sse_encode_library_image(LibraryImage self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_camera_crop(
+    List<CameraCrop> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_camera_group_view(
@@ -702,6 +756,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_header_entry(
     List<HeaderEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_image_class(
+    List<ImageClass> self,
     SseSerializer serializer,
   );
 
@@ -803,6 +863,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_live_object(LiveObject self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_model_spec(ModelSpec self, SseSerializer serializer);
 
   @protected
   void sse_encode_motion_hit(MotionHit self, SseSerializer serializer);

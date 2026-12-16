@@ -14,9 +14,9 @@ Le téléphone n'envoie aucune commande à Frigate.
 
 | Onglet | Contenu |
 |---|---|
-| Live | Dernière image de chaque caméra, groupes de caméras Frigate ; direct en WebRTC, repli MP4, zoom au pincement ; enregistrements par jour et par heure ; réglages de la caméra (détection, enregistrement, captures, audio, alertes, suivi PTZ), commandes PTZ et presets, interphone ; vue debug (calques Frigate, objets suivis en direct) |
+| Live | Dernière image de chaque caméra, groupes de caméras Frigate ; direct en WebRTC, repli MP4, zoom (pincer ou double toucher, jusqu'à ×8) ; enregistrements par jour et par heure ; réglages de la caméra (détection, enregistrement, captures, audio, alertes, suivi PTZ), commandes PTZ et presets, interphone ; vue debug (calques Frigate, objets suivis en direct) |
 | Review | Alertes et détections par jour ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) ; marquer vu / non vu, tout marquer vu, exporter, supprimer ; vue Mouvement (image de chaque caméra au même instant, frise d'activité, lecture ×4 à ×16, mouvement suivant / précédent) et recherche de mouvement dans une zone |
-| Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip, suppression ; exports Frigate (lecture, renommage, suppression) ; visages (récents à trier, personnes, photo depuis le téléphone, renommer, déplacer, supprimer) ; classification (images récentes, catégories, entraînement) |
+| Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip, suppression ; exports Frigate (lecture, renommage, suppression) ; visages (récents à trier, personnes, photo depuis le téléphone, renommer, déplacer, supprimer) ; classification (assistant de création de modèle d'état ou d'objet, images récentes, catégories, entraînement) |
 | Santé | Redémarrage de Frigate (avec confirmation) |
 | Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible |
 | Serveurs | Serveurs, état de la surveillance, notifications et leurs règles |
@@ -86,6 +86,9 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
   images sous `/clips/faces/`.
 - Classification : modèles de `classification.custom`, `/api/classification/<modèle>/dataset|train`,
   `dataset/categorize`, `train/delete`, `dataset/<catégorie>/delete|reclassify` ; images sous `/clips/<modèle>/`.
+- Assistant de classification (comme `ClassificationModelWizardDialog` de Frigate) : `generate_examples/state|object`,
+  `PUT /api/config/set` (`classification.custom.<modèle>`), `dataset/<classe>/create`, `train` ;
+  abandon : `DELETE /api/classification/<modèle>`.
 - Tous les noms (visage, modèle, catégorie, fichier) sont encodés segment par segment ; `/`, `..` refusés.
 
 ## Validé sur un vrai serveur (déc. 2026, Pixel 9)
@@ -111,6 +114,7 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.
 - Bascules, PTZ et redémarrage sur un vrai Frigate (compte admin), et refus propre avec un compte viewer.
 - Vue Mouvement sur une journée chargée (fluidité des images à ×16) ; recherche de mouvement (Frigate 0.18+).
+- Assistant de classification : non testé sur un vrai serveur (droits admin requis, génération longue).
 - Lecteur : heure réelle affichée (début du clip ±1 s selon le découpage des segments).
 - Visages : ajout d'une photo (multipart `file`), tri des récents ; classification : entraînement.
 - Ordre des images récentes de classification (tri par nom de fichier).

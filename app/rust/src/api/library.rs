@@ -4,6 +4,7 @@
 
 use super::control::{write, write_value};
 use super::core::{core, run, CoreError};
+use frigate_core::classify::{self, ModelKind, NewModel};
 use frigate_core::control::{segment, Method};
 use frigate_core::Error;
 use serde_json::json;
@@ -284,6 +285,65 @@ pub async fn reclassify_dataset_image(
 pub async fn train_model(server_id: i64, model: String) -> Result<String, CoreError> {
     let resp = write_value(server_id, Method::POST, path(&["classification", &model, "train"])?, json!({})).await?;
     Ok(resp["message"].as_str().unwrap_or("Entraînement lancé").to_owned())
+}
+
+/// Zone d'une caméra pour un modèle d'état, de 0 à 1.
+pub struct CameraCrop {
+    pub camera: String,
+    pub x1: f64,
+    pub y1: f64,
+    pub x2: f64,
+    pub y2: f64,
+}
+
+/// Nouveau modèle : d'état si `object_label` est vide, d'objet sinon.
+pub struct ModelSpec {
+    pub name: String,
+    pub classes: Vec<String>,
+    pub crops: Vec<CameraCrop>,
+    pub object_label: Option<String>,
+    /// Modèle d'objet : attribut plutôt que sous-libellé.
+    pub attribute: bool,
+}
+
+pub struct ImageClass {
+    pub file: String,
+    /// Classe du modèle, ou « none » (modèle d'objet).
+    pub category: String,
+}
+
+fn new_model(spec: ModelSpec) -> NewModel {
+    let kind = match spec.object_label {
+        Some(label) => ModelKind::Object { label, attribute: spec.attribute },
+        None => ModelKind::State { cameras: spec.crops.into_iter().map(|c| (c.camera, [c.x1, c.y1, c.x2, c.y2])).collect() },
+    };
+    NewModel { name: spec.name, kind, classes: spec.classes }
+}
+
+/// Valide le modèle sans rien envoyer (étape 1 de l'assistant).
+pub fn check_model(spec: ModelSpec) -> Result<(), CoreError> {
+    Ok(new_model(spec).validate()?)
+}
+
+/// Fait générer des images d'exemple par Frigate. Long : jusqu'à quelques minutes.
+pub async fn generate_examples(server_id: i64, spec: ModelSpec) -> Result<(), CoreError> {
+    let core = core()?;
+    let model = new_model(spec);
+    run(async move { classify::generate_examples(&*core.conn(server_id)?, &model).await }).await
+}
+
+/// Crée le modèle et range les images. Vrai si l'entraînement est lancé.
+pub async fn create_classification_model(server_id: i64, spec: ModelSpec, images: Vec<ImageClass>) -> Result<bool, CoreError> {
+    let core = core()?;
+    let model = new_model(spec);
+    let assigned: Vec<(String, String)> = images.into_iter().map(|i| (i.file, i.category)).collect();
+    run(async move { classify::create_model(&*core.conn(server_id)?, &model, &assigned).await }).await
+}
+
+/// Supprime les images d'un modèle chez Frigate (abandon de l'assistant).
+pub async fn delete_classification_data(server_id: i64, name: String) -> Result<(), CoreError> {
+    let core = core()?;
+    run(async move { classify::delete_model(&*core.conn(server_id)?, &name).await }).await
 }
 
 #[cfg(test)]

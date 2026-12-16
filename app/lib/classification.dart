@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
+import 'classification_wizard.dart';
 import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/library.dart';
@@ -8,16 +9,47 @@ import 'src/rust/api/library.dart';
 enum _Act { categorize, move, delete }
 
 /// Modèles de classification personnalisés de Frigate.
-class ClassificationScreen extends StatelessWidget {
+class ClassificationScreen extends StatefulWidget {
   const ClassificationScreen({super.key, required this.server});
   final ServerView server;
+
+  @override
+  State<ClassificationScreen> createState() => _ClassificationScreenState();
+}
+
+class _ClassificationScreenState extends State<ClassificationScreen> {
+  late Future<List<String>> _models = classificationModels(serverId: widget.server.id);
+
+  ServerView get server => widget.server;
+
+  Future<void> _wizard() async {
+    final existing = await _models.catchError((_) => <String>[]);
+    if (!mounted) return;
+    final created = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => ClassificationWizard(server: server, existing: existing),
+      ),
+    );
+    if (created == null || !mounted) return;
+    setState(() => _models = classificationModels(serverId: server.id));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _ModelScreen(server: server, model: created),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Classification')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _wizard,
+        icon: const Icon(Icons.add),
+        label: const Text('Nouveau modèle'),
+      ),
       body: FutureBuilder(
-        future: classificationModels(serverId: server.id),
+        future: _models,
         builder: (context, snap) {
           if (snap.hasError) return Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!)));
           final models = snap.data;
@@ -25,7 +57,7 @@ class ClassificationScreen extends StatelessWidget {
           if (models.isEmpty) {
             return const Padding(
               padding: EdgeInsets.all(24),
-              child: Text('Aucun modèle. Les modèles se créent dans Frigate (classification.custom).'),
+              child: Text('Aucun modèle. Touchez « Nouveau modèle » pour en créer un.'),
             );
           }
           return ListView(

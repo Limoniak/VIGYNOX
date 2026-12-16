@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import 'camera_controls.dart';
 import 'debug.dart';
+import 'player.dart' show ZoomView;
 import 'recordings.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/browse.dart';
@@ -381,9 +382,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   Widget build(BuildContext context) {
     final video = _video;
     final Widget player = switch (_mode) {
-      _Mode.webrtc => InteractiveViewer(maxScale: 6, child: RTCVideoView(_renderer)),
-      _Mode.mp4 when video != null => InteractiveViewer(
-        maxScale: 6,
+      _Mode.webrtc => ZoomView(child: RTCVideoView(_renderer)),
+      _Mode.mp4 when video != null => ZoomView(
         child: Center(
           child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
         ),

@@ -8,7 +8,7 @@ import 'core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `image_mime`, `image_url`, `not_empty`, `path`, `recent_face`
+// These functions are ignored because they are not marked as `pub`: `image_mime`, `image_url`, `new_model`, `not_empty`, `path`, `recent_face`
 
 Future<FaceLibrary> faceLibrary({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiLibraryFaceLibrary(serverId: serverId);
@@ -158,6 +158,71 @@ Future<String> trainModel({
   model: model,
 );
 
+/// Valide le modèle sans rien envoyer (étape 1 de l'assistant).
+Future<void> checkModel({required ModelSpec spec}) =>
+    RustLib.instance.api.crateApiLibraryCheckModel(spec: spec);
+
+/// Fait générer des images d'exemple par Frigate. Long : jusqu'à quelques minutes.
+Future<void> generateExamples({
+  required PlatformInt64 serverId,
+  required ModelSpec spec,
+}) => RustLib.instance.api.crateApiLibraryGenerateExamples(
+  serverId: serverId,
+  spec: spec,
+);
+
+/// Crée le modèle et range les images. Vrai si l'entraînement est lancé.
+Future<bool> createClassificationModel({
+  required PlatformInt64 serverId,
+  required ModelSpec spec,
+  required List<ImageClass> images,
+}) => RustLib.instance.api.crateApiLibraryCreateClassificationModel(
+  serverId: serverId,
+  spec: spec,
+  images: images,
+);
+
+/// Supprime les images d'un modèle chez Frigate (abandon de l'assistant).
+Future<void> deleteClassificationData({
+  required PlatformInt64 serverId,
+  required String name,
+}) => RustLib.instance.api.crateApiLibraryDeleteClassificationData(
+  serverId: serverId,
+  name: name,
+);
+
+/// Zone d'une caméra pour un modèle d'état, de 0 à 1.
+class CameraCrop {
+  final String camera;
+  final double x1;
+  final double y1;
+  final double x2;
+  final double y2;
+
+  const CameraCrop({
+    required this.camera,
+    required this.x1,
+    required this.y1,
+    required this.x2,
+    required this.y2,
+  });
+
+  @override
+  int get hashCode =>
+      camera.hashCode ^ x1.hashCode ^ y1.hashCode ^ x2.hashCode ^ y2.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CameraCrop &&
+          runtimeType == other.runtimeType &&
+          camera == other.camera &&
+          x1 == other.x1 &&
+          y1 == other.y1 &&
+          x2 == other.x2 &&
+          y2 == other.y2;
+}
+
 class ClassCategory {
   final String name;
   final List<LibraryImage> images;
@@ -261,6 +326,26 @@ class FaceLibrary {
           recent == other.recent;
 }
 
+class ImageClass {
+  final String file;
+
+  /// Classe du modèle, ou « none » (modèle d'objet).
+  final String category;
+
+  const ImageClass({required this.file, required this.category});
+
+  @override
+  int get hashCode => file.hashCode ^ category.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ImageClass &&
+          runtimeType == other.runtimeType &&
+          file == other.file &&
+          category == other.category;
+}
+
 class LibraryImage {
   /// Nom du fichier chez Frigate (identifiant pour les actions).
   final String file;
@@ -278,6 +363,44 @@ class LibraryImage {
           runtimeType == other.runtimeType &&
           file == other.file &&
           url == other.url;
+}
+
+/// Nouveau modèle : d'état si `object_label` est vide, d'objet sinon.
+class ModelSpec {
+  final String name;
+  final List<String> classes;
+  final List<CameraCrop> crops;
+  final String? objectLabel;
+
+  /// Modèle d'objet : attribut plutôt que sous-libellé.
+  final bool attribute;
+
+  const ModelSpec({
+    required this.name,
+    required this.classes,
+    required this.crops,
+    this.objectLabel,
+    required this.attribute,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      classes.hashCode ^
+      crops.hashCode ^
+      objectLabel.hashCode ^
+      attribute.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ModelSpec &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          classes == other.classes &&
+          crops == other.crops &&
+          objectLabel == other.objectLabel &&
+          attribute == other.attribute;
 }
 
 /// Reconnaissance récente à trier : `<event>-<horodatage>-<nom>-<score>.webp`.

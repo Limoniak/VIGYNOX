@@ -23,7 +23,7 @@ String wallClock(DateTime t) => [t.hour, t.minute, t.second].map((v) => v.toStri
 
 /// Lecteur vidéo (HLS Frigate ou MP4 d'export) via le proxy du core.
 /// - toucher : affiche ou masque les commandes (masquées seules pendant la lecture) ;
-/// - double toucher à gauche / à droite : −10 s / +10 s ; pincer : zoom ;
+/// - double toucher à gauche / à droite : −10 s / +10 s ; au milieu ou pincer : zoom ;
 /// - barre de lecture avec l'heure réelle si `startTime` est connu ; vitesse ; plein écran.
 class VodPlayer extends StatefulWidget {
   const VodPlayer({super.key, required this.url, this.hls = true, this.startTime});
@@ -45,7 +45,6 @@ class _VodPlayerState extends State<VodPlayer> {
   Timer? _hide;
   double? _dragging; // position (ms) pendant le glissement de la barre
   String? _flash; // « −10 s » affiché brièvement après un double toucher
-  Offset? _tapAt;
 
   @override
   void initState() {
@@ -155,17 +154,16 @@ class _VodPlayerState extends State<VodPlayer> {
       builder: (context, box) => GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => _controls ? setState(() => _controls = false) : _showControls(),
-        onDoubleTapDown: (d) => _tapAt = d.localPosition,
-        onDoubleTap: () {
-          final x = _tapAt?.dx ?? box.maxWidth / 2;
-          if (x < box.maxWidth / 3) _seekBy(-10);
-          if (x > box.maxWidth * 2 / 3) _seekBy(10);
-        },
         child: Stack(
           fit: StackFit.expand,
           children: [
-            InteractiveViewer(
-              maxScale: 6,
+            ZoomView(
+              // Tiers gauche / droit : −10 s / +10 s ; milieu : zoom.
+              onSideDoubleTap: (x) {
+                final side = x < box.maxWidth / 3 ? -10 : (x > box.maxWidth * 2 / 3 ? 10 : 0);
+                if (side != 0) _seekBy(side);
+                return side != 0;
+              },
               child: Center(
                 child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
               ),
@@ -332,6 +330,71 @@ class VodScreen extends StatelessWidget {
       body: SafeArea(
         child: VodPlayer(url: url, hls: hls, startTime: startTime),
       ),
+    );
+  }
+}
+
+/// Zoom d'une vidéo : pincer, double toucher pour zoomer ×3 sur le point touché (ou revenir),
+/// bouton pour revenir à la vue entière. `onSideDoubleTap` peut prendre le double toucher (vrai = traité).
+class ZoomView extends StatefulWidget {
+  const ZoomView({super.key, required this.child, this.onSideDoubleTap});
+  final Widget child;
+  final bool Function(double x)? onSideDoubleTap;
+
+  @override
+  State<ZoomView> createState() => _ZoomViewState();
+}
+
+class _ZoomViewState extends State<ZoomView> {
+  final _zoom = TransformationController();
+  Offset _tapAt = Offset.zero;
+
+  bool get _zoomed => _zoom.value.getMaxScaleOnAxis() > 1.01;
+
+  @override
+  void initState() {
+    super.initState();
+    _zoom.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  void _doubleTap() {
+    if (!_zoomed && (widget.onSideDoubleTap?.call(_tapAt.dx) ?? false)) return;
+    const s = 3.0;
+    _zoom.value = _zoomed
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+            ..translateByDouble(-_tapAt.dx * (s - 1), -_tapAt.dy * (s - 1), 0, 1)
+            ..scaleByDouble(s, s, 1, 1));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onDoubleTapDown: (d) => _tapAt = d.localPosition,
+          onDoubleTap: _doubleTap,
+          child: InteractiveViewer(transformationController: _zoom, maxScale: 8, child: widget.child),
+        ),
+        if (_zoomed)
+          Positioned(
+            top: 8,
+            right: 8,
+            child: ActionChip(
+              avatar: const Icon(Icons.zoom_out_map, size: 18),
+              label: Text('×${_zoom.value.getMaxScaleOnAxis().toStringAsFixed(1)}'),
+              tooltip: 'Vue entière',
+              onPressed: () => _zoom.value = Matrix4.identity(),
+            ),
+          ),
+      ],
     );
   }
 }

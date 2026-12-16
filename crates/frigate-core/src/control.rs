@@ -134,12 +134,23 @@ impl ServerConn {
 
     /// Requête JSON d'écriture. Renvoie le corps JSON de la réponse (`null` s'il est vide ou non JSON).
     pub async fn write_json(&self, method: Method, path: &str, body: &serde_json::Value) -> Result<serde_json::Value, Error> {
+        self.write_json_within(method, path, body, Duration::from_secs(20)).await
+    }
+
+    /// Comme `write_json`, pour une action longue côté Frigate (génération d'exemples).
+    pub async fn write_json_within(
+        &self,
+        method: Method,
+        path: &str,
+        body: &serde_json::Value,
+        timeout: Duration,
+    ) -> Result<serde_json::Value, Error> {
         let bytes = serde_json::to_vec(body)?;
         let resp = self
             .send(method, path, move |r| {
                 r.header(reqwest::header::CONTENT_TYPE, "application/json")
                     .body(bytes.clone())
-                    .timeout(Duration::from_secs(20))
+                    .timeout(timeout)
             })
             .await?;
         let raw = crate::net::read_limited(resp, 4 << 20).await?;

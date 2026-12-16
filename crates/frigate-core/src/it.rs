@@ -812,3 +812,60 @@ async fn write_json_posts_body_and_reports_forbidden() {
         .unwrap_err();
     assert!(matches!(err, Error::Http(403)), "{err:?}");
 }
+
+#[tokio::test]
+async fn classification_wizard_creates_files_and_trains_state_model() {
+    use crate::classify::{create_model, ModelKind, NewModel};
+    let server = MockServer::start().await;
+    let ok = || ResponseTemplate::new(200).set_body_json(serde_json::json!({ "success": true }));
+    Mock::given(method("PUT"))
+        .and(path("/api/config/set"))
+        .and(body_json(serde_json::json!({
+            "requires_restart": 0,
+            "update_topic": "config/classification/custom/porte",
+            "config_data": { "classification": { "custom": { "porte": {
+                "enabled": true, "name": "porte", "threshold": 0.8,
+                "state_config": { "cameras": { "allee": { "crop": [0.1, 0.1, 0.5, 0.5] } }, "motion": true }
+            } } } }
+        })))
+        .respond_with(ok())
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/classification/porte/dataset/categorize"))
+        .respond_with(ok())
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/classification/porte/train"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!(["a.webp", "b.webp", "c.webp"])))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/classification/porte/train/delete"))
+        .and(body_json(serde_json::json!({ "ids": ["c.webp"] })))
+        .respond_with(ok())
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/classification/porte/train"))
+        .respond_with(ok())
+        .expect(1)
+        .mount(&server)
+        .await;
+    let conn = ServerConn::build(&settings(Some(server.uri()), None, AuthKind::None), &secrets()).unwrap();
+    conn.set_route(Route::Local);
+    let model = NewModel {
+        name: "porte".into(),
+        kind: ModelKind::State { cameras: vec![("allee".into(), [0.1, 0.1, 0.5, 0.5])] },
+        classes: vec!["ouverte".into(), "fermée".into()],
+    };
+    let assigned = [("a.webp".to_string(), "ouverte".to_string()), ("b.webp".to_string(), "fermée".to_string())];
+    assert!(create_model(&conn, &model, &assigned).await.unwrap());
+    // Une classe inconnue est refusée avant tout appel.
+    let bad = [("a.webp".to_string(), "none".to_string())];
+    assert!(create_model(&conn, &model, &bad).await.is_err());
+}
