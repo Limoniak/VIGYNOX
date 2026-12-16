@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'servers.dart' show describeError;
+import 'servers.dart' show describeError, platform;
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
 
@@ -91,6 +91,60 @@ Future<String?> chooseName(BuildContext context, String title, List<String> opti
     ),
   );
 }
+
+/// Télécharge une capture ou une vidéo Frigate, puis la partage ou l'enregistre dans la galerie.
+Future<void> shareMedia(BuildContext context, String url, String name, String mime, {bool save = false}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final done = messenger.showSnackBar(
+    SnackBar(
+      content: Text(mime.startsWith('video/') ? 'Téléchargement de la vidéo…' : 'Téléchargement…'),
+      duration: const Duration(minutes: 10),
+    ),
+  );
+  try {
+    final ok =
+        await platform.invokeMethod<bool>('media', {'url': url, 'name': name, 'mime': mime, 'save': save}) ?? false;
+    done.close();
+    if (save) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Enregistré dans la galerie (dossier Frigate)'
+                : 'Galerie : Android 10 ou plus requis. Utilisez Partager.',
+          ),
+        ),
+      );
+    }
+  } catch (e) {
+    done.close();
+    messenger.showSnackBar(SnackBar(content: Text(describeError(e))));
+  }
+}
+
+/// Média proposé au partage : libellé (« la capture »), URL locale, nom de fichier, type MIME.
+typedef MediaFile = ({String what, String url, String name, String mime});
+
+/// Menu « Partager / Enregistrer » d'un ou plusieurs médias.
+Widget mediaMenu(List<MediaFile> files) => Builder(
+  builder: (context) => PopupMenuButton<(MediaFile, bool)>(
+    tooltip: 'Partager ou enregistrer',
+    icon: const Icon(Icons.share_outlined),
+    onSelected: (c) => shareMedia(context, c.$1.url, c.$1.name, c.$1.mime, save: c.$2),
+    itemBuilder: (_) => [
+      for (final f in files) ...[
+        PopupMenuItem(
+          value: (f, false),
+          child: ListTile(leading: const Icon(Icons.share_outlined), title: Text('Partager ${f.what}')),
+        ),
+        PopupMenuItem(
+          value: (f, true),
+          child: ListTile(leading: const Icon(Icons.download_outlined), title: Text('Enregistrer ${f.what}')),
+        ),
+      ],
+    ],
+  ),
+);
 
 /// Saisie d'un texte (une ligne ou plusieurs). Rend le texte, éventuellement vide, ou null si annulé.
 Future<String?> editText(

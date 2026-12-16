@@ -506,6 +506,15 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
   List<Widget> _actions() {
     final r = widget.review;
     return [
+      if (r.endTime != null) // clip MP4 d'une review terminée seulement
+        mediaMenu([
+          (
+            what: 'la vidéo',
+            url: mediaFileUrl(serverId: widget.server.id, kind: 'review', id: r.id),
+            name: '${r.camera}-${r.id}.mp4',
+            mime: 'video/mp4',
+          ),
+        ]),
       IconButton(
         tooltip: _reviewed ? 'Marquer comme non vue' : 'Marquer comme vue',
         onPressed: _toggleReviewed,

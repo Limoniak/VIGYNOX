@@ -384,6 +384,22 @@ class _EventScreenState extends State<EventScreen> {
       appBar: AppBar(
         title: Text(title),
         actions: [
+          mediaMenu([
+            if (e.hasSnapshot)
+              (
+                what: 'la capture',
+                url: mediaFileUrl(serverId: server.id, kind: 'snapshot', id: e.id),
+                name: '${e.camera}-${e.id}.jpg',
+                mime: 'image/jpeg',
+              ),
+            if (e.hasClip)
+              (
+                what: 'le clip',
+                url: mediaFileUrl(serverId: server.id, kind: 'clip', id: e.id),
+                name: '${e.camera}-${e.id}.mp4',
+                mime: 'video/mp4',
+              ),
+          ]),
           IconButton(
             tooltip: 'Changer le sous-libellé',
             icon: const Icon(Icons.edit_outlined),
@@ -795,13 +811,39 @@ class _ExportsScreenState extends State<ExportsScreen> {
                             onSelected: (i) => switch (i) {
                               0 => _rename(x),
                               2 => _move(x),
+                              3 => shareMedia(
+                                context,
+                                x.videoUrl!,
+                                '${x.name.isEmpty ? x.camera : x.name}.mp4',
+                                'video/mp4',
+                              ),
+                              4 => shareMedia(
+                                context,
+                                x.videoUrl!,
+                                '${x.name.isEmpty ? x.camera : x.name}.mp4',
+                                'video/mp4',
+                                save: true,
+                              ),
                               _ => _delete(x),
                             },
-                            itemBuilder: (_) => const [
+                            itemBuilder: (_) => [
                               PopupMenuItem(
                                 value: 0,
                                 child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer')),
                               ),
+                              if (x.videoUrl != null)
+                                const PopupMenuItem(
+                                  value: 3,
+                                  child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager')),
+                                ),
+                              if (x.videoUrl != null)
+                                const PopupMenuItem(
+                                  value: 4,
+                                  child: ListTile(
+                                    leading: Icon(Icons.download_outlined),
+                                    title: Text('Enregistrer dans la galerie'),
+                                  ),
+                                ),
                               PopupMenuItem(
                                 value: 2,
                                 child: ListTile(

@@ -114,6 +114,7 @@ class EventView {
   /// Description GenAI.
   final String? description;
   final bool hasClip;
+  final bool hasSnapshot;
 
   /// Image : capture si elle existe, sinon miniature.
   final String imageUrl;
@@ -129,6 +130,7 @@ class EventView {
     this.score,
     this.description,
     required this.hasClip,
+    required this.hasSnapshot,
     required this.imageUrl,
   });
 
@@ -144,6 +146,7 @@ class EventView {
       score.hashCode ^
       description.hashCode ^
       hasClip.hashCode ^
+      hasSnapshot.hashCode ^
       imageUrl.hashCode;
 
   @override
@@ -161,6 +164,7 @@ class EventView {
           score == other.score &&
           description == other.description &&
           hasClip == other.hasClip &&
+          hasSnapshot == other.hasSnapshot &&
           imageUrl == other.imageUrl;
 }
 

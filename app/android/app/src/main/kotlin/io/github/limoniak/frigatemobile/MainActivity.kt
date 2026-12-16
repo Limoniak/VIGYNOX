@@ -196,6 +196,25 @@ class MainActivity : FlutterActivity() {
                 "authenticate" -> authenticate(result)
                 "setPip" -> { setPip(call.arguments as Boolean); result.success(null) }
                 "enterPip" -> result.success(enterPip())
+                // Capture ou vidéo : partage, ou enregistrement dans la galerie (rend faux avant Android 10).
+                "media" -> {
+                    val url = call.argument<String>("url")!!
+                    val name = call.argument<String>("name")!!
+                    val mime = call.argument<String>("mime")!!
+                    val save = call.argument<Boolean>("save") == true
+                    kotlin.concurrent.thread(name = "frigate-media") {
+                        try {
+                            val file = MediaShare.download(this, url, name)
+                            val done = if (save) MediaShare.saveToGallery(this, file, mime) else {
+                                MediaShare.share(this, file, mime)
+                                true
+                            }
+                            runOnUiThread { result.success(done) }
+                        } catch (e: Exception) {
+                            runOnUiThread { result.error("media", e.message, null) }
+                        }
+                    }
+                }
                 "pinWidget" -> result.success(
                     CameraWidget.pin(this, (call.argument<Number>("server") ?: -1).toLong(), call.argument<String>("camera") ?: ""),
                 )

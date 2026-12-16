@@ -131,6 +131,18 @@ String reviewClipUrl({
   endTime: endTime,
 );
 
+/// URL locale d'un fichier à télécharger : `snapshot` (JPEG) ou `clip` (MP4) d'un objet suivi,
+/// `review` (MP4) d'une review.
+String mediaFileUrl({
+  required PlatformInt64 serverId,
+  required String kind,
+  required String id,
+}) => RustLib.instance.api.crateApiCoreMediaFileUrl(
+  serverId: serverId,
+  kind: kind,
+  id: id,
+);
+
 /// URL locale (proxy authentifié) de la dernière image d'une caméra.
 String snapshotUrl({
   required PlatformInt64 serverId,

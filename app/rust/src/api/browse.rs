@@ -17,6 +17,7 @@ pub struct EventView {
     /// Description GenAI.
     pub description: Option<String>,
     pub has_clip: bool,
+    pub has_snapshot: bool,
     /// Image : capture si elle existe, sinon miniature.
     pub image_url: String,
 }
@@ -39,6 +40,7 @@ fn event_view(core: &Core, server_id: i64, e: Event) -> EventView {
         end_time: e.end_time,
         zones: e.zones,
         has_clip: e.has_clip,
+        has_snapshot: e.has_snapshot,
     }
 }
 
