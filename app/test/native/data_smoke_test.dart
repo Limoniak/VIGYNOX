@@ -167,6 +167,44 @@ Map<String, Object> frigateApi(double now) {
   };
 }
 
+/// Faux Frigate. Avec [login], tout sauf `/api/login` exige le cookie posé par une connexion réussie.
+Future<HttpServer> serve(
+  SecurityContext ctx,
+  Map<String, Object> api,
+  List<String> requests, {
+  bool login = false,
+}) async {
+  final server = await HttpServer.bindSecure('127.0.0.1', 0, ctx);
+  server.listen((req) async {
+    requests.add(req.uri.path);
+    final res = req.response;
+    if (login && req.uri.path == '/api/login') {
+      final creds = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+      final ok = creds['user'] == 'admin' && creds['password'] == 'bon';
+      res.statusCode = ok ? 200 : 401;
+      if (ok) res.headers.add('set-cookie', 'frigate_token=ok; Path=/; HttpOnly; Secure');
+      res.write(jsonEncode({'message': ok ? 'ok' : 'refusé'}));
+      return res.close();
+    }
+    if (login && !req.cookies.any((c) => c.name == 'frigate_token' && c.value == 'ok')) {
+      res.statusCode = 401;
+      res.headers.contentType = ContentType.json;
+      res.write(jsonEncode({'message': 'Unauthorized'}));
+      return res.close();
+    }
+    final body = api[req.uri.path];
+    res.statusCode = body == null ? 404 : 200;
+    if (body is String) {
+      res.write(body);
+    } else {
+      res.headers.contentType = ContentType.json;
+      res.write(jsonEncode(body ?? {'message': 'inconnu'}));
+    }
+    await res.close();
+  });
+  return server;
+}
+
 void main() {
   final lib = File('../target/debug/librust_lib_frigate_mobile.so');
   final openssl = Process.runSync('which', ['openssl']).exitCode == 0;
@@ -175,7 +213,7 @@ void main() {
     return;
   }
 
-  late HttpServer frigate;
+  late HttpServer frigate, secured; // le second exige un compte Frigate (admin / bon)
   final requests = <String>[];
 
   setUpAll(() async {
@@ -190,19 +228,8 @@ void main() {
       ..useCertificateChain('${dir.path}/cert.pem')
       ..usePrivateKey('${dir.path}/key.pem');
     final api = frigateApi(DateTime.now().millisecondsSinceEpoch / 1000);
-    frigate = await HttpServer.bindSecure('127.0.0.1', 0, ctx);
-    frigate.listen((req) async {
-      requests.add(req.uri.path);
-      final body = api[req.uri.path];
-      req.response.statusCode = body == null ? 404 : 200;
-      if (body is String) {
-        req.response.write(body);
-      } else {
-        req.response.headers.contentType = ContentType.json;
-        req.response.write(jsonEncode(body ?? {'message': 'inconnu'}));
-      }
-      await req.response.close();
-    });
+    frigate = await serve(ctx, api, requests);
+    secured = await serve(ctx, api, requests, login: true);
 
     await RustLib.init(externalLibrary: ExternalLibrary.open(lib.absolute.path));
     await initCore(dbPath: '${dir.path}/t.db', dataKey: List.filled(32, 7));
@@ -221,7 +248,10 @@ void main() {
     );
   });
 
-  tearDownAll(() => frigate.close(force: true));
+  tearDownAll(() async {
+    await frigate.close(force: true);
+    await secured.close(force: true);
+  });
 
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -358,6 +388,51 @@ void main() {
     await settle(tester);
     expect(find.textContaining('127.0.0.1'), findsWidgets, reason: 'fiche du serveur');
     await back();
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ajout d\'un serveur avec compte Frigate : refus puis connexion', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('Serveurs').last);
+    await settle(tester);
+    await tester.tap(find.text('Ajouter'));
+    await settle(tester);
+
+    Finder field(String label) => find.widgetWithText(TextFormField, label).first;
+    await tester.enterText(field('Nom'), 'Bureau');
+    await tester.enterText(field('URL locale (facultatif)'), 'https://127.0.0.1:${secured.port}');
+    await tester.pump();
+    // Certificat auto-signé : l'utilisateur compare l'empreinte puis lui fait confiance.
+    await tester.tap(find.byTooltip('Faire confiance au certificat'));
+    await settle(tester);
+    await tester.tap(find.text('Faire confiance'));
+    await settle(tester);
+    await tester.enterText(field('Identifiant'), 'admin');
+    await tester.enterText(field('Mot de passe'), 'faux');
+
+    Future<void> save() async {
+      await tester.ensureVisible(find.text('Enregistrer et tester'));
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer et tester'));
+      await settle(tester);
+    }
+
+    await save();
+    expect(find.text('Identifiant ou mot de passe refusé.'), findsOneWidget);
+    expect(find.text('Enregistrer et tester'), findsOneWidget, reason: 'on reste sur le formulaire');
+
+    await tester.enterText(field('Mot de passe'), 'bon');
+    await save();
+    await tester.pump(const Duration(seconds: 5)); // le message précédent laisse sa place
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Connecté à Frigate 0.19.0'), findsOneWidget);
+    expect(find.text('Bureau'), findsWidgets, reason: 'nouvelle fiche dans la liste');
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
   });
