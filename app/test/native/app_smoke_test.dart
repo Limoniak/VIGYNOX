@@ -64,6 +64,8 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3; // police agrandie
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       await tester.pumpWidget(const FrigateApp());
       await settle(tester);
@@ -86,6 +88,8 @@ void main() {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3; // police agrandie
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(const FrigateApp());
     await settle(tester);
 

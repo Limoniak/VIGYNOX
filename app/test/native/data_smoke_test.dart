@@ -243,6 +243,9 @@ void main() {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // Police agrandie (réglage d'accessibilité courant) : aucun débordement toléré.
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(const FrigateApp());
     await settle(tester);
 
@@ -283,6 +286,8 @@ void main() {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(const FrigateApp());
     await settle(tester);
 
@@ -339,6 +344,9 @@ void main() {
     await tester.tap(find.text('Règles de notification'));
     await settle(tester);
     await back();
+    // Police agrandie : la fiche peut passer sous le bouton « Ajouter ».
+    await tester.drag(find.byType(ListView).last, const Offset(0, -400));
+    await settle(tester);
     await tester.tap(find.text('Maison').last);
     await settle(tester);
     expect(find.textContaining('127.0.0.1'), findsWidgets, reason: 'fiche du serveur');

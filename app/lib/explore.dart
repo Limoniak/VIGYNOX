@@ -500,8 +500,8 @@ class _EventScreenState extends State<EventScreen> {
                   Text('Description IA', style: text.titleSmall),
                   const SizedBox(height: 4),
                   SelectableText(_description ?? 'Aucune description.'),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  OverflowBar(
+                    alignment: MainAxisAlignment.end,
                     children: [
                       TextButton.icon(
                         onPressed: _editDescription,
