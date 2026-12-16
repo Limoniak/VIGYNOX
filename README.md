@@ -128,7 +128,10 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 
 ## À vérifier sur un vrai serveur
 
-- Widget, tuile et image dans l'image : non testés sur un téléphone (pas d'émulateur ici).
+- Widget, tuile, image dans l'image, raccourcis du lanceur, actions « Marquer vue » et « Silence 1 h » : non testés sur un téléphone (pas d'émulateur ici).
+- Exclusion de l'optimisation de batterie : fenêtre système selon le constructeur.
+- Stockage par caméra (`/api/recordings/storage`) et badge des alertes non vues (`/api/review/summary`) : formats lus dans le code de Frigate.
+- Les écrans principaux sont couverts par des tests de fumée contre un faux Frigate (police ×1,3, téléphone et tablette) ; le lecteur vidéo et WebRTC ne le sont pas.
 - Tuile : Android peut refuser de lancer la surveillance depuis le volet ; l'app s'ouvre alors et la relance.
 - Dossiers d'exports : nom de la clé du dossier dans `/api/exports` (`export_case` ou `export_case_id`).
 - Groupes : suppression par valeur nulle dans `config_data`, renommage ; icônes Lucide proposées (`LuHouse`…).
