@@ -9,6 +9,12 @@ jobs:
         with: { components: clippy }
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      # App Flutter : analyse, tests, et tests du pont Dart ↔ Rust contre la bibliothèque hôte.
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.50.3, channel: stable, cache: true }
+      - run: cargo build -p rust_lib_frigate_mobile
+      - run: flutter pub get && flutter analyze && flutter test
+        working-directory: app
       # Binaire précompilé : évite de recompiler cargo-audit à chaque push.
       - uses: taiki-e/install-action@v2
         with: { tool: cargo-audit }

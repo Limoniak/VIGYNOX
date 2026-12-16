@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'review.dart' show hourMinute;
 import 'rules.dart';
+import 'sso.dart';
 import 'src/rust/api/core.dart';
 
 const platform = MethodChannel('frigate/platform');
@@ -483,6 +484,17 @@ class _ServerFormState extends State<ServerForm> {
                 label: const Text('Ajouter un en-tête'),
               ),
             ),
+            if (widget.server?.remoteUrl != null && widget.server!.active)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => SsoScreen(server: widget.server!)),
+                  ),
+                  icon: const Icon(Icons.login),
+                  label: const Text('Connexion SSO Pangolin'),
+                ),
+              ),
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
               title: const Text('Certificat client (mTLS)'),

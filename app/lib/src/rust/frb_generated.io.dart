@@ -46,6 +46,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
+  CameraHealth dco_decode_camera_health(dynamic raw);
+
+  @protected
   CameraView dco_decode_camera_view(dynamic raw);
 
   @protected
@@ -55,10 +58,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreErrorKind dco_decode_core_error_kind(dynamic raw);
 
   @protected
+  DetectorHealth dco_decode_detector_health(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
   HeaderEntry dco_decode_header_entry(dynamic raw);
+
+  @protected
+  HealthView dco_decode_health_view(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
@@ -70,7 +79,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<CameraHealth> dco_decode_list_camera_health(dynamic raw);
+
+  @protected
   List<CameraView> dco_decode_list_camera_view(dynamic raw);
+
+  @protected
+  List<DetectorHealth> dco_decode_list_detector_health(dynamic raw);
 
   @protected
   List<HeaderEntry> dco_decode_list_header_entry(dynamic raw);
@@ -89,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ServerView> dco_decode_list_server_view(dynamic raw);
+
+  @protected
+  List<StorageHealth> dco_decode_list_storage_health(dynamic raw);
 
   @protected
   List<WatchStatusView> dco_decode_list_watch_status_view(dynamic raw);
@@ -133,7 +151,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SeverityDto dco_decode_severity_dto(dynamic raw);
 
   @protected
+  StorageHealth dco_decode_storage_health(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -172,6 +196,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
+  CameraHealth sse_decode_camera_health(SseDeserializer deserializer);
+
+  @protected
   CameraView sse_decode_camera_view(SseDeserializer deserializer);
 
   @protected
@@ -181,10 +208,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CoreErrorKind sse_decode_core_error_kind(SseDeserializer deserializer);
 
   @protected
+  DetectorHealth sse_decode_detector_health(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   HeaderEntry sse_decode_header_entry(SseDeserializer deserializer);
+
+  @protected
+  HealthView sse_decode_health_view(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -196,7 +229,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<CameraHealth> sse_decode_list_camera_health(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CameraView> sse_decode_list_camera_view(SseDeserializer deserializer);
+
+  @protected
+  List<DetectorHealth> sse_decode_list_detector_health(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<HeaderEntry> sse_decode_list_header_entry(SseDeserializer deserializer);
@@ -215,6 +258,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ServerView> sse_decode_list_server_view(SseDeserializer deserializer);
+
+  @protected
+  List<StorageHealth> sse_decode_list_storage_health(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<WatchStatusView> sse_decode_list_watch_status_view(
@@ -261,7 +309,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SeverityDto sse_decode_severity_dto(SseDeserializer deserializer);
 
   @protected
+  StorageHealth sse_decode_storage_health(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -306,6 +360,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_camera_health(CameraHealth self, SseSerializer serializer);
+
+  @protected
   void sse_encode_camera_view(CameraView self, SseSerializer serializer);
 
   @protected
@@ -315,10 +372,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_core_error_kind(CoreErrorKind self, SseSerializer serializer);
 
   @protected
+  void sse_encode_detector_health(
+    DetectorHealth self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_header_entry(HeaderEntry self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_health_view(HealthView self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -330,8 +396,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_camera_health(
+    List<CameraHealth> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_camera_view(
     List<CameraView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_detector_health(
+    List<DetectorHealth> self,
     SseSerializer serializer,
   );
 
@@ -362,6 +440,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_server_view(
     List<ServerView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_storage_health(
+    List<StorageHealth> self,
     SseSerializer serializer,
   );
 
@@ -417,7 +501,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_severity_dto(SeverityDto self, SseSerializer serializer);
 
   @protected
+  void sse_encode_storage_health(StorageHealth self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);

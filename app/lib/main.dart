@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 
+import 'health.dart';
 import 'live.dart';
 import 'review.dart';
 import 'servers.dart';
+import 'sso.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/api/core.dart' show ServerView;
 import 'src/rust/frb_generated.dart';
@@ -109,7 +111,16 @@ class _ShellState extends State<Shell> {
     final uri = Uri.tryParse(link);
     if (uri == null || uri.scheme != 'frigate') return;
     final segs = uri.pathSegments;
-    if (uri.host == 'server') return setState(() => _tab = 2);
+    if (uri.host == 'server') {
+      // « Reconnexion requise » : ouvrir directement la connexion SSO de ce serveur.
+      setState(() => _tab = 3);
+      final all = await core.listServers();
+      final server = all.where((s) => s.id.toString() == segs.firstOrNull && s.remoteUrl != null).firstOrNull;
+      if (server != null && mounted) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => SsoScreen(server: server)));
+      }
+      return;
+    }
     if (uri.host != 'review') return;
     await _loadServers();
     final server = _servers.where((s) => s.id.toString() == segs.firstOrNull).firstOrNull;
@@ -156,6 +167,7 @@ class _ShellState extends State<Shell> {
         children: [
           LiveScreen(visible: _tab == 0, server: _server, title: _title('Live')),
           ReviewScreen(server: _server, title: _title('Review')),
+          HealthScreen(visible: _tab == 2, server: _server, title: _title('Santé')),
           const ServersScreen(),
         ],
       ),
@@ -163,11 +175,12 @@ class _ShellState extends State<Shell> {
         selectedIndex: _tab,
         onDestinationSelected: (i) {
           setState(() => _tab = i);
-          if (i != 2) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
+          if (i != 3) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
         },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: 'Live'),
           NavigationDestination(icon: Icon(Icons.history), label: 'Review'),
+          NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart), label: 'Santé'),
           NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Serveurs'),
         ],
       ),

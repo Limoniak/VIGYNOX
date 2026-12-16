@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
+// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `health_view`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
@@ -65,6 +65,19 @@ Future<void> deleteRule({required PlatformInt64 id}) =>
 List<WatchStatusView> watchStatuses() =>
     RustLib.instance.api.crateApiCoreWatchStatuses();
 
+/// État du serveur Frigate (`/api/stats`).
+Future<HealthView> serverHealth({required PlatformInt64 serverId}) =>
+    RustLib.instance.api.crateApiCoreServerHealth(serverId: serverId);
+
+/// Cookies de session capturés dans la WebView SSO (format `a=b; c=d`), stockés chiffrés.
+Future<void> setSsoCookies({
+  required PlatformInt64 serverId,
+  required String cookies,
+}) => RustLib.instance.api.crateApiCoreSetSsoCookies(
+  serverId: serverId,
+  cookies: cookies,
+);
+
 /// Une review par son identifiant (lien d'une notification).
 Future<ReviewView> getReview({
   required PlatformInt64 serverId,
@@ -117,6 +130,37 @@ Future<String> webrtcAnswer({
 );
 
 enum AuthKindDto { none, frigate, basic }
+
+class CameraHealth {
+  final String name;
+  final bool online;
+  final double cameraFps;
+  final double detectionFps;
+
+  const CameraHealth({
+    required this.name,
+    required this.online,
+    required this.cameraFps,
+    required this.detectionFps,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      online.hashCode ^
+      cameraFps.hashCode ^
+      detectionFps.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CameraHealth &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          online == other.online &&
+          cameraFps == other.cameraFps &&
+          detectionFps == other.detectionFps;
+}
 
 class CameraView {
   final String name;
@@ -182,6 +226,26 @@ enum CoreErrorKind {
   other,
 }
 
+class DetectorHealth {
+  final String name;
+
+  /// Millisecondes par inférence.
+  final double inferenceMs;
+
+  const DetectorHealth({required this.name, required this.inferenceMs});
+
+  @override
+  int get hashCode => name.hashCode ^ inferenceMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DetectorHealth &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          inferenceMs == other.inferenceMs;
+}
+
 class HeaderEntry {
   final String name;
 
@@ -200,6 +264,51 @@ class HeaderEntry {
           runtimeType == other.runtimeType &&
           name == other.name &&
           value == other.value;
+}
+
+class HealthView {
+  final String version;
+
+  /// Renseignée seulement si une version plus récente existe.
+  final String? updateAvailable;
+  final BigInt uptimeSecs;
+  final bool retentionUnmet;
+  final List<CameraHealth> cameras;
+  final List<DetectorHealth> detectors;
+  final List<StorageHealth> storage;
+
+  const HealthView({
+    required this.version,
+    this.updateAvailable,
+    required this.uptimeSecs,
+    required this.retentionUnmet,
+    required this.cameras,
+    required this.detectors,
+    required this.storage,
+  });
+
+  @override
+  int get hashCode =>
+      version.hashCode ^
+      updateAvailable.hashCode ^
+      uptimeSecs.hashCode ^
+      retentionUnmet.hashCode ^
+      cameras.hashCode ^
+      detectors.hashCode ^
+      storage.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HealthView &&
+          runtimeType == other.runtimeType &&
+          version == other.version &&
+          updateAvailable == other.updateAvailable &&
+          uptimeSecs == other.uptimeSecs &&
+          retentionUnmet == other.retentionUnmet &&
+          cameras == other.cameras &&
+          detectors == other.detectors &&
+          storage == other.storage;
 }
 
 class ReviewView {
@@ -483,6 +592,32 @@ class ServerView {
 }
 
 enum SeverityDto { alert, detection }
+
+class StorageHealth {
+  final String path;
+
+  /// Mio.
+  final double usedMb;
+  final double totalMb;
+
+  const StorageHealth({
+    required this.path,
+    required this.usedMb,
+    required this.totalMb,
+  });
+
+  @override
+  int get hashCode => path.hashCode ^ usedMb.hashCode ^ totalMb.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StorageHealth &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          usedMb == other.usedMb &&
+          totalMb == other.totalMb;
+}
 
 enum WatchStateDto { stopped, connecting, connected, authRequired, failed }
 

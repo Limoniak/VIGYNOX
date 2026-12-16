@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 693702100;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1118963697;
 
 // Section: executor
 
@@ -559,6 +559,80 @@ fn wire__crate__api__core__save_server_impl(
         },
     )
 }
+fn wire__crate__api__core__server_health_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "server_health",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server_id = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok = crate::api::core::server_health(api_server_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__set_sso_cookies_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_sso_cookies",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server_id = <i64>::sse_decode(&mut deserializer);
+            let api_cookies = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::core::set_sso_cookies(api_server_id, api_cookies).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__core__snapshot_url_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -731,6 +805,22 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::api::core::CameraHealth {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_online = <bool>::sse_decode(deserializer);
+        let mut var_cameraFps = <f64>::sse_decode(deserializer);
+        let mut var_detectionFps = <f64>::sse_decode(deserializer);
+        return crate::api::core::CameraHealth {
+            name: var_name,
+            online: var_online,
+            camera_fps: var_cameraFps,
+            detection_fps: var_detectionFps,
+        };
+    }
+}
+
 impl SseDecode for crate::api::core::CameraView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -774,6 +864,18 @@ impl SseDecode for crate::api::core::CoreErrorKind {
     }
 }
 
+impl SseDecode for crate::api::core::DetectorHealth {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_inferenceMs = <f64>::sse_decode(deserializer);
+        return crate::api::core::DetectorHealth {
+            name: var_name,
+            inference_ms: var_inferenceMs,
+        };
+    }
+}
+
 impl SseDecode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -789,6 +891,28 @@ impl SseDecode for crate::api::core::HeaderEntry {
         return crate::api::core::HeaderEntry {
             name: var_name,
             value: var_value,
+        };
+    }
+}
+
+impl SseDecode for crate::api::core::HealthView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_version = <String>::sse_decode(deserializer);
+        let mut var_updateAvailable = <Option<String>>::sse_decode(deserializer);
+        let mut var_uptimeSecs = <u64>::sse_decode(deserializer);
+        let mut var_retentionUnmet = <bool>::sse_decode(deserializer);
+        let mut var_cameras = <Vec<crate::api::core::CameraHealth>>::sse_decode(deserializer);
+        let mut var_detectors = <Vec<crate::api::core::DetectorHealth>>::sse_decode(deserializer);
+        let mut var_storage = <Vec<crate::api::core::StorageHealth>>::sse_decode(deserializer);
+        return crate::api::core::HealthView {
+            version: var_version,
+            update_available: var_updateAvailable,
+            uptime_secs: var_uptimeSecs,
+            retention_unmet: var_retentionUnmet,
+            cameras: var_cameras,
+            detectors: var_detectors,
+            storage: var_storage,
         };
     }
 }
@@ -819,6 +943,18 @@ impl SseDecode for Vec<String> {
     }
 }
 
+impl SseDecode for Vec<crate::api::core::CameraHealth> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::core::CameraHealth>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::core::CameraView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -826,6 +962,18 @@ impl SseDecode for Vec<crate::api::core::CameraView> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::core::CameraView>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::core::DetectorHealth> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::core::DetectorHealth>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -886,6 +1034,18 @@ impl SseDecode for Vec<crate::api::core::ServerView> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::core::ServerView>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::core::StorageHealth> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::core::StorageHealth>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -1125,10 +1285,31 @@ impl SseDecode for crate::api::core::SeverityDto {
     }
 }
 
+impl SseDecode for crate::api::core::StorageHealth {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_path = <String>::sse_decode(deserializer);
+        let mut var_usedMb = <f64>::sse_decode(deserializer);
+        let mut var_totalMb = <f64>::sse_decode(deserializer);
+        return crate::api::core::StorageHealth {
+            path: var_path,
+            used_mb: var_usedMb,
+            total_mb: var_totalMb,
+        };
+    }
+}
+
 impl SseDecode for u32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u32::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for u64 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u64::<NativeEndian>().unwrap()
     }
 }
 
@@ -1196,8 +1377,10 @@ fn pde_ffi_dispatcher_primary_impl(
         10 => wire__crate__api__core__list_servers_impl(port, ptr, rust_vec_len, data_len),
         13 => wire__crate__api__core__save_rule_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__core__save_server_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__core__server_health_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__core__set_sso_cookies_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1212,8 +1395,8 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         11 => wire__crate__api__core__live_mp4_url_impl(ptr, rust_vec_len, data_len),
         12 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1236,6 +1419,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::AuthKindDto>
     for crate::api::core::AuthKindDto
 {
     fn into_into_dart(self) -> crate::api::core::AuthKindDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::CameraHealth {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.online.into_into_dart().into_dart(),
+            self.camera_fps.into_into_dart().into_dart(),
+            self.detection_fps.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::CameraHealth
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::CameraHealth>
+    for crate::api::core::CameraHealth
+{
+    fn into_into_dart(self) -> crate::api::core::CameraHealth {
         self
     }
 }
@@ -1302,6 +1508,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::CoreErrorKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::DetectorHealth {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.inference_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::DetectorHealth
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::DetectorHealth>
+    for crate::api::core::DetectorHealth
+{
+    fn into_into_dart(self) -> crate::api::core::DetectorHealth {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::core::HeaderEntry {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -1316,6 +1543,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::HeaderEntry>
     for crate::api::core::HeaderEntry
 {
     fn into_into_dart(self) -> crate::api::core::HeaderEntry {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::HealthView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.version.into_into_dart().into_dart(),
+            self.update_available.into_into_dart().into_dart(),
+            self.uptime_secs.into_into_dart().into_dart(),
+            self.retention_unmet.into_into_dart().into_dart(),
+            self.cameras.into_into_dart().into_dart(),
+            self.detectors.into_into_dart().into_dart(),
+            self.storage.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::core::HealthView {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::HealthView>
+    for crate::api::core::HealthView
+{
+    fn into_into_dart(self) -> crate::api::core::HealthView {
         self
     }
 }
@@ -1501,6 +1751,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::SeverityDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::StorageHealth {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.path.into_into_dart().into_dart(),
+            self.used_mb.into_into_dart().into_dart(),
+            self.total_mb.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::StorageHealth
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::StorageHealth>
+    for crate::api::core::StorageHealth
+{
+    fn into_into_dart(self) -> crate::api::core::StorageHealth {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::core::WatchStateDto {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         match self {
@@ -1579,6 +1851,16 @@ impl SseEncode for bool {
     }
 }
 
+impl SseEncode for crate::api::core::CameraHealth {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <bool>::sse_encode(self.online, serializer);
+        <f64>::sse_encode(self.camera_fps, serializer);
+        <f64>::sse_encode(self.detection_fps, serializer);
+    }
+}
+
 impl SseEncode for crate::api::core::CameraView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1616,6 +1898,14 @@ impl SseEncode for crate::api::core::CoreErrorKind {
     }
 }
 
+impl SseEncode for crate::api::core::DetectorHealth {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <f64>::sse_encode(self.inference_ms, serializer);
+    }
+}
+
 impl SseEncode for f64 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1628,6 +1918,19 @@ impl SseEncode for crate::api::core::HeaderEntry {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
         <Option<String>>::sse_encode(self.value, serializer);
+    }
+}
+
+impl SseEncode for crate::api::core::HealthView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.version, serializer);
+        <Option<String>>::sse_encode(self.update_available, serializer);
+        <u64>::sse_encode(self.uptime_secs, serializer);
+        <bool>::sse_encode(self.retention_unmet, serializer);
+        <Vec<crate::api::core::CameraHealth>>::sse_encode(self.cameras, serializer);
+        <Vec<crate::api::core::DetectorHealth>>::sse_encode(self.detectors, serializer);
+        <Vec<crate::api::core::StorageHealth>>::sse_encode(self.storage, serializer);
     }
 }
 
@@ -1655,12 +1958,32 @@ impl SseEncode for Vec<String> {
     }
 }
 
+impl SseEncode for Vec<crate::api::core::CameraHealth> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::core::CameraHealth>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::core::CameraView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::core::CameraView>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::core::DetectorHealth> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::core::DetectorHealth>::sse_encode(item, serializer);
         }
     }
 }
@@ -1711,6 +2034,16 @@ impl SseEncode for Vec<crate::api::core::ServerView> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::core::ServerView>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::core::StorageHealth> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::core::StorageHealth>::sse_encode(item, serializer);
         }
     }
 }
@@ -1898,10 +2231,26 @@ impl SseEncode for crate::api::core::SeverityDto {
     }
 }
 
+impl SseEncode for crate::api::core::StorageHealth {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.path, serializer);
+        <f64>::sse_encode(self.used_mb, serializer);
+        <f64>::sse_encode(self.total_mb, serializer);
+    }
+}
+
 impl SseEncode for u32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u32::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for u64 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_u64::<NativeEndian>(self).unwrap();
     }
 }
 

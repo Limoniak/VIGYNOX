@@ -10,11 +10,25 @@ Le téléphone n'envoie aucune commande à Frigate.
 | `crates/frigate-core` | Cœur Rust : réseau local/distant, Pangolin, mTLS, notifications, proxy média |
 | `app/` | Application Flutter (Material You) et pont Rust `app/rust` |
 
+## Écrans
+
+| Onglet | Contenu |
+|---|---|
+| Live | Dernière image de chaque caméra ; direct en WebRTC, repli MP4 |
+| Review | Alertes et détections par jour, filtres, clip HLS |
+| Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible |
+| Serveurs | Serveurs, état de la surveillance, notifications et leurs règles |
+
+Accès distant : jeton Pangolin en en-têtes, ou connexion SSO dans une WebView (bouton
+« Connexion SSO Pangolin » du serveur, ou notification « Reconnexion requise »).
+Certificat client (mTLS) en PEM, si le proxy l'exige.
+
 ## Tester
 
 ```bash
 cargo test
 cargo clippy --all-targets
+cargo build -p rust_lib_frigate_mobile && (cd app && flutter test)   # dont le pont Dart ↔ Rust
 ```
 
 APK (Flutter, SDK et NDK Android installés) :
@@ -65,6 +79,9 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Réception d'une notification d'alerte (service, image, bouton « Ouvrir le clip »).
 - Relance du service après redémarrage du téléphone.
 - Lecture d'un clip Review (HLS) en entier.
+- Connexion SSO Pangolin dans la WebView (capture de la session, puis surveillance en distant).
+- Certificat client (mTLS) derrière un proxy qui l'exige.
+- Écran Santé sur Frigate 0.18 et 0.19 (champs de `/api/stats`).
 
 - Comportement de Pangolin sur une requête non authentifiée (302 attendu).
 - Lecture du MP4 fragmenté continu par ExoPlayer, et latence réelle.

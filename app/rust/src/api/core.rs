@@ -496,6 +496,86 @@ pub fn watch_statuses() -> Result<Vec<WatchStatusView>, CoreError> {
         .collect())
 }
 
+pub struct CameraHealth {
+    pub name: String,
+    pub online: bool,
+    pub camera_fps: f64,
+    pub detection_fps: f64,
+}
+
+pub struct DetectorHealth {
+    pub name: String,
+    /// Millisecondes par inférence.
+    pub inference_ms: f64,
+}
+
+pub struct StorageHealth {
+    pub path: String,
+    /// Mio.
+    pub used_mb: f64,
+    pub total_mb: f64,
+}
+
+pub struct HealthView {
+    pub version: String,
+    /// Renseignée seulement si une version plus récente existe.
+    pub update_available: Option<String>,
+    pub uptime_secs: u64,
+    pub retention_unmet: bool,
+    pub cameras: Vec<CameraHealth>,
+    pub detectors: Vec<DetectorHealth>,
+    pub storage: Vec<StorageHealth>,
+}
+
+/// État du serveur Frigate (`/api/stats`).
+pub async fn server_health(server_id: i64) -> Result<HealthView, CoreError> {
+    let core = core()?;
+    run(async move { Ok(health_view(core.stats(server_id).await?)) }).await
+}
+
+fn health_view(st: frigate_core::model::Stats) -> HealthView {
+    let svc = st.service;
+    // Frigate s'annonce « 0.19.0-<build> » mais publie « 0.19.0 » : on compare sans le suffixe.
+    let running = svc.version.split('-').next().unwrap_or_default();
+    let update_available = svc
+        .latest_version
+        .filter(|v| !v.is_empty() && v != "disabled" && v != "unknown" && v != running);
+    HealthView {
+        update_available,
+        uptime_secs: svc.uptime,
+        retention_unmet: svc.retention_unmet,
+        cameras: st
+            .cameras
+            .into_iter()
+            .map(|(name, c)| CameraHealth { online: c.online(), camera_fps: c.camera_fps, detection_fps: c.detection_fps, name })
+            .collect(),
+        detectors: st
+            .detectors
+            .into_iter()
+            .map(|(name, d)| DetectorHealth { name, inference_ms: d.inference_speed })
+            .collect(),
+        // Seuls les disques mesurés (Frigate renvoie {} pour un dossier absent).
+        storage: svc
+            .storage
+            .into_iter()
+            .filter_map(|(path, s)| match (s.used, s.total) {
+                (Some(used_mb), Some(total_mb)) if total_mb > 0.0 => Some(StorageHealth { path, used_mb, total_mb }),
+                _ => None,
+            })
+            .collect(),
+        version: svc.version,
+    }
+}
+
+/// Cookies de session capturés dans la WebView SSO (format `a=b; c=d`), stockés chiffrés.
+pub async fn set_sso_cookies(server_id: i64, cookies: String) -> Result<(), CoreError> {
+    if cookies.trim().is_empty() {
+        return Err(CoreError { kind: CoreErrorKind::AuthRequired, message: "aucune session reçue".into() });
+    }
+    let core = core()?;
+    run(async move { core.set_sso_cookies(server_id, &cookies).await }).await
+}
+
 /// Une review par son identifiant (lien d'une notification).
 pub async fn get_review(server_id: i64, review_id: String) -> Result<ReviewView, CoreError> {
     // Le lien peut venir d'une autre app : l'id ne doit pas pouvoir changer le chemin.
@@ -603,6 +683,30 @@ mod tests {
         let new = super::merge_secrets(old, true, None, vec![], None).unwrap();
         assert!(new.remote_headers.is_empty());
         assert_eq!(new.sso_cookies, None);
+    }
+
+    #[test]
+    fn health_view_filters_unknown_storage_and_same_version() {
+        let stats = serde_json::from_value(serde_json::json!({
+            "cameras": {"porte": {"camera_fps": 5.0, "detection_fps": 1.2}, "cour": {"camera_fps": 0.0}},
+            "detectors": {"coral": {"inference_speed": 8.5}},
+            "service": {
+                "version": "0.19.0-abc", "latest_version": "0.19.0", "uptime": 3600, "retention_unmet": true,
+                "storage": {"/media/frigate/recordings": {"total": 1000.0, "used": 250.0, "free": 750.0},
+                            "/tmp/cache": {}}
+            }
+        }))
+        .unwrap();
+        let h = super::health_view(stats);
+        assert_eq!(h.update_available, None, "même version");
+        assert!(h.retention_unmet);
+        assert_eq!(h.storage.len(), 1);
+        assert_eq!(h.storage[0].path, "/media/frigate/recordings");
+        assert_eq!(h.cameras.iter().filter(|c| c.online).count(), 1);
+        assert_eq!(h.detectors[0].inference_ms, 8.5);
+
+        let newer = serde_json::from_value(serde_json::json!({"service": {"version": "0.18.1", "latest_version": "0.19.0"}})).unwrap();
+        assert_eq!(super::health_view(newer).update_available.as_deref(), Some("0.19.0"));
     }
 
     #[test]

@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 693702100;
+  int get rustContentHash => -1118963697;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -130,6 +130,15 @@ abstract class RustLibApi extends BaseApi {
   Future<PlatformInt64> crateApiCoreSaveRule({required RuleDto rule});
 
   Future<PlatformInt64> crateApiCoreSaveServer({required ServerInput input});
+
+  Future<HealthView> crateApiCoreServerHealth({
+    required PlatformInt64 serverId,
+  });
+
+  Future<void> crateApiCoreSetSsoCookies({
+    required PlatformInt64 serverId,
+    required String cookies,
+  });
 
   String crateApiCoreSnapshotUrl({
     required PlatformInt64 serverId,
@@ -578,6 +587,70 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "save_server", argNames: ["input"]);
 
   @override
+  Future<HealthView> crateApiCoreServerHealth({
+    required PlatformInt64 serverId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(serverId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_health_view,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreServerHealthConstMeta,
+        argValues: [serverId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreServerHealthConstMeta =>
+      const TaskConstMeta(debugName: "server_health", argNames: ["serverId"]);
+
+  @override
+  Future<void> crateApiCoreSetSsoCookies({
+    required PlatformInt64 serverId,
+    required String cookies,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(serverId, serializer);
+          sse_encode_String(cookies, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreSetSsoCookiesConstMeta,
+        argValues: [serverId, cookies],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreSetSsoCookiesConstMeta => const TaskConstMeta(
+    debugName: "set_sso_cookies",
+    argNames: ["serverId", "cookies"],
+  );
+
+  @override
   String crateApiCoreSnapshotUrl({
     required PlatformInt64 serverId,
     required String camera,
@@ -590,7 +663,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_i_64(serverId, serializer);
           sse_encode_String(camera, serializer);
           sse_encode_u_32(height, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -618,7 +691,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 18,
             port: port_,
           );
         },
@@ -642,7 +715,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_watch_status_view,
@@ -674,7 +747,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },
@@ -743,6 +816,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CameraHealth dco_decode_camera_health(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return CameraHealth(
+      name: dco_decode_String(arr[0]),
+      online: dco_decode_bool(arr[1]),
+      cameraFps: dco_decode_f_64(arr[2]),
+      detectionFps: dco_decode_f_64(arr[3]),
+    );
+  }
+
+  @protected
   CameraView dco_decode_camera_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -775,6 +862,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DetectorHealth dco_decode_detector_health(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return DetectorHealth(
+      name: dco_decode_String(arr[0]),
+      inferenceMs: dco_decode_f_64(arr[1]),
+    );
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
@@ -789,6 +888,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     return HeaderEntry(
       name: dco_decode_String(arr[0]),
       value: dco_decode_opt_String(arr[1]),
+    );
+  }
+
+  @protected
+  HealthView dco_decode_health_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return HealthView(
+      version: dco_decode_String(arr[0]),
+      updateAvailable: dco_decode_opt_String(arr[1]),
+      uptimeSecs: dco_decode_u_64(arr[2]),
+      retentionUnmet: dco_decode_bool(arr[3]),
+      cameras: dco_decode_list_camera_health(arr[4]),
+      detectors: dco_decode_list_detector_health(arr[5]),
+      storage: dco_decode_list_storage_health(arr[6]),
     );
   }
 
@@ -811,9 +927,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CameraHealth> dco_decode_list_camera_health(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_camera_health).toList();
+  }
+
+  @protected
   List<CameraView> dco_decode_list_camera_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_camera_view).toList();
+  }
+
+  @protected
+  List<DetectorHealth> dco_decode_list_detector_health(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_detector_health).toList();
   }
 
   @protected
@@ -850,6 +978,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<ServerView> dco_decode_list_server_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_server_view).toList();
+  }
+
+  @protected
+  List<StorageHealth> dco_decode_list_storage_health(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_storage_health).toList();
   }
 
   @protected
@@ -1001,9 +1135,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  StorageHealth dco_decode_storage_health(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return StorageHealth(
+      path: dco_decode_String(arr[0]),
+      usedMb: dco_decode_f_64(arr[1]),
+      totalMb: dco_decode_f_64(arr[2]),
+    );
+  }
+
+  @protected
   int dco_decode_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
   }
 
   @protected
@@ -1091,6 +1244,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  CameraHealth sse_decode_camera_health(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_online = sse_decode_bool(deserializer);
+    var var_cameraFps = sse_decode_f_64(deserializer);
+    var var_detectionFps = sse_decode_f_64(deserializer);
+    return CameraHealth(
+      name: var_name,
+      online: var_online,
+      cameraFps: var_cameraFps,
+      detectionFps: var_detectionFps,
+    );
+  }
+
+  @protected
   CameraView sse_decode_camera_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
@@ -1121,6 +1289,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DetectorHealth sse_decode_detector_health(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_inferenceMs = sse_decode_f_64(deserializer);
+    return DetectorHealth(name: var_name, inferenceMs: var_inferenceMs);
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
@@ -1132,6 +1308,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_name = sse_decode_String(deserializer);
     var var_value = sse_decode_opt_String(deserializer);
     return HeaderEntry(name: var_name, value: var_value);
+  }
+
+  @protected
+  HealthView sse_decode_health_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_version = sse_decode_String(deserializer);
+    var var_updateAvailable = sse_decode_opt_String(deserializer);
+    var var_uptimeSecs = sse_decode_u_64(deserializer);
+    var var_retentionUnmet = sse_decode_bool(deserializer);
+    var var_cameras = sse_decode_list_camera_health(deserializer);
+    var var_detectors = sse_decode_list_detector_health(deserializer);
+    var var_storage = sse_decode_list_storage_health(deserializer);
+    return HealthView(
+      version: var_version,
+      updateAvailable: var_updateAvailable,
+      uptimeSecs: var_uptimeSecs,
+      retentionUnmet: var_retentionUnmet,
+      cameras: var_cameras,
+      detectors: var_detectors,
+      storage: var_storage,
+    );
   }
 
   @protected
@@ -1159,6 +1356,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<CameraHealth> sse_decode_list_camera_health(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CameraHealth>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_camera_health(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<CameraView> sse_decode_list_camera_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1166,6 +1377,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <CameraView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_camera_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DetectorHealth> sse_decode_list_detector_health(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DetectorHealth>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_detector_health(deserializer));
     }
     return ans_;
   }
@@ -1228,6 +1453,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <ServerView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_server_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<StorageHealth> sse_decode_list_storage_health(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <StorageHealth>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_storage_health(deserializer));
     }
     return ans_;
   }
@@ -1443,9 +1682,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  StorageHealth sse_decode_storage_health(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_path = sse_decode_String(deserializer);
+    var var_usedMb = sse_decode_f_64(deserializer);
+    var var_totalMb = sse_decode_f_64(deserializer);
+    return StorageHealth(
+      path: var_path,
+      usedMb: var_usedMb,
+      totalMb: var_totalMb,
+    );
+  }
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint32();
+  }
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getBigUint64();
   }
 
   @protected
@@ -1536,6 +1794,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_camera_health(CameraHealth self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_bool(self.online, serializer);
+    sse_encode_f_64(self.cameraFps, serializer);
+    sse_encode_f_64(self.detectionFps, serializer);
+  }
+
+  @protected
   void sse_encode_camera_view(CameraView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
@@ -1561,6 +1828,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_detector_health(
+    DetectorHealth self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_f_64(self.inferenceMs, serializer);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
@@ -1571,6 +1848,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
     sse_encode_opt_String(self.value, serializer);
+  }
+
+  @protected
+  void sse_encode_health_view(HealthView self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.version, serializer);
+    sse_encode_opt_String(self.updateAvailable, serializer);
+    sse_encode_u_64(self.uptimeSecs, serializer);
+    sse_encode_bool(self.retentionUnmet, serializer);
+    sse_encode_list_camera_health(self.cameras, serializer);
+    sse_encode_list_detector_health(self.detectors, serializer);
+    sse_encode_list_storage_health(self.storage, serializer);
   }
 
   @protected
@@ -1595,6 +1884,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_camera_health(
+    List<CameraHealth> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_camera_health(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_camera_view(
     List<CameraView> self,
     SseSerializer serializer,
@@ -1603,6 +1904,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_camera_view(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_detector_health(
+    List<DetectorHealth> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_detector_health(item, serializer);
     }
   }
 
@@ -1670,6 +1983,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_server_view(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_storage_health(
+    List<StorageHealth> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_storage_health(item, serializer);
     }
   }
 
@@ -1832,9 +2157,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_storage_health(StorageHealth self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.path, serializer);
+    sse_encode_f_64(self.usedMb, serializer);
+    sse_encode_f_64(self.totalMb, serializer);
+  }
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint32(self);
+  }
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putBigUint64(self);
   }
 
   @protected

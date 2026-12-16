@@ -264,6 +264,12 @@ pub struct ServiceStats {
     pub version: String,
     #[serde(default)]
     pub storage: BTreeMap<String, Storage>,
+    /// Dernière version publiée (« disabled » ou absente si la vérification est coupée).
+    #[serde(default)]
+    pub latest_version: Option<String>,
+    /// Le disque ne permet pas de garder les enregistrements aussi longtemps que configuré.
+    #[serde(default)]
+    pub retention_unmet: bool,
 }
 
 /// Mio. `/dev/shm` a une autre forme : tous les champs sont optionnels.
