@@ -21,6 +21,7 @@ cargo clippy --all-targets
 
 - WebSocket `/ws` : `{"topic": "reviews", "payload": "<JSON encodé>"}`, types `new` / `update` / `end` / `genai`.
 - Résumé GenAI : `after.data.metadata.title` et `shortSummary`.
+- Les URL locale et distante sont en HTTPS ; seule la locale peut être épinglée (certificat auto-signé de Frigate).
 - Login : `POST /api/login {"user","password"}` → cookie JWT ; Frigate rafraîchit ce cookie seul.
 - Un client sans en-tête `Origin` est traité comme client natif (pas de contrôle cross-origin).
 - WebRTC : `POST /api/go2rtc/webrtc?src=<flux>` ; MSE : `/live/mse/api/ws?src=<flux>`.

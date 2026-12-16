@@ -9,5 +9,8 @@ jobs:
         with: { components: clippy }
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      # Binaire précompilé : évite de recompiler cargo-audit à chaque push.
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-audit }
       # Échoue si une dépendance a une faille connue (base RustSec).
-      - run: cargo install cargo-audit --locked && cargo audit
+      - run: cargo audit

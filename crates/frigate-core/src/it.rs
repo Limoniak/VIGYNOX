@@ -6,7 +6,6 @@ use crate::notify::{self, Rule};
 use crate::proxy::{MediaProxy, Servers};
 use crate::store::Store;
 use crate::Error;
-use reqwest::Method;
 use std::sync::Arc;
 use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -263,7 +262,6 @@ async fn first_catch_up_does_not_replay_history() {
     }
     crate::realtime::catch_up(&conn, &store, &Panic).await.unwrap();
     assert!(store.poll_cursor(1).await.unwrap().is_some());
-    let _ = conn.send(Method::GET, "/api/version", |r| r).await.unwrap();
 }
 
 #[tokio::test]
@@ -547,4 +545,90 @@ async fn new_server_does_not_inherit_a_deleted_one() {
     assert!(store.poll_cursor(new).await.unwrap().is_none(), "pas de vieux point de reprise");
     assert!(!store.is_snoozed(new, "portail", 100.0).await.unwrap(), "pas de vieux snooze");
     assert!(store.mark_notified(new, "r1", 20.0).await.unwrap(), "pas de vieil historique");
+}
+
+#[tokio::test]
+async fn expired_session_triggers_a_single_login() {
+    let local = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/login"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("set-cookie", "frigate_token=jwt; Path=/; HttpOnly")
+                .set_delay(std::time::Duration::from_millis(100)),
+        )
+        .expect(1)
+        .mount(&local)
+        .await;
+    Mock::given(method("GET"))
+        .and(header("cookie", "frigate_token=jwt"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+        .with_priority(1)
+        .mount(&local)
+        .await;
+    Mock::given(method("GET")).respond_with(ResponseTemplate::new(401)).with_priority(10).mount(&local).await;
+
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::Frigate), &secrets()).unwrap();
+    conn.set_route(Route::Local);
+    // Une grille de 12 caméras qui charge ses vignettes en même temps.
+    let paths: Vec<String> = (0..12).map(|i| format!("/api/cam{i}/latest.webp")).collect();
+    let loads = paths.iter().map(|p| conn.get_json::<serde_json::Value>(p));
+    for r in futures_util::future::join_all(loads).await {
+        r.unwrap();
+    }
+    // `expect(1)` est vérifié à la destruction du MockServer.
+}
+
+/// Faux Frigate en HTTPS avec un certificat auto-signé, comme le port 8971.
+/// Renvoie le port et l'empreinte SHA-256 du certificat.
+async fn self_signed_frigate() -> (u16, String) {
+    use sha2::Digest;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let ck = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    let der = ck.cert.der().clone();
+    let key = rustls_pki_types::PrivateKeyDer::Pkcs8(ck.signing_key.serialize_der().into());
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let cfg = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![der.clone()], key)
+        .unwrap();
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        loop {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let acceptor = acceptor.clone();
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(tcp).await else { return };
+                let mut buf = [0u8; 2048];
+                let _ = tls.read(&mut buf).await;
+                let resp = "HTTP/1.1 200 OK\r\ncontent-length: 6\r\nconnection: close\r\n\r\n0.19.0";
+                let _ = tls.write_all(resp.as_bytes()).await;
+                let _ = tls.shutdown().await;
+            });
+        }
+    });
+    (port, hex::encode(sha2::Sha256::digest(der.as_ref())))
+}
+
+#[tokio::test]
+async fn local_tls_pin_accepts_only_the_pinned_certificate() {
+    let (port, fingerprint) = self_signed_frigate().await;
+    let url = format!("https://127.0.0.1:{port}");
+    let conn_with = |pin: Option<String>| {
+        let mut s = settings(Some(url.clone()), None, AuthKind::None);
+        s.local_tls_pin = pin;
+        ServerConn::new(&s, &ServerSecrets::default()).unwrap()
+    };
+
+    // L'empreinte affichée à l'utilisateur est bien celle du certificat.
+    assert_eq!(crate::net::fetch_tls_fingerprint(&url).await.unwrap(), fingerprint);
+
+    assert_eq!(conn_with(Some(fingerprint.clone())).probe().await.unwrap(), Route::Local, "bonne empreinte");
+    assert!(conn_with(Some("00".repeat(32))).probe().await.is_err(), "mauvaise empreinte refusée");
+    assert!(conn_with(None).probe().await.is_err(), "auto-signé refusé sans empreinte");
 }

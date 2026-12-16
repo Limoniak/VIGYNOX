@@ -63,7 +63,11 @@ impl MediaProxy {
             loop {
                 tokio::select! {
                     accepted = listener.accept() => {
-                        let Ok((stream, _)) = accepted else { continue };
+                        let Ok((stream, _)) = accepted else {
+                            // Erreur durable (trop de fichiers ouverts…) : ne pas tourner à vide.
+                            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                            continue;
+                        };
                         let state = state.clone();
                         conns.spawn(async move {
                             let svc = hyper::service::service_fn(move |req| {

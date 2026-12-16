@@ -182,10 +182,7 @@ impl Core {
 
     /// Snooze local : plus de notification pour cette caméra pendant `minutes`.
     pub async fn snooze(&self, server_id: i64, camera: &str, minutes: u32) -> Result<(), Error> {
-        let until = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0.0, |d| d.as_secs_f64())
-            + f64::from(minutes) * 60.0;
+        let until = realtime::now_ts() + f64::from(minutes) * 60.0;
         self.store.snooze(server_id, camera, until).await
     }
 }

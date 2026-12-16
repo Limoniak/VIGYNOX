@@ -3,7 +3,8 @@
 //!
 //! Règles de sécurité appliquées ici :
 //! - l'URL distante est obligatoirement en HTTPS ;
-//! - un mot de passe Frigate ne transite jamais en HTTP clair (URL locale https requise) ;
+//! - les deux URL sont en HTTPS : en HTTP, n'importe quel appareil à la même adresse sur un
+//!   autre réseau (Wi-Fi d'hôtel…) serait pris pour Frigate, et un mot de passe passerait en clair ;
 //! - les en-têtes personnalisés et l'auth Basic ne partent que vers l'URL distante ;
 //! - aucune redirection n'est suivie : un jeton ne peut pas être renvoyé vers un autre hôte ;
 //! - les chemins demandés ne peuvent pas sortir de l'hôte ni du préfixe configurés.
@@ -15,6 +16,7 @@ use reqwest::cookie::Jar;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use reqwest_websocket::{Upgrade, WebSocket};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use url::Url;
@@ -87,6 +89,9 @@ pub struct ServerConn {
     jar: Arc<Jar>,
     route: Mutex<Option<Route>>,
     login_lock: tokio::sync::Mutex<()>,
+    /// Incrémenté à chaque login réussi : une requête refusée avant un login fait
+    /// entre-temps réessaie sans se reconnecter.
+    login_gen: AtomicU64,
 }
 
 impl ServerConn {
@@ -126,6 +131,7 @@ impl ServerConn {
             jar,
             route: Mutex::new(None),
             login_lock: tokio::sync::Mutex::new(()),
+            login_gen: AtomicU64::new(0),
         };
         if let Some(c) = &sec.sso_cookies {
             conn.set_sso_cookies(c);
@@ -203,6 +209,7 @@ impl ServerConn {
             let route = self.route().await?;
             let ep = self.endpoint(route);
             let req = prep(ep.http.request(method.clone(), join(&ep.base, path)?));
+            let gen_before = self.login_gen.load(Ordering::Acquire);
             match req.send().await {
                 Err(e) if !reprobed && (e.is_connect() || e.is_timeout()) => {
                     self.forget_route();
@@ -211,7 +218,7 @@ impl ServerConn {
                 Err(e) => return Err(e.into()),
                 Ok(resp) => match classify(route, resp) {
                     Err(Error::Unauthorized { .. }) if self.login.is_some() && !relogged => {
-                        self.login(route).await?;
+                        self.login(route, gen_before).await?;
                         relogged = true;
                     }
                     // Toujours 401 après login, ou pas de compte Frigate : page HTML côté
@@ -259,8 +266,13 @@ impl ServerConn {
         Ok(resp.into_websocket().await?)
     }
 
-    async fn login(&self, route: Route) -> Result<(), Error> {
+    /// `gen_before` : génération vue avant la requête refusée. Si un autre appel s'est
+    /// reconnecté depuis, on ne refait pas de login (Frigate peut limiter les logins).
+    async fn login(&self, route: Route, gen_before: u64) -> Result<(), Error> {
         let _guard = self.login_lock.lock().await;
+        if self.login_gen.load(Ordering::Acquire) != gen_before {
+            return Ok(());
+        }
         let (user, password) = self.login.as_ref().ok_or(Error::BadCredentials)?;
         let ep = self.endpoint(route);
         let resp = ep
@@ -271,7 +283,10 @@ impl ServerConn {
             .send()
             .await?;
         match classify(route, resp) {
-            Ok(_) => Ok(()), // cookie JWT enregistré dans le jar
+            Ok(_) => {
+                self.login_gen.fetch_add(1, Ordering::AcqRel); // cookie JWT enregistré dans le jar
+                Ok(())
+            }
             Err(Error::Unauthorized { html: true }) if route == Route::Remote => Err(Error::AuthRequired),
             Err(Error::Unauthorized { .. }) => Err(Error::BadCredentials),
             Err(e) => Err(e),
@@ -352,10 +367,9 @@ fn validate(s: &ServerSettings, sec: &ServerSecrets) -> Result<(), Error> {
     if s.local_url.is_none() && s.remote_url.is_none() {
         return Err(Error::Config("au moins une URL est requise".into()));
     }
-    let check = |u: &str, https_only: bool| -> Result<Url, Error> {
+    let check = |u: &str| -> Result<Url, Error> {
         let url = Url::parse(u).map_err(|_| Error::Config(format!("URL invalide : {u}")))?;
-        let ok_scheme = url.scheme() == "https" || (!https_only && url.scheme() == "http");
-        if !ok_scheme {
+        if url.scheme() != "https" {
             return Err(Error::Config(format!("{u} doit être en https")));
         }
         if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
@@ -363,12 +377,8 @@ fn validate(s: &ServerSettings, sec: &ServerSecrets) -> Result<(), Error> {
         }
         Ok(url)
     };
-    if let Some(u) = &s.remote_url {
-        check(u, true)?;
-    }
-    if let Some(u) = &s.local_url {
-        // Un compte Frigate en HTTP clair exposerait le mot de passe à tout le réseau local.
-        check(u, s.auth_kind == AuthKind::Frigate)?;
+    for u in [&s.local_url, &s.remote_url].into_iter().flatten() {
+        check(u)?;
     }
     if s.auth_kind != AuthKind::None
         && (s.username.as_deref().unwrap_or("").is_empty() || sec.password.as_deref().unwrap_or("").is_empty())
@@ -498,7 +508,7 @@ mod tests {
         s.local_url = Some("http://192.168.1.10:5000".into());
         assert!(validate(&s, &secrets()).is_err(), "mot de passe Frigate en http refusé");
         s.auth_kind = AuthKind::None;
-        assert!(validate(&s, &secrets()).is_ok(), "port 5000 sans compte accepté");
+        assert!(validate(&s, &secrets()).is_err(), "local en http refusé, même sans compte");
 
         let mut s = settings();
         s.remote_url = Some("https://user:pw@frigate.exemple.tld".into());
