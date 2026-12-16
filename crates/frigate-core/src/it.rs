@@ -475,3 +475,30 @@ async fn catch_up_reads_past_the_first_hundred_reviews() {
     let pages = local.received_requests().await.unwrap().iter().filter(|r| r.url.path() == "/api/review").count();
     assert_eq!(pages, 3, "3 pages de 100");
 }
+
+#[tokio::test]
+async fn watcher_stops_when_core_is_gone() {
+    let conn = Arc::new(
+        ServerConn::build(&settings(None, Some("https://127.0.0.1:1".into()), AuthKind::None), &secrets()).unwrap(),
+    );
+    let (store, _dir) = store().await;
+    let (tx, rx) = tokio::sync::watch::channel(0u64);
+    drop(tx); // le Core a disparu
+    let run = crate::realtime::watch(conn, store, Arc::new(NoSink), rx);
+    let done = tokio::time::timeout(std::time::Duration::from_secs(3), run).await;
+    assert!(done.is_ok(), "la surveillance doit s'arrêter, pas boucler");
+}
+
+#[tokio::test]
+async fn dropping_core_stops_its_watchers() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db")).await.unwrap();
+    let server = ServerSettings { remote_url: Some("https://127.0.0.1:1".into()), ..settings(None, None, AuthKind::None) };
+    core.register_server(&server, &ServerSecrets::default()).unwrap();
+    let sink: Arc<dyn crate::realtime::Sink> = Arc::new(NoSink);
+    core.start_watchers(sink.clone());
+    assert!(Arc::strong_count(&sink) > 1);
+    drop(core);
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert_eq!(Arc::strong_count(&sink), 1, "plus aucune surveillance après la libération");
+}

@@ -37,11 +37,16 @@ pub trait Sink: Send + Sync + 'static {
     fn auth_required(&self, server_id: i64);
 }
 
-/// Boucle de surveillance d'un serveur ; s'arrête quand la tâche est annulée.
+/// Boucle de surveillance d'un serveur ; s'arrête quand la tâche est annulée ou quand
+/// l'émetteur de `wake` (le `Core`) disparaît.
 /// `wake` est incrémenté à chaque changement de réseau ou nouvelle session SSO.
 pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut wake: watch::Receiver<u64>) {
     let mut delay = RETRY_MIN;
     loop {
+        // Sans émetteur, `changed()` répond tout de suite en erreur : on bouclerait sans pause.
+        if wake.has_changed().is_err() {
+            return;
+        }
         let wait = match run_once(&conn, &store, &*sink, &mut wake).await {
             Ok(()) => {
                 delay = RETRY_MIN;

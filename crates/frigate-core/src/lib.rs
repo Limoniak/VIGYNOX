@@ -70,6 +70,12 @@ pub struct Core {
     sink: Mutex<Option<Arc<dyn Sink>>>,
 }
 
+impl Drop for Core {
+    fn drop(&mut self) {
+        self.stop_watchers();
+    }
+}
+
 impl Core {
     pub async fn open(db_path: &std::path::Path) -> Result<Arc<Self>, Error> {
         let servers = Servers::default();
