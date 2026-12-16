@@ -738,7 +738,10 @@ async fn commands_keep_their_order_on_one_socket_and_reconnect() {
     let port = listener.local_addr().unwrap().port();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(usize, String)>();
     tokio::spawn(async move {
-        for n in 0.. {
+        let mut next = 0usize;
+        loop {
+            let n = next;
+            next += 1;
             let (tcp, _) = listener.accept().await.unwrap();
             let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
             let tx = tx.clone();
