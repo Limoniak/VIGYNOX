@@ -262,6 +262,20 @@ class _WatchSwitchState extends State<_WatchSwitch> {
                 child: const Text('Annuler'),
               ),
             ),
+          if (_on == true)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              leading: const Icon(Icons.notification_add_outlined),
+              title: const Text('Envoyer une notification d\'essai'),
+              onTap: () async {
+                final ok = await platform.invokeMethod<bool>('testNotification') ?? false;
+                if (!ok && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Notifications bloquées : autorisez-les dans les réglages Android.')),
+                  );
+                }
+              },
+            ),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             leading: const Icon(Icons.rule),

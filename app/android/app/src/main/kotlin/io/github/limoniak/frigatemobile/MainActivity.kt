@@ -222,6 +222,17 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "setWatching" -> setWatching(call.arguments as Boolean, result)
+                // Notification d'essai, sur le canal des alertes. Rend faux si Android les bloque.
+                "testNotification" -> {
+                    val allowed = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+                    if (allowed) {
+                        Notifier(this).notify(
+                            0x7FFF_FFF0, "essai", "Notification d'essai",
+                            "Les alertes Frigate s'afficheront ainsi.", "frigate://review", null, false, -1,
+                        )
+                    }
+                    result.success(allowed)
+                }
                 "setLock" -> result.success(setLock(call.arguments as Boolean))
                 "authenticate" -> authenticate(result)
                 "setPip" -> { setPip(call.arguments as Boolean); result.success(null) }
