@@ -51,7 +51,7 @@ class _RulesScreenState extends State<RulesScreen> {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => RuleForm(rule: rule, servers: servers)),
     );
-    if (saved == true) setState(() => _data = _load());
+    if (saved == true && mounted) setState(() => _data = _load());
   }
 
   @override

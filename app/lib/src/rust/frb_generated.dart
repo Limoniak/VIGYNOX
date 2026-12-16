@@ -731,12 +731,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SecretsInput dco_decode_box_autoadd_secrets_input(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return dco_decode_secrets_input(raw);
-  }
-
-  @protected
   ServerInput dco_decode_box_autoadd_server_input(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_server_input(raw);
@@ -794,7 +788,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
     return HeaderEntry(
       name: dco_decode_String(arr[0]),
-      value: dco_decode_String(arr[1]),
+      value: dco_decode_opt_String(arr[1]),
     );
   }
 
@@ -883,12 +877,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SecretsInput? dco_decode_opt_box_autoadd_secrets_input(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    return raw == null ? null : dco_decode_box_autoadd_secrets_input(raw);
-  }
-
-  @protected
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_8(raw);
@@ -954,24 +942,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SecretsInput dco_decode_secrets_input(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
-    return SecretsInput(
-      password: dco_decode_opt_String(arr[0]),
-      remoteHeaders: dco_decode_list_header_entry(arr[1]),
-      clientIdentityPem: dco_decode_opt_String(arr[2]),
-    );
-  }
-
-  @protected
   ServerInput dco_decode_server_input(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return ServerInput(
       id: dco_decode_i_64(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -980,7 +955,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       authKind: dco_decode_auth_kind_dto(arr[4]),
       username: dco_decode_opt_String(arr[5]),
       localTlsPin: dco_decode_opt_String(arr[6]),
-      secrets: dco_decode_opt_box_autoadd_secrets_input(arr[7]),
+      password: dco_decode_opt_String(arr[7]),
+      remoteHeaders: dco_decode_list_header_entry(arr[8]),
+      clientIdentityPem: dco_decode_opt_String(arr[9]),
     );
   }
 
@@ -1000,8 +977,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ServerView dco_decode_server_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return ServerView(
       id: dco_decode_i_64(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -1011,6 +988,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       username: dco_decode_opt_String(arr[5]),
       localTlsPin: dco_decode_opt_String(arr[6]),
       active: dco_decode_bool(arr[7]),
+      hasPassword: dco_decode_bool(arr[8]),
+      headerNames: dco_decode_list_String(arr[9]),
+      hasClientIdentity: dco_decode_bool(arr[10]),
     );
   }
 
@@ -1097,14 +1077,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SecretsInput sse_decode_box_autoadd_secrets_input(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return (sse_decode_secrets_input(deserializer));
-  }
-
-  @protected
   ServerInput sse_decode_box_autoadd_server_input(
     SseDeserializer deserializer,
   ) {
@@ -1158,7 +1130,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   HeaderEntry sse_decode_header_entry(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
-    var var_value = sse_decode_String(deserializer);
+    var var_value = sse_decode_opt_String(deserializer);
     return HeaderEntry(name: var_name, value: var_value);
   }
 
@@ -1308,19 +1280,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SecretsInput? sse_decode_opt_box_autoadd_secrets_input(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    if (sse_decode_bool(deserializer)) {
-      return (sse_decode_box_autoadd_secrets_input(deserializer));
-    } else {
-      return null;
-    }
-  }
-
-  @protected
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1413,19 +1372,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  SecretsInput sse_decode_secrets_input(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_password = sse_decode_opt_String(deserializer);
-    var var_remoteHeaders = sse_decode_list_header_entry(deserializer);
-    var var_clientIdentityPem = sse_decode_opt_String(deserializer);
-    return SecretsInput(
-      password: var_password,
-      remoteHeaders: var_remoteHeaders,
-      clientIdentityPem: var_clientIdentityPem,
-    );
-  }
-
-  @protected
   ServerInput sse_decode_server_input(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_i_64(deserializer);
@@ -1435,7 +1381,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_authKind = sse_decode_auth_kind_dto(deserializer);
     var var_username = sse_decode_opt_String(deserializer);
     var var_localTlsPin = sse_decode_opt_String(deserializer);
-    var var_secrets = sse_decode_opt_box_autoadd_secrets_input(deserializer);
+    var var_password = sse_decode_opt_String(deserializer);
+    var var_remoteHeaders = sse_decode_list_header_entry(deserializer);
+    var var_clientIdentityPem = sse_decode_opt_String(deserializer);
     return ServerInput(
       id: var_id,
       name: var_name,
@@ -1444,7 +1392,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       authKind: var_authKind,
       username: var_username,
       localTlsPin: var_localTlsPin,
-      secrets: var_secrets,
+      password: var_password,
+      remoteHeaders: var_remoteHeaders,
+      clientIdentityPem: var_clientIdentityPem,
     );
   }
 
@@ -1467,6 +1417,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_username = sse_decode_opt_String(deserializer);
     var var_localTlsPin = sse_decode_opt_String(deserializer);
     var var_active = sse_decode_bool(deserializer);
+    var var_hasPassword = sse_decode_bool(deserializer);
+    var var_headerNames = sse_decode_list_String(deserializer);
+    var var_hasClientIdentity = sse_decode_bool(deserializer);
     return ServerView(
       id: var_id,
       name: var_name,
@@ -1476,6 +1429,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       username: var_username,
       localTlsPin: var_localTlsPin,
       active: var_active,
+      hasPassword: var_hasPassword,
+      headerNames: var_headerNames,
+      hasClientIdentity: var_hasClientIdentity,
     );
   }
 
@@ -1565,15 +1521,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_box_autoadd_secrets_input(
-    SecretsInput self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_secrets_input(self, serializer);
-  }
-
-  @protected
   void sse_encode_box_autoadd_server_input(
     ServerInput self,
     SseSerializer serializer,
@@ -1623,7 +1570,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_header_entry(HeaderEntry self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
-    sse_encode_String(self.value, serializer);
+    sse_encode_opt_String(self.value, serializer);
   }
 
   @protected
@@ -1772,19 +1719,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_opt_box_autoadd_secrets_input(
-    SecretsInput? self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-
-    sse_encode_bool(self != null, serializer);
-    if (self != null) {
-      sse_encode_box_autoadd_secrets_input(self, serializer);
-    }
-  }
-
-  @protected
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -1854,14 +1788,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_secrets_input(SecretsInput self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_opt_String(self.password, serializer);
-    sse_encode_list_header_entry(self.remoteHeaders, serializer);
-    sse_encode_opt_String(self.clientIdentityPem, serializer);
-  }
-
-  @protected
   void sse_encode_server_input(ServerInput self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_64(self.id, serializer);
@@ -1871,7 +1797,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_auth_kind_dto(self.authKind, serializer);
     sse_encode_opt_String(self.username, serializer);
     sse_encode_opt_String(self.localTlsPin, serializer);
-    sse_encode_opt_box_autoadd_secrets_input(self.secrets, serializer);
+    sse_encode_opt_String(self.password, serializer);
+    sse_encode_list_header_entry(self.remoteHeaders, serializer);
+    sse_encode_opt_String(self.clientIdentityPem, serializer);
   }
 
   @protected
@@ -1892,6 +1820,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.username, serializer);
     sse_encode_opt_String(self.localTlsPin, serializer);
     sse_encode_bool(self.active, serializer);
+    sse_encode_bool(self.hasPassword, serializer);
+    sse_encode_list_String(self.headerNames, serializer);
+    sse_encode_bool(self.hasClientIdentity, serializer);
   }
 
   @protected

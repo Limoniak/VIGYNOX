@@ -21,6 +21,11 @@ class WatchService : Service() {
         private const val PREFS = "frigate"
         private const val KEY_ON = "watching"
 
+        // Service vivant. Le démarrage du core se fait sur un autre thread : s'il finit alors
+        // qu'aucun service ne vit plus, il arrête aussitôt la surveillance qu'il vient de lancer.
+        private val lock = Any()
+        private var alive: WatchService? = null
+
         fun isOn(ctx: Context) = ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ON, false)
 
         fun setOn(ctx: Context, on: Boolean) {
@@ -51,11 +56,17 @@ class WatchService : Service() {
         } else {
             startForeground(1, ongoing)
         }
+        synchronized(lock) { alive = this }
         val app = applicationContext
         // Ouverture de la base hors du thread principal.
         thread(name = "frigate-start") {
-            val err = NativeCore.start(NativeCore.dbPath(app), KeyVault.dataKey(app), Notifier(app))
+            val err = try {
+                NativeCore.start(NativeCore.dbPath(app), KeyVault.dataKey(app), Notifier(app))
+            } catch (e: Exception) {
+                e.toString() // Keystore indisponible… : pas de plantage du service
+            }
             if (err != null) Log.w("frigate", "surveillance non démarrée : $err")
+            synchronized(lock) { if (alive == null) NativeCore.stop() }
         }
         val cm = getSystemService(ConnectivityManager::class.java)
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -70,7 +81,12 @@ class WatchService : Service() {
 
     override fun onDestroy() {
         networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
-        NativeCore.stop()
+        synchronized(lock) {
+            if (alive === this) {
+                alive = null
+                NativeCore.stop()
+            }
+        }
         super.onDestroy()
     }
 

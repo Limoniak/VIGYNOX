@@ -785,7 +785,7 @@ impl SseDecode for crate::api::core::HeaderEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
-        let mut var_value = <String>::sse_decode(deserializer);
+        let mut var_value = <Option<String>>::sse_decode(deserializer);
         return crate::api::core::HeaderEntry {
             name: var_name,
             value: var_value,
@@ -938,17 +938,6 @@ impl SseDecode for Option<i64> {
     }
 }
 
-impl SseDecode for Option<crate::api::core::SecretsInput> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        if (<bool>::sse_decode(deserializer)) {
-            return Some(<crate::api::core::SecretsInput>::sse_decode(deserializer));
-        } else {
-            return None;
-        }
-    }
-}
-
 impl SseDecode for Option<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1054,20 +1043,6 @@ impl SseDecode for crate::api::core::RuleSeverityDto {
     }
 }
 
-impl SseDecode for crate::api::core::SecretsInput {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_password = <Option<String>>::sse_decode(deserializer);
-        let mut var_remoteHeaders = <Vec<crate::api::core::HeaderEntry>>::sse_decode(deserializer);
-        let mut var_clientIdentityPem = <Option<String>>::sse_decode(deserializer);
-        return crate::api::core::SecretsInput {
-            password: var_password,
-            remote_headers: var_remoteHeaders,
-            client_identity_pem: var_clientIdentityPem,
-        };
-    }
-}
-
 impl SseDecode for crate::api::core::ServerInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1078,7 +1053,9 @@ impl SseDecode for crate::api::core::ServerInput {
         let mut var_authKind = <crate::api::core::AuthKindDto>::sse_decode(deserializer);
         let mut var_username = <Option<String>>::sse_decode(deserializer);
         let mut var_localTlsPin = <Option<String>>::sse_decode(deserializer);
-        let mut var_secrets = <Option<crate::api::core::SecretsInput>>::sse_decode(deserializer);
+        let mut var_password = <Option<String>>::sse_decode(deserializer);
+        let mut var_remoteHeaders = <Vec<crate::api::core::HeaderEntry>>::sse_decode(deserializer);
+        let mut var_clientIdentityPem = <Option<String>>::sse_decode(deserializer);
         return crate::api::core::ServerInput {
             id: var_id,
             name: var_name,
@@ -1087,7 +1064,9 @@ impl SseDecode for crate::api::core::ServerInput {
             auth_kind: var_authKind,
             username: var_username,
             local_tls_pin: var_localTlsPin,
-            secrets: var_secrets,
+            password: var_password,
+            remote_headers: var_remoteHeaders,
+            client_identity_pem: var_clientIdentityPem,
         };
     }
 }
@@ -1115,6 +1094,9 @@ impl SseDecode for crate::api::core::ServerView {
         let mut var_username = <Option<String>>::sse_decode(deserializer);
         let mut var_localTlsPin = <Option<String>>::sse_decode(deserializer);
         let mut var_active = <bool>::sse_decode(deserializer);
+        let mut var_hasPassword = <bool>::sse_decode(deserializer);
+        let mut var_headerNames = <Vec<String>>::sse_decode(deserializer);
+        let mut var_hasClientIdentity = <bool>::sse_decode(deserializer);
         return crate::api::core::ServerView {
             id: var_id,
             name: var_name,
@@ -1124,6 +1106,9 @@ impl SseDecode for crate::api::core::ServerView {
             username: var_username,
             local_tls_pin: var_localTlsPin,
             active: var_active,
+            has_password: var_hasPassword,
+            header_names: var_headerNames,
+            has_client_identity: var_hasClientIdentity,
         };
     }
 }
@@ -1424,28 +1409,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::RuleSeverityDto>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::core::SecretsInput {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.password.into_into_dart().into_dart(),
-            self.remote_headers.into_into_dart().into_dart(),
-            self.client_identity_pem.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::core::SecretsInput
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::core::SecretsInput>
-    for crate::api::core::SecretsInput
-{
-    fn into_into_dart(self) -> crate::api::core::SecretsInput {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::core::ServerInput {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -1456,7 +1419,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::ServerInput {
             self.auth_kind.into_into_dart().into_dart(),
             self.username.into_into_dart().into_dart(),
             self.local_tls_pin.into_into_dart().into_dart(),
-            self.secrets.into_into_dart().into_dart(),
+            self.password.into_into_dart().into_dart(),
+            self.remote_headers.into_into_dart().into_dart(),
+            self.client_identity_pem.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1502,6 +1467,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::ServerView {
             self.username.into_into_dart().into_dart(),
             self.local_tls_pin.into_into_dart().into_dart(),
             self.active.into_into_dart().into_dart(),
+            self.has_password.into_into_dart().into_dart(),
+            self.header_names.into_into_dart().into_dart(),
+            self.has_client_identity.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1659,7 +1627,7 @@ impl SseEncode for crate::api::core::HeaderEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
-        <String>::sse_encode(self.value, serializer);
+        <Option<String>>::sse_encode(self.value, serializer);
     }
 }
 
@@ -1787,16 +1755,6 @@ impl SseEncode for Option<i64> {
     }
 }
 
-impl SseEncode for Option<crate::api::core::SecretsInput> {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.is_some(), serializer);
-        if let Some(value) = self {
-            <crate::api::core::SecretsInput>::sse_encode(value, serializer);
-        }
-    }
-}
-
 impl SseEncode for Option<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1883,15 +1841,6 @@ impl SseEncode for crate::api::core::RuleSeverityDto {
     }
 }
 
-impl SseEncode for crate::api::core::SecretsInput {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Option<String>>::sse_encode(self.password, serializer);
-        <Vec<crate::api::core::HeaderEntry>>::sse_encode(self.remote_headers, serializer);
-        <Option<String>>::sse_encode(self.client_identity_pem, serializer);
-    }
-}
-
 impl SseEncode for crate::api::core::ServerInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1902,7 +1851,9 @@ impl SseEncode for crate::api::core::ServerInput {
         <crate::api::core::AuthKindDto>::sse_encode(self.auth_kind, serializer);
         <Option<String>>::sse_encode(self.username, serializer);
         <Option<String>>::sse_encode(self.local_tls_pin, serializer);
-        <Option<crate::api::core::SecretsInput>>::sse_encode(self.secrets, serializer);
+        <Option<String>>::sse_encode(self.password, serializer);
+        <Vec<crate::api::core::HeaderEntry>>::sse_encode(self.remote_headers, serializer);
+        <Option<String>>::sse_encode(self.client_identity_pem, serializer);
     }
 }
 
@@ -1925,6 +1876,9 @@ impl SseEncode for crate::api::core::ServerView {
         <Option<String>>::sse_encode(self.username, serializer);
         <Option<String>>::sse_encode(self.local_tls_pin, serializer);
         <bool>::sse_encode(self.active, serializer);
+        <bool>::sse_encode(self.has_password, serializer);
+        <Vec<String>>::sse_encode(self.header_names, serializer);
+        <bool>::sse_encode(self.has_client_identity, serializer);
     }
 }
 

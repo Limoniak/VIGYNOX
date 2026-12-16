@@ -106,7 +106,8 @@ impl Core {
         Ok(core)
     }
 
-    async fn secrets(&self, server_id: i64) -> Result<ServerSecrets, Error> {
+    /// Secrets déchiffrés d'un serveur (vides s'il n'en a pas).
+    pub async fn secrets(&self, server_id: i64) -> Result<ServerSecrets, Error> {
         match self.store.load_secrets(server_id).await? {
             Some((nonce, sealed)) => Ok(serde_json::from_slice(&self.vault.open(server_id, &nonce, &sealed)?)?),
             None => Ok(ServerSecrets::default()),

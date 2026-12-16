@@ -4,7 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
-import 'servers.dart' show describeError;
+import 'servers.dart' show describeError, platform;
 import 'src/rust/api/core.dart';
 
 /// Grille des caméras : une image fixe rafraîchie, le flux vidéo s'ouvre au toucher.
@@ -198,6 +198,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   @override
   void initState() {
     super.initState();
+    platform.invokeMethod('keepScreenOn', true);
     _start();
   }
 
@@ -285,6 +286,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   @override
   void dispose() {
+    platform.invokeMethod('keepScreenOn', false);
     _disposed = true;
     _closeWebRtc().whenComplete(() => _rendererReady.whenComplete(_renderer.dispose));
     _video?.dispose();

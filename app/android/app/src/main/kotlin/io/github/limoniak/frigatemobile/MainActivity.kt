@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -33,6 +34,12 @@ class MainActivity : FlutterActivity() {
                     )
                 )
                 "watching" -> result.success(WatchService.isOn(this))
+                // Direct et clips : l'écran ne s'éteint pas pendant la lecture.
+                "keepScreenOn" -> {
+                    if (call.arguments as Boolean) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    result.success(null)
+                }
                 "setWatching" -> setWatching(call.arguments as Boolean, result)
                 else -> result.notImplemented()
             }

@@ -40,9 +40,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleDto dco_decode_box_autoadd_rule_dto(dynamic raw);
 
   @protected
-  SecretsInput dco_decode_box_autoadd_secrets_input(dynamic raw);
-
-  @protected
   ServerInput dco_decode_box_autoadd_server_input(dynamic raw);
 
   @protected
@@ -106,9 +103,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
-  SecretsInput? dco_decode_opt_box_autoadd_secrets_input(dynamic raw);
-
-  @protected
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
 
   @protected
@@ -125,9 +119,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleSeverityDto dco_decode_rule_severity_dto(dynamic raw);
-
-  @protected
-  SecretsInput dco_decode_secrets_input(dynamic raw);
 
   @protected
   ServerInput dco_decode_server_input(dynamic raw);
@@ -173,11 +164,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleDto sse_decode_box_autoadd_rule_dto(SseDeserializer deserializer);
-
-  @protected
-  SecretsInput sse_decode_box_autoadd_secrets_input(
-    SseDeserializer deserializer,
-  );
 
   @protected
   ServerInput sse_decode_box_autoadd_server_input(SseDeserializer deserializer);
@@ -245,11 +231,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
-  SecretsInput? sse_decode_opt_box_autoadd_secrets_input(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
@@ -266,9 +247,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleSeverityDto sse_decode_rule_severity_dto(SseDeserializer deserializer);
-
-  @protected
-  SecretsInput sse_decode_secrets_input(SseDeserializer deserializer);
 
   @protected
   ServerInput sse_decode_server_input(SseDeserializer deserializer);
@@ -317,12 +295,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_rule_dto(RuleDto self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_box_autoadd_secrets_input(
-    SecretsInput self,
-    SseSerializer serializer,
-  );
 
   @protected
   void sse_encode_box_autoadd_server_input(
@@ -412,12 +384,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
-  void sse_encode_opt_box_autoadd_secrets_input(
-    SecretsInput? self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
@@ -437,9 +403,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     RuleSeverityDto self,
     SseSerializer serializer,
   );
-
-  @protected
-  void sse_encode_secrets_input(SecretsInput self, SseSerializer serializer);
 
   @protected
   void sse_encode_server_input(ServerInput self, SseSerializer serializer);

@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
+// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
 /// Sans effet si le core est déjà ouvert (redémarrage à chaud de Flutter).
@@ -184,9 +184,11 @@ enum CoreErrorKind {
 
 class HeaderEntry {
   final String name;
-  final String value;
 
-  const HeaderEntry({required this.name, required this.value});
+  /// `None` : garder la valeur enregistrée pour ce nom.
+  final String? value;
+
+  const HeaderEntry({required this.name, this.value});
 
   @override
   int get hashCode => name.hashCode ^ value.hashCode;
@@ -337,32 +339,6 @@ class RuleDto {
 
 enum RuleSeverityDto { alert, detection, any }
 
-/// Secrets saisis. Envoyés seulement quand l'utilisateur les modifie.
-class SecretsInput {
-  final String? password;
-  final List<HeaderEntry> remoteHeaders;
-  final String? clientIdentityPem;
-
-  const SecretsInput({
-    this.password,
-    required this.remoteHeaders,
-    this.clientIdentityPem,
-  });
-
-  @override
-  int get hashCode =>
-      password.hashCode ^ remoteHeaders.hashCode ^ clientIdentityPem.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is SecretsInput &&
-          runtimeType == other.runtimeType &&
-          password == other.password &&
-          remoteHeaders == other.remoteHeaders &&
-          clientIdentityPem == other.clientIdentityPem;
-}
-
 class ServerInput {
   /// 0 pour un nouveau serveur.
   final PlatformInt64 id;
@@ -373,8 +349,14 @@ class ServerInput {
   final String? username;
   final String? localTlsPin;
 
-  /// `None` : garder les secrets déjà enregistrés.
-  final SecretsInput? secrets;
+  /// `None` ou vide : garder le mot de passe enregistré.
+  final String? password;
+
+  /// Liste complète voulue des en-têtes distants.
+  final List<HeaderEntry> remoteHeaders;
+
+  /// `None` : garder ; `Some("")` : retirer ; sinon certificat + clé en PEM.
+  final String? clientIdentityPem;
 
   const ServerInput({
     required this.id,
@@ -384,7 +366,9 @@ class ServerInput {
     required this.authKind,
     this.username,
     this.localTlsPin,
-    this.secrets,
+    this.password,
+    required this.remoteHeaders,
+    this.clientIdentityPem,
   });
 
   @override
@@ -396,7 +380,9 @@ class ServerInput {
       authKind.hashCode ^
       username.hashCode ^
       localTlsPin.hashCode ^
-      secrets.hashCode;
+      password.hashCode ^
+      remoteHeaders.hashCode ^
+      clientIdentityPem.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -410,7 +396,9 @@ class ServerInput {
           authKind == other.authKind &&
           username == other.username &&
           localTlsPin == other.localTlsPin &&
-          secrets == other.secrets;
+          password == other.password &&
+          remoteHeaders == other.remoteHeaders &&
+          clientIdentityPem == other.clientIdentityPem;
 }
 
 class ServerStatus {
@@ -443,6 +431,11 @@ class ServerView {
   /// `false` : secrets illisibles (clé perdue) ou configuration refusée, à ressaisir.
   final bool active;
 
+  /// Ce qui est enregistré, sans jamais renvoyer les valeurs secrètes.
+  final bool hasPassword;
+  final List<String> headerNames;
+  final bool hasClientIdentity;
+
   const ServerView({
     required this.id,
     required this.name,
@@ -452,6 +445,9 @@ class ServerView {
     this.username,
     this.localTlsPin,
     required this.active,
+    required this.hasPassword,
+    required this.headerNames,
+    required this.hasClientIdentity,
   });
 
   @override
@@ -463,7 +459,10 @@ class ServerView {
       authKind.hashCode ^
       username.hashCode ^
       localTlsPin.hashCode ^
-      active.hashCode;
+      active.hashCode ^
+      hasPassword.hashCode ^
+      headerNames.hashCode ^
+      hasClientIdentity.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -477,7 +476,10 @@ class ServerView {
           authKind == other.authKind &&
           username == other.username &&
           localTlsPin == other.localTlsPin &&
-          active == other.active;
+          active == other.active &&
+          hasPassword == other.hasPassword &&
+          headerNames == other.headerNames &&
+          hasClientIdentity == other.hasClientIdentity;
 }
 
 enum SeverityDto { alert, detection }

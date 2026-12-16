@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
 import 'review.dart' show hourMinute;
@@ -33,10 +34,8 @@ class _ServersScreenState extends State<ServersScreen> {
   void _reload() => setState(() => _servers = listServers());
 
   Future<void> _edit([ServerView? server]) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ServerForm(server: server)),
-    );
-    if (saved == true) _reload();
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ServerForm(server: server)));
+    if (mounted) _reload(); // même sans succès : le serveur a pu être enregistré avant l'échec du test
   }
 
   @override
@@ -224,18 +223,23 @@ class _ServerFormState extends State<ServerForm> {
   late final _remote = TextEditingController(text: widget.server?.remoteUrl);
   late final _user = TextEditingController(text: widget.server?.username);
   final _password = TextEditingController();
-  final _headers = <(TextEditingController, TextEditingController)>[];
+  final _identity = TextEditingController();
+  // Les valeurs secrètes ne sont jamais relues : un en-tête enregistré s'affiche par son nom,
+  // et sa valeur laissée vide garde celle enregistrée.
+  late final _headers = <_HeaderRow>[for (final n in widget.server?.headerNames ?? const <String>[]) _HeaderRow(n, saved: true)];
   late AuthKindDto _auth = widget.server?.authKind ?? AuthKindDto.frigate;
   late String? _pin = widget.server?.localTlsPin;
-  // Les secrets ne sont jamais relus : en édition, on les garde sauf demande explicite.
-  late bool _replaceSecrets = widget.server == null;
+  late bool _hasIdentity = widget.server?.hasClientIdentity ?? false;
+  bool _removeIdentity = false;
+  // Id attribué au premier enregistrement : un second essai modifie au lieu de dupliquer.
+  late PlatformInt64? _id = widget.server?.id;
   bool _busy = false;
 
   bool get _editing => widget.server != null;
 
   @override
   void dispose() {
-    for (final c in [_name, _local, _remote, _user, _password, for (final (n, v) in _headers) ...[n, v]]) {
+    for (final c in [_name, _local, _remote, _user, _password, _identity, for (final h in _headers) ...[h.name, h.value]]) {
       c.dispose();
     }
     super.dispose();
@@ -287,25 +291,35 @@ class _ServerFormState extends State<ServerForm> {
     try {
       final id = await saveServer(
         input: ServerInput(
-          id: widget.server?.id ?? 0,
+          id: _id ?? 0,
           name: _name.text.trim(),
           localUrl: _opt(_local),
           remoteUrl: _opt(_remote),
           authKind: _auth,
           username: _auth == AuthKindDto.none ? null : _opt(_user),
           localTlsPin: _opt(_local) == null ? null : _pin,
-          secrets: _replaceSecrets
-              ? SecretsInput(
-                  password: _auth == AuthKindDto.none ? null : _password.text,
-                  remoteHeaders: [
-                    for (final (n, v) in _headers)
-                      if (n.text.trim().isNotEmpty) HeaderEntry(name: n.text.trim(), value: v.text),
-                  ],
-                  clientIdentityPem: null,
-                )
-              : null,
+          password: _auth == AuthKindDto.none || _password.text.isEmpty ? null : _password.text,
+          remoteHeaders: [
+            for (final h in _headers)
+              if (h.name.text.trim().isNotEmpty)
+                HeaderEntry(
+                  name: h.name.text.trim(),
+                  value: h.saved && h.value.text.isEmpty ? null : h.value.text,
+                ),
+          ],
+          clientIdentityPem: _identity.text.trim().isNotEmpty
+              ? _identity.text
+              : (_removeIdentity ? '' : null),
         ),
       );
+      if (!mounted) return;
+      setState(() {
+        _id = id;
+        if (_identity.text.trim().isNotEmpty) _hasIdentity = true;
+        if (_removeIdentity) _hasIdentity = false;
+        _removeIdentity = false;
+        _identity.clear();
+      });
       final st = await checkServer(id: id);
       if (!mounted) return;
       _snack('Connecté à Frigate ${st.version}');
@@ -420,63 +434,88 @@ class _ServerFormState extends State<ServerForm> {
               ),
             ],
             gap,
-            if (_editing)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Remplacer le mot de passe et les en-têtes'),
-                subtitle: const Text('Sinon, ceux enregistrés sont conservés.'),
-                value: _replaceSecrets,
-                onChanged: (v) => setState(() => _replaceSecrets = v),
+            if (_auth != AuthKindDto.none) ...[
+              TextFormField(
+                controller: _password,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'Mot de passe',
+                  helperText: widget.server?.hasPassword == true ? 'Laisser vide pour garder l\'actuel' : null,
+                ),
+                validator: (v) => v!.isEmpty && widget.server?.hasPassword != true ? 'Mot de passe requis' : null,
               ),
-            if (_replaceSecrets) ...[
-              if (_auth != AuthKindDto.none) ...[
-                TextFormField(
-                  controller: _password,
-                  obscureText: true,
+              gap,
+            ],
+            Text('En-têtes envoyés au seul accès distant (jeton Pangolin)', style: text.bodySmall),
+            for (final (i, h) in _headers.indexed)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(controller: h.name, autocorrect: false, decoration: const InputDecoration(labelText: 'Nom')),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: h.value,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        decoration: InputDecoration(labelText: 'Valeur', hintText: h.saved ? 'enregistrée' : null),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Retirer cet en-tête',
+                      onPressed: () => setState(() => _headers.removeAt(i).dispose()),
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                  ],
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _headers.add(_HeaderRow(''))),
+                icon: const Icon(Icons.add),
+                label: const Text('Ajouter un en-tête'),
+              ),
+            ),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Certificat client (mTLS)'),
+              subtitle: Text(
+                _removeIdentity
+                    ? 'Sera retiré à l\'enregistrement'
+                    : (_hasIdentity ? 'Un certificat est enregistré' : 'Facultatif : seulement si votre proxy l\'exige'),
+              ),
+              children: [
+                TextField(
+                  controller: _identity,
+                  minLines: 3,
+                  maxLines: 6,
                   autocorrect: false,
                   enableSuggestions: false,
-                  decoration: const InputDecoration(labelText: 'Mot de passe'),
-                  validator: (v) => v!.isEmpty ? 'Mot de passe requis' : null,
-                ),
-                gap,
-              ],
-              Text('En-têtes envoyés au seul accès distant (jeton Pangolin)', style: text.bodySmall),
-              for (final (i, (n, v)) in _headers.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    children: [
-                      Expanded(child: TextField(controller: n, autocorrect: false, decoration: const InputDecoration(labelText: 'Nom'))),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: v,
-                          obscureText: true,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          decoration: const InputDecoration(labelText: 'Valeur'),
-                        ),
-                      ),
-                      IconButton(
-                        onPressed: () => setState(() {
-                          final (a, b) = _headers.removeAt(i);
-                          a.dispose();
-                          b.dispose();
-                        }),
-                        icon: const Icon(Icons.remove_circle_outline),
-                      ),
-                    ],
+                  keyboardType: TextInputType.multiline,
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  decoration: InputDecoration(
+                    labelText: _hasIdentity ? 'Remplacer (certificat + clé privée, PEM)' : 'Certificat + clé privée (PEM)',
+                    hintText: '-----BEGIN CERTIFICATE-----\n…\n-----BEGIN PRIVATE KEY-----\n…',
                   ),
                 ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => setState(() => _headers.add((TextEditingController(), TextEditingController()))),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Ajouter un en-tête'),
-                ),
-              ),
-            ],
+                if (_hasIdentity)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _removeIdentity = !_removeIdentity),
+                      icon: Icon(_removeIdentity ? Icons.undo : Icons.delete_outline),
+                      label: Text(_removeIdentity ? 'Garder le certificat' : 'Retirer le certificat'),
+                    ),
+                  ),
+              ],
+            ),
             gap,
             FilledButton(
               onPressed: _busy ? null : _save,
@@ -489,5 +528,18 @@ class _ServerFormState extends State<ServerForm> {
         ),
       ),
     );
+  }
+}
+
+class _HeaderRow {
+  _HeaderRow(String name, {this.saved = false}) : name = TextEditingController(text: name);
+  final TextEditingController name;
+  final TextEditingController value = TextEditingController();
+  /// Enregistré : valeur vide = garder l'actuelle.
+  final bool saved;
+
+  void dispose() {
+    name.dispose();
+    value.dispose();
   }
 }

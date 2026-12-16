@@ -74,20 +74,17 @@ pub struct ServerView {
     pub local_tls_pin: Option<String>,
     /// `false` : secrets illisibles (clé perdue) ou configuration refusée, à ressaisir.
     pub active: bool,
+    /// Ce qui est enregistré, sans jamais renvoyer les valeurs secrètes.
+    pub has_password: bool,
+    pub header_names: Vec<String>,
+    pub has_client_identity: bool,
 }
 
 #[derive(Debug, Clone)]
 pub struct HeaderEntry {
     pub name: String,
-    pub value: String,
-}
-
-/// Secrets saisis. Envoyés seulement quand l'utilisateur les modifie.
-#[derive(Debug, Clone)]
-pub struct SecretsInput {
-    pub password: Option<String>,
-    pub remote_headers: Vec<HeaderEntry>,
-    pub client_identity_pem: Option<String>,
+    /// `None` : garder la valeur enregistrée pour ce nom.
+    pub value: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -100,8 +97,12 @@ pub struct ServerInput {
     pub auth_kind: AuthKindDto,
     pub username: Option<String>,
     pub local_tls_pin: Option<String>,
-    /// `None` : garder les secrets déjà enregistrés.
-    pub secrets: Option<SecretsInput>,
+    /// `None` ou vide : garder le mot de passe enregistré.
+    pub password: Option<String>,
+    /// Liste complète voulue des en-têtes distants.
+    pub remote_headers: Vec<HeaderEntry>,
+    /// `None` : garder ; `Some("")` : retirer ; sinon certificat + clé en PEM.
+    pub client_identity_pem: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -145,28 +146,32 @@ pub(crate) async fn open_core(db_path: String, data_key: Vec<u8>) -> Result<Arc<
 
 pub async fn list_servers() -> Result<Vec<ServerView>, CoreError> {
     let core = core()?;
-    let list = run({
-        let core = core.clone();
-        async move { core.servers().await }
+    run(async move {
+        let mut out = Vec::new();
+        for s in core.servers().await? {
+            // Secrets illisibles : le serveur est inactif, on l'affiche quand même.
+            let sec = core.secrets(s.id).await.unwrap_or_default();
+            out.push(ServerView {
+                active: core.conn(s.id).is_ok(),
+                has_password: sec.password.is_some(),
+                header_names: sec.remote_headers.into_iter().map(|(n, _)| n).collect(),
+                has_client_identity: sec.client_identity_pem.is_some(),
+                id: s.id,
+                name: s.name,
+                local_url: s.local_url,
+                remote_url: s.remote_url,
+                auth_kind: match s.auth_kind {
+                    AuthKind::None => AuthKindDto::None,
+                    AuthKind::Frigate => AuthKindDto::Frigate,
+                    AuthKind::Basic => AuthKindDto::Basic,
+                },
+                username: s.username,
+                local_tls_pin: s.local_tls_pin,
+            });
+        }
+        Ok(out)
     })
-    .await?;
-    Ok(list
-        .into_iter()
-        .map(|s| ServerView {
-            active: core.conn(s.id).is_ok(),
-            id: s.id,
-            name: s.name,
-            local_url: s.local_url,
-            remote_url: s.remote_url,
-            auth_kind: match s.auth_kind {
-                AuthKind::None => AuthKindDto::None,
-                AuthKind::Frigate => AuthKindDto::Frigate,
-                AuthKind::Basic => AuthKindDto::Basic,
-            },
-            username: s.username,
-            local_tls_pin: s.local_tls_pin,
-        })
-        .collect())
+    .await
 }
 
 pub async fn save_server(input: ServerInput) -> Result<i64, CoreError> {
@@ -185,13 +190,65 @@ pub async fn save_server(input: ServerInput) -> Result<i64, CoreError> {
         username: blank(input.username),
         local_tls_pin: blank(input.local_tls_pin),
     };
-    let secrets = input.secrets.map(|s| ServerSecrets {
-        password: s.password.filter(|p| !p.is_empty()),
-        remote_headers: s.remote_headers.into_iter().map(|h| (h.name, h.value)).collect(),
-        client_identity_pem: blank(s.client_identity_pem),
-        sso_cookies: None,
-    });
-    run(async move { core.save_server(&settings, secrets).await }).await
+    run(async move {
+        let (old_remote, old) = if settings.id == 0 {
+            (None, ServerSecrets::default())
+        } else {
+            let prev = core.servers().await?.into_iter().find(|s| s.id == settings.id);
+            (prev.and_then(|s| s.remote_url), core.secrets(settings.id).await?)
+        };
+        let secrets = merge_secrets(
+            old,
+            old_remote != settings.remote_url,
+            input.password,
+            input.remote_headers,
+            input.client_identity_pem,
+        )?;
+        core.save_server(&settings, Some(secrets)).await
+    })
+    .await
+}
+
+/// Applique la saisie aux secrets enregistrés : ce qui n'est pas ressaisi est gardé.
+/// Si l'adresse distante change, rien de ce qui part vers elle n'est gardé sans être ressaisi.
+fn merge_secrets(
+    mut old: ServerSecrets,
+    remote_changed: bool,
+    password: Option<String>,
+    headers: Vec<HeaderEntry>,
+    identity_pem: Option<String>,
+) -> Result<ServerSecrets, Error> {
+    if let Some(p) = password.filter(|p| !p.is_empty()) {
+        old.password = Some(p);
+    }
+    let mut kept = Vec::with_capacity(headers.len());
+    for h in headers {
+        let name = h.name.trim().to_owned();
+        if name.is_empty() {
+            continue;
+        }
+        let value = match h.value {
+            Some(v) => v,
+            None if remote_changed => {
+                return Err(Error::Config(format!("adresse distante modifiée : ressaisissez la valeur de {name}")));
+            }
+            None => old
+                .remote_headers
+                .iter()
+                .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+                .map(|(_, v)| v.clone())
+                .ok_or_else(|| Error::Config(format!("valeur manquante pour {name}")))?,
+        };
+        kept.push((name, value));
+    }
+    old.remote_headers = kept;
+    if let Some(pem) = identity_pem {
+        old.client_identity_pem = Some(pem.trim().to_owned()).filter(|p| !p.is_empty());
+    }
+    if remote_changed {
+        old.sso_cookies = None; // cookies de l'ancienne adresse
+    }
+    Ok(old)
 }
 
 pub async fn delete_server(id: i64) -> Result<(), CoreError> {
@@ -222,7 +279,6 @@ pub async fn check_server(id: i64) -> Result<ServerStatus, CoreError> {
 pub async fn tls_fingerprint(url: String) -> Result<String, CoreError> {
     run(async move { frigate_core::net::fetch_tls_fingerprint(&url).await }).await
 }
-
 
 pub(crate) fn core() -> Result<Arc<Core>, CoreError> {
     CORE.get().cloned().ok_or_else(|| CoreError::other("core non initialisé"))
@@ -499,6 +555,56 @@ fn unix_now() -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use frigate_core::net::ServerSecrets;
+
+    fn secrets_with(password: &str, headers: &[(&str, &str)]) -> ServerSecrets {
+        ServerSecrets {
+            password: Some(password.into()),
+            remote_headers: headers.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect(),
+            client_identity_pem: Some("PEM".into()),
+            sso_cookies: Some("p_session=1".into()),
+        }
+    }
+
+    fn keep(name: &str) -> super::HeaderEntry {
+        super::HeaderEntry { name: name.into(), value: None }
+    }
+
+    #[test]
+    fn changing_password_keeps_headers_and_identity() {
+        let old = secrets_with("ancien", &[("P-Access-Token-Id", "id"), ("P-Access-Token", "jeton")]);
+        let new = super::merge_secrets(old, false, Some("nouveau".into()), vec![keep("P-Access-Token-Id"), keep("P-Access-Token")], None).unwrap();
+        assert_eq!(new.password.as_deref(), Some("nouveau"));
+        assert_eq!(new.remote_headers, vec![("P-Access-Token-Id".into(), "id".into()), ("P-Access-Token".into(), "jeton".into())]);
+        assert_eq!(new.client_identity_pem.as_deref(), Some("PEM"));
+        assert_eq!(new.sso_cookies.as_deref(), Some("p_session=1"));
+    }
+
+    #[test]
+    fn empty_password_keeps_it_and_headers_can_be_replaced_or_removed() {
+        let old = secrets_with("mdp", &[("A", "1"), ("B", "2")]);
+        let new = super::merge_secrets(
+            old,
+            false,
+            Some(String::new()),
+            vec![super::HeaderEntry { name: "A".into(), value: Some("9".into()) }],
+            Some(String::new()),
+        )
+        .unwrap();
+        assert_eq!(new.password.as_deref(), Some("mdp"));
+        assert_eq!(new.remote_headers, vec![("A".into(), "9".into())], "B retiré, A remplacé");
+        assert_eq!(new.client_identity_pem, None, "certificat retiré");
+    }
+
+    #[test]
+    fn new_remote_address_never_inherits_token_or_cookies() {
+        let old = secrets_with("mdp", &[("P-Access-Token", "jeton")]);
+        assert!(super::merge_secrets(old.clone(), true, None, vec![keep("P-Access-Token")], None).is_err());
+        let new = super::merge_secrets(old, true, None, vec![], None).unwrap();
+        assert!(new.remote_headers.is_empty());
+        assert_eq!(new.sso_cookies, None);
+    }
+
     #[test]
     fn review_id_validation() {
         assert!(super::valid_review_id("1718000000.5-xyz"));

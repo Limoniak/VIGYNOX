@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
-import 'servers.dart' show describeError;
+import 'servers.dart' show describeError, platform;
 import 'src/rust/api/core.dart';
 
 const _months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -323,6 +323,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
   @override
   void initState() {
     super.initState();
+    platform.invokeMethod('keepScreenOn', true);
     _open();
   }
 
@@ -345,6 +346,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
 
   @override
   void dispose() {
+    platform.invokeMethod('keepScreenOn', false);
     _video?.dispose();
     super.dispose();
   }
