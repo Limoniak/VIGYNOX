@@ -35,9 +35,13 @@ class _LiveScreenState extends State<LiveScreen> {
   List<CameraGroupView> _groups = [];
   String? _group; // groupe Frigate affiché, sinon toutes les caméras
   int _tick = 0;
-  late final Timer _timer = Timer.periodic(_refresh, (_) {
+  int _beats = 0;
+  late final Timer _timer = Timer.periodic(_refresh, (_) async {
     final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    if (widget.visible && foreground && mounted) setState(() => _tick++);
+    if (!widget.visible || !foreground || !mounted) return;
+    // Réseau facturé à l'usage : une image toutes les 30 s au lieu de 10.
+    final metered = await platform.invokeMethod<bool>('metered') ?? false;
+    if (mounted && (!metered || ++_beats % 3 == 0)) setState(() => _tick++);
   });
 
   @override

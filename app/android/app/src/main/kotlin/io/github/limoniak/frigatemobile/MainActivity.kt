@@ -186,6 +186,10 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "watching" -> result.success(WatchService.isOn(this))
+                // Données mobiles (ou partage de connexion) : la grille du direct ralentit.
+                "metered" -> result.success(
+                    getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered,
+                )
                 // Hors optimisation de batterie : certains constructeurs coupent sinon le service.
                 "batteryFree" -> result.success(
                     getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
