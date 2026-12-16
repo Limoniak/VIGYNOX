@@ -490,4 +490,46 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('Exports : renommer puis supprimer écrit dans Frigate', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('Explore').last);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Exports'));
+    await settle(tester);
+    if (find.text('Visite').evaluate().isEmpty) {
+      await tester.tap(find.text('Livraisons').last);
+      await settle(tester);
+    }
+    Future<void> menu(String item) async {
+      await tester.tap(find.descendant(of: find.widgetWithText(ListTile, 'Visite'), matching: find.byTooltip('Plus')));
+      await settle(tester);
+      await tester.tap(find.text(item).last);
+      await settle(tester);
+    }
+
+    await menu('Renommer');
+    await tester.enterText(find.byType(TextField).last, 'Colis du jour');
+    await tester.tap(find.text('Renommer').last);
+    await settle(tester);
+    expect(find.text('Export renommé'), findsOneWidget);
+    var write = requests.lastWhere((r) => r.startsWith('PATCH /api/export/porte_x1/rename'));
+    expect(jsonDecode(write.split(' ').skip(2).join(' ')), {'name': 'Colis du jour'});
+
+    await menu('Supprimer');
+    await tester.tap(find.text('Supprimer').last);
+    await settle(tester);
+    expect(find.text('Export supprimé'), findsOneWidget);
+    write = requests.lastWhere((r) => r.startsWith('POST /api/exports/delete'));
+    expect(jsonDecode(write.split(' ').skip(2).join(' ')), {
+      'ids': ['porte_x1'],
+    });
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }
