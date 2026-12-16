@@ -66,6 +66,8 @@ pub struct Core {
     pub proxy: MediaProxy,
     wake: watch::Sender<u64>,
     watchers: Mutex<Vec<JoinHandle<()>>>,
+    /// Présent tant que la surveillance est demandée.
+    sink: Mutex<Option<Arc<dyn Sink>>>,
 }
 
 impl Core {
@@ -77,6 +79,7 @@ impl Core {
             servers,
             wake: watch::channel(0).0,
             watchers: Mutex::new(Vec::new()),
+            sink: Mutex::new(None),
         }))
     }
 
@@ -84,31 +87,40 @@ impl Core {
     pub fn register_server(&self, settings: &ServerSettings, secrets: &ServerSecrets) -> Result<(), Error> {
         let conn = Arc::new(ServerConn::new(settings, secrets)?);
         self.servers.write().unwrap().insert(settings.id, conn);
+        self.restart_watchers(); // sinon l'ancien surveillant garde l'ancienne connexion
         Ok(())
     }
 
     pub fn unregister_server(&self, id: i64) {
         self.servers.write().unwrap().remove(&id);
+        self.restart_watchers();
     }
 
     pub fn conn(&self, id: i64) -> Result<Arc<ServerConn>, Error> {
         self.servers.read().unwrap().get(&id).cloned().ok_or(Error::UnknownServer)
     }
 
-    /// (Re)lance la surveillance de tous les serveurs actifs.
+    /// Lance la surveillance de tous les serveurs actifs. Elle suit ensuite seule les
+    /// ajouts, modifications et suppressions de serveurs.
     pub fn start_watchers(&self, sink: Arc<dyn Sink>) {
-        self.stop_watchers();
-        let conns: Vec<_> = self.servers.read().unwrap().values().cloned().collect();
-        let mut handles = self.watchers.lock().unwrap();
-        for conn in conns {
-            let task = realtime::watch(conn, self.store.clone(), sink.clone(), self.wake.subscribe());
-            handles.push(tokio::spawn(task));
-        }
+        *self.sink.lock().unwrap() = Some(sink);
+        self.restart_watchers();
     }
 
     pub fn stop_watchers(&self) {
-        for h in self.watchers.lock().unwrap().drain(..) {
+        *self.sink.lock().unwrap() = None;
+        self.restart_watchers();
+    }
+
+    fn restart_watchers(&self) {
+        let mut handles = self.watchers.lock().unwrap();
+        for h in handles.drain(..) {
             h.abort();
+        }
+        let Some(sink) = self.sink.lock().unwrap().clone() else { return };
+        for conn in self.servers.read().unwrap().values().cloned() {
+            let task = realtime::watch(conn, self.store.clone(), sink.clone(), self.wake.subscribe());
+            handles.push(tokio::spawn(task));
         }
     }
 

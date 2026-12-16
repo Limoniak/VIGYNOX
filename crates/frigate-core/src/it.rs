@@ -321,3 +321,95 @@ async fn websocket_frame_from_frigate_becomes_notification() {
     assert_eq!(got.len(), 1, "seul le topic reviews notifie");
     assert_eq!(got[0].title, "garage : car");
 }
+
+struct NoSink;
+impl crate::realtime::Sink for NoSink {
+    fn notify(&self, _: notify::NotificationRequest) {}
+    fn auth_required(&self, _: i64) {}
+}
+
+#[tokio::test]
+async fn silent_ws_death_resumes_from_last_message() {
+    use crate::realtime::{now_ts, run_once};
+    use futures_util::SinkExt;
+    use std::sync::Mutex;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_tungstenite::tungstenite::Message as WsMsg;
+
+    // Faux Frigate : HTTP pour /api/version, WebSocket qui envoie un message puis se tait.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let sent_at = Arc::new(Mutex::new(0.0));
+    let sent = sent_at.clone();
+    tokio::spawn(async move {
+        loop {
+            let (mut tcp, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 4096];
+            let head = loop {
+                let n = tcp.peek(&mut buf).await.unwrap();
+                let h = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                if h.contains("\r\n\r\n") {
+                    break h;
+                }
+            };
+            if head.contains("upgrade: websocket") {
+                let sent = sent.clone();
+                tokio::spawn(async move {
+                    let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+                    ws.send(WsMsg::Text(r#"{"topic":"stats","payload":"{}"}"#.into())).await.unwrap();
+                    *sent.lock().unwrap() = now_ts();
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await; // mort silencieuse
+                });
+            } else {
+                let _ = tcp.read(&mut buf).await;
+                let resp = "HTTP/1.1 200 OK\r\ncontent-length: 6\r\nconnection: close\r\n\r\n0.19.0";
+                tcp.write_all(resp.as_bytes()).await.unwrap();
+            }
+        }
+    });
+
+    let conn = ServerConn::build(&settings(Some(format!("http://127.0.0.1:{port}")), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    let (_tx, mut wake) = tokio::sync::watch::channel(0u64);
+
+    let result = run_once(&conn, &store, &NoSink, &mut wake).await;
+    assert!(matches!(result, Err(Error::Offline)), "coupure détectée");
+    let sent = *sent_at.lock().unwrap();
+    let cursor = store.poll_cursor(1).await.unwrap().unwrap();
+    assert!(now_ts() - sent >= 0.9, "la coupure est détectée après le délai d'inactivité");
+    assert!((cursor - sent).abs() < 0.3, "reprise au dernier message, pas à la détection");
+}
+
+#[tokio::test]
+async fn removed_or_edited_server_is_no_longer_watched() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db")).await.unwrap();
+    let server = |id| ServerSettings {
+        id,
+        remote_url: Some("https://127.0.0.1:1".into()),
+        ..settings(None, None, AuthKind::None)
+    };
+    let pause = || tokio::time::sleep(std::time::Duration::from_millis(50));
+    core.register_server(&server(1), &ServerSecrets::default()).unwrap();
+    core.register_server(&server(2), &ServerSecrets::default()).unwrap();
+    core.start_watchers(Arc::new(NoSink));
+    assert_eq!(core.watchers.lock().unwrap().len(), 2);
+
+    // Modification : l'ancienne connexion n'est plus tenue par personne.
+    let old = Arc::downgrade(&core.conn(1).unwrap());
+    core.register_server(&server(1), &ServerSecrets::default()).unwrap();
+    pause().await;
+    assert!(old.upgrade().is_none(), "l'ancienne connexion est encore surveillée");
+
+    // Suppression.
+    let gone = Arc::downgrade(&core.conn(2).unwrap());
+    core.unregister_server(2);
+    pause().await;
+    assert!(gone.upgrade().is_none(), "le serveur supprimé est encore surveillé");
+    assert_eq!(core.watchers.lock().unwrap().len(), 1);
+
+    // Après un arrêt explicite, un ajout ne relance rien.
+    core.stop_watchers();
+    core.register_server(&server(3), &ServerSecrets::default()).unwrap();
+    assert_eq!(core.watchers.lock().unwrap().len(), 0);
+}

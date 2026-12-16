@@ -14,7 +14,10 @@ use std::time::Duration;
 use tokio::sync::watch;
 
 /// Frigate publie au moins `stats` toutes les 60 s : au-delà, la connexion est morte.
+#[cfg(not(test))]
 const WS_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
+#[cfg(test)]
+const WS_IDLE_TIMEOUT: Duration = Duration::from_secs(1);
 const RETRY_MIN: Duration = Duration::from_secs(5);
 /// Intervalle maximal entre deux tentatives, donc période du polling de secours.
 const RETRY_MAX: Duration = Duration::from_secs(60);
@@ -59,7 +62,7 @@ pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut
 }
 
 /// `Ok(())` : réveil demandé. `Err` : à réessayer plus tard.
-async fn run_once(
+pub(crate) async fn run_once(
     conn: &ServerConn,
     store: &Store,
     sink: &dyn Sink,
@@ -68,11 +71,19 @@ async fn run_once(
     conn.ensure_session().await?;
     catch_up(conn, store, sink).await?;
     let mut ws = conn.websocket("/ws").await?;
+    // Dernier instant où la connexion était sûrement vivante. Une connexion morte en
+    // silence n'est détectée qu'après WS_IDLE_TIMEOUT : reprendre plus tard perdrait
+    // les reviews de cet intervalle.
+    let mut alive = now_ts();
     let result = loop {
         tokio::select! {
             msg = tokio::time::timeout(WS_IDLE_TIMEOUT, ws.next()) => match msg {
-                Ok(Some(Ok(Message::Text(text)))) => on_text(conn, store, sink, &text).await,
-                Ok(Some(Ok(_))) => {}
+                Ok(Some(Ok(m))) => {
+                    alive = now_ts();
+                    if let Message::Text(text) = m {
+                        on_text(conn, store, sink, &text).await;
+                    }
+                }
                 Ok(Some(Err(e))) => break Err(e.into()),
                 Ok(None) | Err(_) => break Err(Error::Offline),
             },
@@ -83,7 +94,7 @@ async fn run_once(
         }
     };
     // Le rattrapage suivant reprendra d'ici.
-    store.set_poll_cursor(conn.id, now_ts()).await?;
+    store.set_poll_cursor(conn.id, alive).await?;
     result
 }
 
@@ -126,7 +137,7 @@ pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink) 
     store.set_poll_cursor(conn.id, now).await
 }
 
-fn now_ts() -> f64 {
+pub(crate) fn now_ts() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64())
