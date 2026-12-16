@@ -11,7 +11,7 @@ import 'debug.dart';
 import 'lock.dart' show pipMode;
 import 'player.dart' show ZoomView;
 import 'recordings.dart';
-import 'servers.dart' show describeError, platform;
+import 'servers.dart' show describeError, platform, savePref, uiPrefs;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -63,6 +63,7 @@ class _LiveScreenState extends State<LiveScreen> {
     final s = widget.server;
     _cameras = s == null ? null : listCameras(serverId: s.id);
     _groups = [];
+    _group = s == null ? null : uiPrefs['group/${s.id}'];
     if (s == null) return;
     cameraGroups(serverId: s.id).then((g) {
       if (!mounted || widget.server?.id != s.id) return;
@@ -162,7 +163,10 @@ class _LiveScreenState extends State<LiveScreen> {
       avatar: icon == null ? null : Icon(groupIcon(icon), size: 18),
       label: Text(label),
       selected: _group == group,
-      onSelected: (_) => setState(() => _group = group),
+      onSelected: (_) {
+        setState(() => _group = group);
+        savePref('group/${widget.server!.id}', group);
+      },
     ),
   );
 }

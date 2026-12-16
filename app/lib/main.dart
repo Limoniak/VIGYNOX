@@ -26,6 +26,7 @@ Future<void> main() async {
   await core.initCore(dbPath: boot['dbPath']! as String, dataKey: boot['dataKey']! as Uint8List);
   pendingLink.value = boot['link'] as String?;
   lockEnabled.value = boot['lock'] == true;
+  uiPrefs.addAll((boot['ui'] as Map? ?? {}).cast<String, String>());
   platform.setMethodCallHandler((call) async {
     if (call.method == 'openLink') pendingLink.value = call.arguments as String;
     if (call.method == 'pip') pipMode.value = call.arguments as bool;
@@ -164,7 +165,10 @@ class _ShellState extends State<Shell> {
     if (!mounted) return;
     setState(() {
       _servers = all;
-      _server = all.where((s) => s.id == _server?.id).firstOrNull ?? all.firstOrNull;
+      _server =
+          all.where((s) => s.id == _server?.id).firstOrNull ??
+          all.where((s) => s.id.toString() == uiPrefs['server']).firstOrNull ??
+          all.firstOrNull;
     });
   }
 
@@ -175,7 +179,10 @@ class _ShellState extends State<Shell> {
         value: _server?.id,
         borderRadius: BorderRadius.circular(16),
         items: [for (final s in _servers) DropdownMenuItem(value: s.id, child: Text(s.name))],
-        onChanged: (id) => setState(() => _server = _servers.firstWhere((s) => s.id == id)),
+        onChanged: (id) {
+          setState(() => _server = _servers.firstWhere((s) => s.id == id));
+          savePref('server', id?.toString());
+        },
       ),
     );
   }

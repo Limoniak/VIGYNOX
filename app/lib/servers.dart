@@ -12,6 +12,14 @@ import 'src/rust/api/core.dart';
 
 const platform = MethodChannel('frigate/platform');
 
+/// Choix d'affichage gardés entre deux lancements (serveur, groupe de caméras). Lus au démarrage.
+final uiPrefs = <String, String>{};
+
+void savePref(String key, String? value) {
+  value == null ? uiPrefs.remove(key) : uiPrefs[key] = value;
+  platform.invokeMethod('setPref', {'key': key, 'value': value});
+}
+
 String describeError(Object e) {
   if (e is! CoreError) return 'Erreur inattendue : $e';
   return switch (e.kind) {

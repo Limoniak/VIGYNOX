@@ -25,6 +25,7 @@ class MainActivity : FlutterActivity() {
         const val REQ_PICK_IMAGE = 2
         const val REQ_UNLOCK = 3
         const val PREFS = "frigate"
+        const val UI_PREFS = "ui"
         const val KEY_LOCK = "lock"
         const val AUTHENTICATORS =
             BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -171,8 +172,18 @@ class MainActivity : FlutterActivity() {
                         "dbPath" to NativeCore.dbPath(this),
                         "link" to intent?.dataString,
                         "lock" to lockOn(),
+                        "ui" to getSharedPreferences(UI_PREFS, MODE_PRIVATE).all.mapValues { it.value.toString() },
                     )
                 )
+                // Choix d'affichage (serveur, groupe de caméras) gardés entre deux lancements.
+                "setPref" -> {
+                    val key = call.argument<String>("key")!!
+                    val value = call.argument<String>("value")
+                    getSharedPreferences(UI_PREFS, MODE_PRIVATE).edit().apply {
+                        if (value == null) remove(key) else putString(key, value)
+                    }.apply()
+                    result.success(null)
+                }
                 "watching" -> result.success(WatchService.isOn(this))
                 // Connexion SSO : cookies posés par Pangolin pour l'adresse distante, puis effacés
                 // de la WebView (ils ne vivent plus que chiffrés dans le core).
