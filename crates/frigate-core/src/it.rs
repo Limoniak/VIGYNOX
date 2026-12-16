@@ -529,3 +529,22 @@ async fn server_settings_round_trip() {
     assert_eq!(all[0].auth_kind, AuthKind::Frigate);
     assert_eq!(all[0].local_tls_pin.as_deref(), Some("ab".repeat(32).as_str()));
 }
+
+#[tokio::test]
+async fn new_server_does_not_inherit_a_deleted_one() {
+    let (store, _dir) = store().await;
+    let mut s = settings(None, Some("https://f.tld".into()), AuthKind::None);
+    s.id = 0;
+    let old = store.save_server(&s).await.unwrap();
+    store.set_poll_cursor(old, 1.0).await.unwrap();
+    store.snooze(old, "portail", f64::MAX).await.unwrap();
+    store.mark_notified(old, "r1", 10.0).await.unwrap();
+
+    store.delete_server(old).await.unwrap();
+    let new = store.save_server(&s).await.unwrap();
+    assert_eq!(new, old, "SQLite réutilise l'identifiant libéré");
+
+    assert!(store.poll_cursor(new).await.unwrap().is_none(), "pas de vieux point de reprise");
+    assert!(!store.is_snoozed(new, "portail", 100.0).await.unwrap(), "pas de vieux snooze");
+    assert!(store.mark_notified(new, "r1", 20.0).await.unwrap(), "pas de vieil historique");
+}

@@ -76,9 +76,20 @@ impl Store {
         Ok(row.get(0))
     }
 
+    /// Supprime le serveur et tout son état. SQLite peut réattribuer son identifiant au
+    /// prochain serveur créé : rien ne doit rester attaché à cet id.
+    /// Règles et membres de groupes partent par `ON DELETE CASCADE`.
     pub async fn delete_server(&self, id: i64) -> Result<(), Error> {
-        sqlx::query("DELETE FROM servers WHERE id = ?").bind(id).execute(&self.pool).await?;
-        sqlx::query("DELETE FROM notified WHERE server_id = ?").bind(id).execute(&self.pool).await?;
+        let mut tx = self.pool.begin().await?;
+        for sql in [
+            "DELETE FROM servers WHERE id = ?",
+            "DELETE FROM notified WHERE server_id = ?",
+            "DELETE FROM snoozes WHERE server_id = ?",
+            "DELETE FROM poll_cursor WHERE server_id = ?",
+        ] {
+            sqlx::query(sql).bind(id).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 
