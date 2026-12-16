@@ -12,6 +12,9 @@ import 'src/rust/api/core.dart';
 
 const platform = MethodChannel('frigate/platform');
 
+/// Version de l'APK (« 0.1.0 »), lue au démarrage.
+String appVersion = '';
+
 /// Choix d'affichage gardés entre deux lancements (serveur, groupe de caméras). Lus au démarrage.
 final uiPrefs = <String, String>{};
 
@@ -51,7 +54,21 @@ class _ServersScreenState extends State<ServersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Serveurs')),
+      appBar: AppBar(
+        title: const Text('Serveurs'),
+        actions: [
+          IconButton(
+            tooltip: 'À propos',
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => showAboutDialog(
+              context: context,
+              applicationName: 'Frigate Mobile',
+              applicationVersion: appVersion,
+              applicationLegalese: 'Client libre pour Frigate NVR. Sans lien avec l\'équipe de Frigate.',
+            ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _edit,
         icon: const Icon(Icons.add),

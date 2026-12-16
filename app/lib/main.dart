@@ -26,6 +26,7 @@ Future<void> main() async {
   await core.initCore(dbPath: boot['dbPath']! as String, dataKey: boot['dataKey']! as Uint8List);
   pendingLink.value = boot['link'] as String?;
   lockEnabled.value = boot['lock'] == true;
+  appVersion = boot['version'] as String? ?? '';
   uiPrefs.addAll((boot['ui'] as Map? ?? {}).cast<String, String>());
   platform.setMethodCallHandler((call) async {
     if (call.method == 'openLink') pendingLink.value = call.arguments as String;

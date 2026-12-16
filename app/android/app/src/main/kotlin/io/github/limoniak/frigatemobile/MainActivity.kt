@@ -172,6 +172,7 @@ class MainActivity : FlutterActivity() {
                         "dbPath" to NativeCore.dbPath(this),
                         "link" to intent?.dataString,
                         "lock" to lockOn(),
+                        "version" to packageManager.getPackageInfo(packageName, 0).versionName,
                         "ui" to getSharedPreferences(UI_PREFS, MODE_PRIVATE).all.mapValues { it.value.toString() },
                     )
                 )
