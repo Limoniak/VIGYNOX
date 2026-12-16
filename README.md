@@ -26,6 +26,7 @@ Android :
 - **Changer de caméra** en plein écran : touchez son nom dans la barre du haut.
 - **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
 - **Raccourcis du lanceur** : appui long sur l'icône → « Live » ou « Alertes ».
+- **Caméra hors ligne** : notification quand une caméra activée ne transmet plus d'image (une fois par heure au plus ; canal « Caméras hors ligne », à couper dans les réglages Android). Pas d'alerte pour une caméra déjà hors ligne à la connexion.
 - **Marquer vue** depuis la notification : la review est marquée vue dans Frigate sans ouvrir l'app ;
 - **Silence d'une caméra** : bouton « Silence 1 h » dans la notification, ou depuis le direct ; silences en cours
   listés (et annulables) dans Serveurs. Local au téléphone : Frigate continue d'enregistrer et de détecter.
@@ -137,6 +138,7 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Connexion SSO Pangolin dans la WebView (capture de la session, puis surveillance en distant).
 - Certificat client (mTLS) derrière un proxy qui l'exige.
 - Écran Santé sur Frigate 0.18 et 0.19 (champs de `/api/stats`).
+- Alerte « caméra hors ligne » : `camera_fps` à 0 dans les `stats` du WebSocket, comme l'interface de Frigate ; jamais vue sur un vrai serveur.
 - Courbes de Santé : clés de `/api/stats/history` relues dans le code de Frigate, jamais vues sur un vrai serveur.
 - Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
 - Champ `date` des exports : nombre attendu ; une date texte n'est pas affichée.

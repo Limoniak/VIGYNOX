@@ -18,12 +18,14 @@ class Notifier(private val ctx: Context) {
         const val CH_ALERTS = "alerts"
         const val CH_AUTH = "auth"
         const val CH_SERVICE = "service"
+        const val CH_OFFLINE = "offline"
 
         fun createChannels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannels(listOf(
                 NotificationChannel(CH_ALERTS, "Alertes Frigate", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_AUTH, "Reconnexion requise", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CH_OFFLINE, "Caméras hors ligne", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CH_SERVICE, "Surveillance en arrière-plan", NotificationManager.IMPORTANCE_MIN),
             ))
         }
@@ -99,5 +101,21 @@ class Notifier(private val ctx: Context) {
             .build()
         // Plage d'identifiants séparée de celle des reviews (FNV positif côté core).
         nm.notify(-1 - serverId.toInt(), n)
+    }
+
+    @Keep
+    fun cameraOffline(serverId: Long, camera: String) {
+        // Identifiants négatifs sous ceux de « Reconnexion requise » (-1 - serverId).
+        val id = Int.MIN_VALUE / 2 - ("$serverId/$camera".hashCode() and 0x3FFFFFFF)
+        val n = Notification.Builder(ctx, CH_OFFLINE)
+            .setSmallIcon(R.drawable.ic_stat_camera)
+            .setContentTitle("$camera hors ligne")
+            .setContentText("Frigate ne reçoit plus d'image de cette caméra.")
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(linkIntent(ctx, "frigate://live/$serverId/${Uri.encode(camera)}", id))
+            .build()
+        nm.notify(id, n)
     }
 }

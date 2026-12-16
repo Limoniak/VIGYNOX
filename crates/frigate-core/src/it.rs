@@ -317,7 +317,7 @@ async fn websocket_frame_from_frigate_becomes_notification() {
     let mut ws = conn.websocket("/ws").await.unwrap();
     for _ in 0..2 {
         if let Some(Ok(reqwest_websocket::Message::Text(t))) = ws.next().await {
-            crate::realtime::on_text(&conn, &store, &sink, &t).await;
+            crate::realtime::on_text(&conn, &store, &sink, &t, &mut Default::default()).await;
         }
     }
     assert_eq!(*seen_origin.lock().unwrap(), Some(false), "aucun en-tête Origin");
@@ -376,7 +376,7 @@ async fn silent_ws_death_resumes_from_last_message() {
     let (store, _dir) = store().await;
     let (_tx, mut wake) = tokio::sync::watch::channel(0u64);
 
-    let result = run_once(&conn, &store, &NoSink, &mut wake).await;
+    let result = run_once(&conn, &store, &NoSink, &mut wake, &mut Default::default()).await;
     assert!(matches!(result, Err(Error::Offline)), "coupure détectée");
     assert_eq!(conn.watch_status().state, crate::realtime::WatchState::Connected, "état connecté pendant le WebSocket");
     let sent = *sent_at.lock().unwrap();
@@ -464,7 +464,7 @@ async fn catch_up_reads_past_the_first_hundred_reviews() {
     store.save_rule(&Rule { severity: "any".into(), ..Rule::default() }).await.unwrap();
     store.set_poll_cursor(1, now - 3600.0).await.unwrap();
 
-    struct Collect(Mutex<Vec<String>>);
+    struct Collect(std::sync::Mutex<Vec<String>>);
     impl crate::realtime::Sink for Collect {
         fn notify(&self, n: notify::NotificationRequest) {
             self.0.lock().unwrap().push(n.review_id);
@@ -908,4 +908,38 @@ async fn config_save_sends_yaml_and_reports_frigate_message() {
     conn.save_config("mqtt:\n  enabled: false\n", false).await.unwrap();
     let err = conn.save_config("x", true).await.unwrap_err();
     assert!(matches!(&err, Error::Rejected(m) if m == "Line 3: cameras - Field required"), "{err:?}");
+}
+
+#[tokio::test]
+async fn offline_alert_skips_disabled_cameras() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    Mock::given(method("GET"))
+        .and(path("/api/config"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "cameras": { "cour": {}, "garage": { "enabled": false } }
+        })))
+        .mount(&local)
+        .await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    struct Collect(std::sync::Mutex<Vec<String>>);
+    impl crate::realtime::Sink for Collect {
+        fn notify(&self, _: notify::NotificationRequest) {}
+        fn auth_required(&self, _: i64) {}
+        fn camera_offline(&self, _: i64, camera: &str) {
+            self.0.lock().unwrap().push(camera.to_owned());
+        }
+    }
+    let sink = Collect(std::sync::Mutex::new(Vec::new()));
+    let mut offline = Default::default();
+    for fps in [5, 0] {
+        let stats = serde_json::json!({
+            "cameras": { "cour": { "camera_fps": fps }, "garage": { "camera_fps": fps } },
+            "service": { "uptime": 3600 }
+        });
+        let frame = serde_json::json!({ "topic": "stats", "payload": stats.to_string() }).to_string();
+        crate::realtime::on_text(&conn, &store, &sink, &frame, &mut offline).await;
+    }
+    assert_eq!(*sink.0.lock().unwrap(), ["cour"]);
 }

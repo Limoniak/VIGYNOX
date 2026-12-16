@@ -51,6 +51,19 @@ impl Sink for JavaSink {
             Ok(())
         });
     }
+
+    fn camera_offline(&self, server_id: i64, camera: &str) {
+        self.with_env("cameraOffline", |env, notifier| {
+            let camera = env.new_string(camera)?;
+            env.call_method(
+                notifier,
+                "cameraOffline",
+                "(JLjava/lang/String;)V",
+                &[JValue::Long(server_id), JValue::Object(&camera)],
+            )?;
+            Ok(())
+        });
+    }
 }
 
 impl JavaSink {
