@@ -20,6 +20,7 @@ object NativeCore {
 
     /** Plus d'alerte de cette caméra pendant [minutes]. Renvoie null, ou le message d'erreur. */
     external fun snooze(dbPath: String, dataKey: ByteArray, serverId: Long, camera: String, minutes: Int): String?
+    external fun markReviewed(dbPath: String, dataKey: ByteArray, serverId: Long, reviewId: String): String?
 
     /** Données d'un widget (JSON) ; l'image est écrite dans [imagePath]. */
     external fun widget(dbPath: String, dataKey: ByteArray, serverId: Long, camera: String, since: Double, imagePath: String): String

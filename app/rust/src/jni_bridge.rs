@@ -200,3 +200,29 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_snooze<'
         Err(msg) => env.new_string(msg).map_or(std::ptr::null_mut(), |s| s.into_raw()),
     }
 }
+
+/// Action « Marquer vue » d'une notification : marque la review vue dans Frigate.
+/// Renvoie `null`, ou le message d'erreur.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_markReviewed<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    db_path: JString<'l>,
+    data_key: JByteArray<'l>,
+    server_id: jni::sys::jlong,
+    review_id: JString<'l>,
+) -> jstring {
+    let result = (|| -> Result<(), String> {
+        let db_path: String = env.get_string(&db_path).map_err(|e| e.to_string())?.into();
+        let key = env.convert_byte_array(&data_key).map_err(|e| e.to_string())?;
+        let review_id: String = env.get_string(&review_id).map_err(|e| e.to_string())?.into();
+        RUNTIME.block_on(open_core(db_path, key)).map_err(|e| e.message)?;
+        RUNTIME
+            .block_on(crate::api::control::set_reviewed(server_id, vec![review_id], true))
+            .map_err(|e| e.message)
+    })();
+    match result {
+        Ok(()) => std::ptr::null_mut(),
+        Err(msg) => env.new_string(msg).map_or(std::ptr::null_mut(), |s| s.into_raw()),
+    }
+}
