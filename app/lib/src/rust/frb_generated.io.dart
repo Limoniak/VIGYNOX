@@ -87,6 +87,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DetectorHealth dco_decode_detector_health(dynamic raw);
 
   @protected
+  DetectorHistory dco_decode_detector_history(dynamic raw);
+
+  @protected
   EventView dco_decode_event_view(dynamic raw);
 
   @protected
@@ -142,6 +145,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DetectorHealth> dco_decode_list_detector_health(dynamic raw);
+
+  @protected
+  List<DetectorHistory> dco_decode_list_detector_history(dynamic raw);
 
   @protected
   List<EventView> dco_decode_list_event_view(dynamic raw);
@@ -300,6 +306,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SilenceView dco_decode_silence_view(dynamic raw);
 
   @protected
+  StatsHistory dco_decode_stats_history(dynamic raw);
+
+  @protected
   StorageHealth dco_decode_storage_health(dynamic raw);
 
   @protected
@@ -391,6 +400,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DetectorHealth sse_decode_detector_health(SseDeserializer deserializer);
 
   @protected
+  DetectorHistory sse_decode_detector_history(SseDeserializer deserializer);
+
+  @protected
   EventView sse_decode_event_view(SseDeserializer deserializer);
 
   @protected
@@ -452,6 +464,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DetectorHealth> sse_decode_list_detector_health(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DetectorHistory> sse_decode_list_detector_history(
     SseDeserializer deserializer,
   );
 
@@ -628,6 +645,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SilenceView sse_decode_silence_view(SseDeserializer deserializer);
 
   @protected
+  StatsHistory sse_decode_stats_history(SseDeserializer deserializer);
+
+  @protected
   StorageHealth sse_decode_storage_health(SseDeserializer deserializer);
 
   @protected
@@ -736,6 +756,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_detector_history(
+    DetectorHistory self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_event_view(EventView self, SseSerializer serializer);
 
   @protected
@@ -810,6 +836,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_detector_health(
     List<DetectorHealth> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_detector_history(
+    List<DetectorHistory> self,
     SseSerializer serializer,
   );
 
@@ -1058,6 +1090,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_silence_view(SilenceView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stats_history(StatsHistory self, SseSerializer serializer);
 
   @protected
   void sse_encode_storage_health(StorageHealth self, SseSerializer serializer);

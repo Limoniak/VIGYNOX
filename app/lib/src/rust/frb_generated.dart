@@ -74,7 +74,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -861019005;
+  int get rustContentHash => 1122361788;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -472,6 +472,10 @@ abstract class RustLibApi extends BaseApi {
     required double end,
     required List<double> polygon,
     required double minArea,
+  });
+
+  Future<StatsHistory> crateApiCoreStatsHistory({
+    required PlatformInt64 serverId,
   });
 
   Future<String> crateApiCoreTlsFingerprint({required String url});
@@ -3056,6 +3060,36 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<StatsHistory> crateApiCoreStatsHistory({
+    required PlatformInt64 serverId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(serverId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 74,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_stats_history,
+          decodeErrorData: sse_decode_core_error,
+        ),
+        constMeta: kCrateApiCoreStatsHistoryConstMeta,
+        argValues: [serverId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreStatsHistoryConstMeta =>
+      const TaskConstMeta(debugName: "stats_history", argNames: ["serverId"]);
+
+  @override
   Future<String> crateApiCoreTlsFingerprint({required String url}) {
     return handler.executeNormal(
       NormalTask(
@@ -3065,7 +3099,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 74,
+            funcId: 75,
             port: port_,
           );
         },
@@ -3099,7 +3133,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 75,
+            funcId: 76,
             port: port_,
           );
         },
@@ -3133,7 +3167,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 76,
+            funcId: 77,
             port: port_,
           );
         },
@@ -3171,7 +3205,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 77,
+            funcId: 78,
             port: port_,
           );
         },
@@ -3208,7 +3242,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 78,
+            funcId: 79,
             port: port_,
           );
         },
@@ -3234,7 +3268,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_watch_status_view,
@@ -3266,7 +3300,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 80,
+            funcId: 81,
             port: port_,
           );
         },
@@ -3482,6 +3516,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DetectorHistory dco_decode_detector_history(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return DetectorHistory(
+      name: dco_decode_String(arr[0]),
+      inferenceMs: dco_decode_list_prim_f_64_strict(arr[1]),
+    );
+  }
+
+  @protected
   EventView dco_decode_event_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -3670,6 +3716,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   List<DetectorHealth> dco_decode_list_detector_health(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_detector_health).toList();
+  }
+
+  @protected
+  List<DetectorHistory> dco_decode_list_detector_history(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_detector_history).toList();
   }
 
   @protected
@@ -4144,6 +4196,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  StatsHistory dco_decode_stats_history(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return StatsHistory(
+      times: dco_decode_list_prim_f_64_strict(arr[0]),
+      cpu: dco_decode_list_prim_f_64_strict(arr[1]),
+      mem: dco_decode_list_prim_f_64_strict(arr[2]),
+      detectors: dco_decode_list_detector_history(arr[3]),
+    );
+  }
+
+  @protected
   StorageHealth dco_decode_storage_health(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -4418,6 +4484,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  DetectorHistory sse_decode_detector_history(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_name = sse_decode_String(deserializer);
+    var var_inferenceMs = sse_decode_list_prim_f_64_strict(deserializer);
+    return DetectorHistory(name: var_name, inferenceMs: var_inferenceMs);
+  }
+
+  @protected
   EventView sse_decode_event_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_String(deserializer);
@@ -4656,6 +4730,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var ans_ = <DetectorHealth>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_detector_health(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DetectorHistory> sse_decode_list_detector_history(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DetectorHistory>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_detector_history(deserializer));
     }
     return ans_;
   }
@@ -5338,6 +5426,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  StatsHistory sse_decode_stats_history(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_times = sse_decode_list_prim_f_64_strict(deserializer);
+    var var_cpu = sse_decode_list_prim_f_64_strict(deserializer);
+    var var_mem = sse_decode_list_prim_f_64_strict(deserializer);
+    var var_detectors = sse_decode_list_detector_history(deserializer);
+    return StatsHistory(
+      times: var_times,
+      cpu: var_cpu,
+      mem: var_mem,
+      detectors: var_detectors,
+    );
+  }
+
+  @protected
   StorageHealth sse_decode_storage_health(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_path = sse_decode_String(deserializer);
@@ -5581,6 +5684,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_detector_history(
+    DetectorHistory self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.name, serializer);
+    sse_encode_list_prim_f_64_strict(self.inferenceMs, serializer);
+  }
+
+  @protected
   void sse_encode_event_view(EventView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.id, serializer);
@@ -5765,6 +5878,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_detector_health(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_detector_history(
+    List<DetectorHistory> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_detector_history(item, serializer);
     }
   }
 
@@ -6345,6 +6470,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.serverId, serializer);
     sse_encode_String(self.camera, serializer);
     sse_encode_f_64(self.until, serializer);
+  }
+
+  @protected
+  void sse_encode_stats_history(StatsHistory self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_prim_f_64_strict(self.times, serializer);
+    sse_encode_list_prim_f_64_strict(self.cpu, serializer);
+    sse_encode_list_prim_f_64_strict(self.mem, serializer);
+    sse_encode_list_detector_history(self.detectors, serializer);
   }
 
   @protected

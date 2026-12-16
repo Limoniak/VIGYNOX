@@ -18,7 +18,7 @@ Le téléphone n'envoie aucune commande à Frigate.
 | Review | Alertes et détections par jour ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) ; marquer vu / non vu, tout marquer vu, exporter, supprimer ; vue Mouvement (image de chaque caméra au même instant, frise d'activité, lecture ×4 à ×16, mouvement suivant / précédent) et recherche de mouvement dans une zone |
 | Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip, suppression, description IA (modifier, régénérer), sous-libellé ; exports Frigate (lecture, renommage, suppression, dossiers) ; visages (récents à trier, personnes, photo depuis le téléphone, renommer, déplacer, supprimer) ; classification (assistant de création de modèle d'état ou d'objet, images récentes, catégories, entraînement) ; chat avec l'IA de Frigate (accord demandé avant toute action) |
 | Santé | Redémarrage de Frigate (avec confirmation) ; éditeur du fichier de configuration YAML (validé par Frigate, enregistrer ou enregistrer et redémarrer) |
-| Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible |
+| Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible ; courbes des 20 dernières minutes (processeur, mémoire, inférence ; compte admin) |
 | Serveurs | Serveurs, état de la surveillance, notifications et leurs règles (mise en pause d'une règle sans la supprimer) ; verrou de l'app (empreinte, visage ou code) |
 
 Android :
@@ -134,6 +134,7 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Connexion SSO Pangolin dans la WebView (capture de la session, puis surveillance en distant).
 - Certificat client (mTLS) derrière un proxy qui l'exige.
 - Écran Santé sur Frigate 0.18 et 0.19 (champs de `/api/stats`).
+- Courbes de Santé : clés de `/api/stats/history` relues dans le code de Frigate, jamais vues sur un vrai serveur.
 - Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
 - Champ `date` des exports : nombre attendu ; une date texte n'est pas affichée.
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.

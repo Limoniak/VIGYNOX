@@ -598,6 +598,57 @@ pub struct HealthView {
     pub storage: Vec<StorageHealth>,
 }
 
+/// Historique récent des stats de Frigate (80 points, environ 20 min), pour les courbes de Santé.
+pub struct StatsHistory {
+    /// Secondes Unix de chaque point.
+    pub times: Vec<f64>,
+    /// % du système entier.
+    pub cpu: Vec<f64>,
+    pub mem: Vec<f64>,
+    pub detectors: Vec<DetectorHistory>,
+}
+
+pub struct DetectorHistory {
+    pub name: String,
+    /// Millisecondes par inférence.
+    pub inference_ms: Vec<f64>,
+}
+
+/// Réservé aux administrateurs Frigate.
+pub async fn stats_history(server_id: i64) -> Result<StatsHistory, CoreError> {
+    let core = core()?;
+    run(async move {
+        let keys = "cpu_usages.cpu,cpu_usages.mem,detectors.inference_speed,service.last_updated";
+        let points: Vec<serde_json::Value> = core.conn(server_id)?.get_json(&format!("/api/stats/history?keys={keys}")).await?;
+        Ok(history_view(&points))
+    })
+    .await
+}
+
+fn history_view(points: &[serde_json::Value]) -> StatsHistory {
+    // Frigate publie les pourcentages en texte (« 12.5 »).
+    let num = |v: &serde_json::Value| v.as_f64().or_else(|| v.as_str()?.parse().ok()).unwrap_or(0.0);
+    let mut names: Vec<String> = points
+        .iter()
+        .filter_map(|p| p["detectors"].as_object())
+        .flat_map(|d| d.keys().cloned())
+        .collect();
+    names.sort();
+    names.dedup();
+    StatsHistory {
+        times: points.iter().map(|p| num(&p["service"]["last_updated"])).collect(),
+        cpu: points.iter().map(|p| num(&p["cpu_usages"]["frigate.full_system"]["cpu"])).collect(),
+        mem: points.iter().map(|p| num(&p["cpu_usages"]["frigate.full_system"]["mem"])).collect(),
+        detectors: names
+            .into_iter()
+            .map(|name| DetectorHistory {
+                inference_ms: points.iter().map(|p| num(&p["detectors"][&name]["inference_speed"])).collect(),
+                name,
+            })
+            .collect(),
+    }
+}
+
 /// État du serveur Frigate (`/api/stats`).
 pub async fn server_health(server_id: i64) -> Result<HealthView, CoreError> {
     let core = core()?;
@@ -811,6 +862,22 @@ mod tests {
     fn clip_path_pads_and_handles_ongoing() {
         assert_eq!(super::clip_path("cour", 1000.4, Some(1010.0), 5000.0), "/vod/cour/start/996/end/1014/master.m3u8");
         assert_eq!(super::clip_path("cour", 1000.0, None, 1030.0), "/vod/cour/start/996/end/1034/master.m3u8");
+    }
+
+    #[test]
+    fn stats_history_reads_text_percentages_and_detectors() {
+        let points = [
+            serde_json::json!({ "cpu_usages": { "frigate.full_system": { "cpu": "12.5", "mem": "40" } },
+                                "detectors": { "coral": { "inference_speed": 8.2 } }, "service": { "last_updated": 100 } }),
+            serde_json::json!({ "cpu_usages": {}, "detectors": { "coral": { "inference_speed": 9.0 }, "ov": { "inference_speed": 20.0 } },
+                                "service": { "last_updated": 115 } }),
+        ];
+        let h = super::history_view(&points);
+        assert_eq!(h.times, [100.0, 115.0]);
+        assert_eq!(h.cpu, [12.5, 0.0]);
+        assert_eq!(h.mem, [40.0, 0.0]);
+        assert_eq!(h.detectors.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["coral", "ov"]);
+        assert_eq!(h.detectors[1].inference_ms, [0.0, 20.0]);
     }
 
     #[test]

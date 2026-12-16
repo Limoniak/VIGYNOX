@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `health_view`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
+// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `health_view`, `history_view`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
@@ -95,6 +95,10 @@ Future<void> cancelSilence({
 /// État de la connexion en direct de chaque serveur (service de notifications).
 List<WatchStatusView> watchStatuses() =>
     RustLib.instance.api.crateApiCoreWatchStatuses();
+
+/// Réservé aux administrateurs Frigate.
+Future<StatsHistory> statsHistory({required PlatformInt64 serverId}) =>
+    RustLib.instance.api.crateApiCoreStatsHistory(serverId: serverId);
 
 /// État du serveur Frigate (`/api/stats`).
 Future<HealthView> serverHealth({required PlatformInt64 serverId}) =>
@@ -293,6 +297,26 @@ class DetectorHealth {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is DetectorHealth &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          inferenceMs == other.inferenceMs;
+}
+
+class DetectorHistory {
+  final String name;
+
+  /// Millisecondes par inférence.
+  final Float64List inferenceMs;
+
+  const DetectorHistory({required this.name, required this.inferenceMs});
+
+  @override
+  int get hashCode => name.hashCode ^ inferenceMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DetectorHistory &&
           runtimeType == other.runtimeType &&
           name == other.name &&
           inferenceMs == other.inferenceMs;
@@ -711,6 +735,38 @@ class SilenceView {
           serverId == other.serverId &&
           camera == other.camera &&
           until == other.until;
+}
+
+/// Historique récent des stats de Frigate (80 points, environ 20 min), pour les courbes de Santé.
+class StatsHistory {
+  /// Secondes Unix de chaque point.
+  final Float64List times;
+
+  /// % du système entier.
+  final Float64List cpu;
+  final Float64List mem;
+  final List<DetectorHistory> detectors;
+
+  const StatsHistory({
+    required this.times,
+    required this.cpu,
+    required this.mem,
+    required this.detectors,
+  });
+
+  @override
+  int get hashCode =>
+      times.hashCode ^ cpu.hashCode ^ mem.hashCode ^ detectors.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StatsHistory &&
+          runtimeType == other.runtimeType &&
+          times == other.times &&
+          cpu == other.cpu &&
+          mem == other.mem &&
+          detectors == other.detectors;
 }
 
 class StorageHealth {

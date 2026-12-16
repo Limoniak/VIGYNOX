@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -861019005;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1122361788;
 
 // Section: executor
 
@@ -2955,6 +2955,42 @@ fn wire__crate__api__motion__start_motion_search_impl(
         },
     )
 }
+fn wire__crate__api__core__stats_history_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "stats_history",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server_id = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok = crate::api::core::stats_history(api_server_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__core__tls_fingerprint_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3426,6 +3462,18 @@ impl SseDecode for crate::api::core::DetectorHealth {
     }
 }
 
+impl SseDecode for crate::api::core::DetectorHistory {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_inferenceMs = <Vec<f64>>::sse_decode(deserializer);
+        return crate::api::core::DetectorHistory {
+            name: var_name,
+            inference_ms: var_inferenceMs,
+        };
+    }
+}
+
 impl SseDecode for crate::api::browse::EventView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3684,6 +3732,20 @@ impl SseDecode for Vec<crate::api::core::DetectorHealth> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::core::DetectorHealth>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::core::DetectorHistory> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::core::DetectorHistory>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -4409,6 +4471,22 @@ impl SseDecode for crate::api::core::SilenceView {
     }
 }
 
+impl SseDecode for crate::api::core::StatsHistory {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_times = <Vec<f64>>::sse_decode(deserializer);
+        let mut var_cpu = <Vec<f64>>::sse_decode(deserializer);
+        let mut var_mem = <Vec<f64>>::sse_decode(deserializer);
+        let mut var_detectors = <Vec<crate::api::core::DetectorHistory>>::sse_decode(deserializer);
+        return crate::api::core::StatsHistory {
+            times: var_times,
+            cpu: var_cpu,
+            mem: var_mem,
+            detectors: var_detectors,
+        };
+    }
+}
+
 impl SseDecode for crate::api::core::StorageHealth {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4607,12 +4685,13 @@ fn pde_ffi_dispatcher_primary_impl(
         70 => wire__crate__api__control__set_switch_impl(port, ptr, rust_vec_len, data_len),
         71 => wire__crate__api__core__silence_camera_impl(port, ptr, rust_vec_len, data_len),
         73 => wire__crate__api__motion__start_motion_search_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__library__train_face_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__library__train_model_impl(port, ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__admin__update_export_case_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__library__upload_face_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__core__stats_history_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__library__train_face_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__library__train_model_impl(port, ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__admin__update_export_case_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__library__upload_face_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4631,7 +4710,7 @@ fn pde_ffi_dispatcher_sync_impl(
         52 => wire__crate__api__motion__recording_frame_url_impl(ptr, rust_vec_len, data_len),
         58 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
         72 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4894,6 +4973,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::DetectorHealth>
     for crate::api::core::DetectorHealth
 {
     fn into_into_dart(self) -> crate::api::core::DetectorHealth {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::DetectorHistory {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.name.into_into_dart().into_dart(),
+            self.inference_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::DetectorHistory
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::DetectorHistory>
+    for crate::api::core::DetectorHistory
+{
+    fn into_into_dart(self) -> crate::api::core::DetectorHistory {
         self
     }
 }
@@ -5545,6 +5645,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::SilenceView>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::StatsHistory {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.times.into_into_dart().into_dart(),
+            self.cpu.into_into_dart().into_dart(),
+            self.mem.into_into_dart().into_dart(),
+            self.detectors.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::StatsHistory
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::StatsHistory>
+    for crate::api::core::StatsHistory
+{
+    fn into_into_dart(self) -> crate::api::core::StatsHistory {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::core::StorageHealth {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -5801,6 +5924,14 @@ impl SseEncode for crate::api::core::DetectorHealth {
     }
 }
 
+impl SseEncode for crate::api::core::DetectorHistory {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.name, serializer);
+        <Vec<f64>>::sse_encode(self.inference_ms, serializer);
+    }
+}
+
 impl SseEncode for crate::api::browse::EventView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -5983,6 +6114,16 @@ impl SseEncode for Vec<crate::api::core::DetectorHealth> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::core::DetectorHealth>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::core::DetectorHistory> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::core::DetectorHistory>::sse_encode(item, serializer);
         }
     }
 }
@@ -6526,6 +6667,16 @@ impl SseEncode for crate::api::core::SilenceView {
         <i64>::sse_encode(self.server_id, serializer);
         <String>::sse_encode(self.camera, serializer);
         <f64>::sse_encode(self.until, serializer);
+    }
+}
+
+impl SseEncode for crate::api::core::StatsHistory {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<f64>>::sse_encode(self.times, serializer);
+        <Vec<f64>>::sse_encode(self.cpu, serializer);
+        <Vec<f64>>::sse_encode(self.mem, serializer);
+        <Vec<crate::api::core::DetectorHistory>>::sse_encode(self.detectors, serializer);
     }
 }
 

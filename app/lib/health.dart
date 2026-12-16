@@ -38,6 +38,8 @@ class HealthScreen extends StatefulWidget {
 
 class _HealthScreenState extends State<HealthScreen> {
   Future<HealthView>? _health;
+  // Null tant que rien n'est chargé ou si le compte n'y a pas droit (admin seulement).
+  StatsHistory? _history;
   late final Timer _timer = Timer.periodic(const Duration(seconds: 15), (_) {
     if (widget.visible && mounted) setState(_load);
   });
@@ -52,6 +54,7 @@ class _HealthScreenState extends State<HealthScreen> {
   @override
   void didUpdateWidget(HealthScreen old) {
     super.didUpdateWidget(old);
+    if (widget.server?.id != old.server?.id) _history = null;
     if (widget.server?.id != old.server?.id || (widget.visible && !old.visible)) _load();
   }
 
@@ -64,6 +67,15 @@ class _HealthScreenState extends State<HealthScreen> {
   void _load() {
     final s = widget.server;
     _health = s == null ? null : serverHealth(serverId: s.id);
+    if (s == null) return;
+    statsHistory(serverId: s.id).then(
+      (h) {
+        if (mounted && widget.server?.id == s.id) setState(() => _history = h);
+      },
+      onError: (_) {
+        if (mounted) setState(() => _history = null);
+      },
+    );
   }
 
   @override
@@ -171,6 +183,15 @@ class _HealthScreenState extends State<HealthScreen> {
               title: Text('Version ${h.updateAvailable} disponible'),
             ),
         ]),
+        if (_history case final hist? when hist.times.length >= 2) ...[
+          section('Historique (${((hist.times.last - hist.times.first) / 60).round()} min)'),
+          card([
+            _Curve(label: 'Processeur', unit: '%', values: hist.cpu, color: colors.primary, max: 100),
+            _Curve(label: 'Mémoire', unit: '%', values: hist.mem, color: colors.tertiary, max: 100),
+            for (final d in hist.detectors)
+              _Curve(label: d.name, unit: 'ms', values: d.inferenceMs, color: colors.secondary),
+          ]),
+        ],
         section('Caméras'),
         card([
           for (final c in h.cameras)
@@ -227,4 +248,78 @@ class _HealthScreenState extends State<HealthScreen> {
       ],
     );
   }
+}
+
+/// Une petite courbe avec sa dernière valeur.
+class _Curve extends StatelessWidget {
+  const _Curve({required this.label, required this.unit, required this.values, required this.color, this.max});
+  final String label, unit;
+  final List<double> values;
+  final Color color;
+  final double? max;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final last = values.isEmpty ? 0.0 : values.last;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label, style: text.bodyMedium)),
+              Text('${last.toStringAsFixed(1)} $unit', style: text.labelLarge?.copyWith(color: color)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Semantics(
+            label: '$label : ${last.toStringAsFixed(1)} $unit',
+            child: SizedBox(
+              height: 40,
+              width: double.infinity,
+              child: CustomPaint(painter: _CurvePainter(values, color, max)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CurvePainter extends CustomPainter {
+  _CurvePainter(this.values, this.color, this.max);
+  final List<double> values;
+  final Color color;
+  final double? max;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    var top = max ?? values.reduce((a, b) => a > b ? a : b) * 1.2;
+    if (top <= 0) top = 1;
+    final dx = size.width / (values.length - 1);
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final y = size.height * (1 - (values[i] / top).clamp(0.0, 1.0));
+      i == 0 ? path.moveTo(0, y) : path.lineTo(i * dx, y);
+    }
+    final fill = Path.from(path)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(fill, Paint()..color = color.withValues(alpha: 0.15));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CurvePainter old) => old.values != values || old.color != color || old.max != max;
 }
