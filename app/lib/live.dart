@@ -509,6 +509,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             onSelected: (i) => switch (i) {
               0 => showCameraSwitches(context, widget.server, widget.camera),
               3 => _pinWidget(),
+              5 || 6 => shareMedia(
+                context,
+                mediaFileUrl(serverId: widget.server.id, kind: 'latest', id: widget.camera.name),
+                '${widget.camera.name}-${DateTime.now().millisecondsSinceEpoch ~/ 1000}.jpg',
+                'image/jpeg',
+                save: i == 6,
+              ),
               4 => runAction(
                 context,
                 () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
@@ -523,6 +530,14 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               ),
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 5,
+                child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager une capture')),
+              ),
+              PopupMenuItem(
+                value: 6,
+                child: ListTile(leading: Icon(Icons.download_outlined), title: Text('Enregistrer une capture')),
+              ),
               PopupMenuItem(
                 value: 2,
                 child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Vue debug')),

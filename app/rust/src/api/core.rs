@@ -744,7 +744,7 @@ pub fn review_clip_url(server_id: i64, camera: String, start_time: f64, end_time
 }
 
 /// URL locale d'un fichier à télécharger : `snapshot` (JPEG) ou `clip` (MP4) d'un objet suivi,
-/// `review` (MP4) d'une review.
+/// `review` (MP4) d'une review, `latest` (JPEG pleine définition) d'une caméra (`id` = son nom).
 #[flutter_rust_bridge::frb(sync)]
 pub fn media_file_url(server_id: i64, kind: String, id: String) -> Result<String, CoreError> {
     if !frigate_core::control::valid_id(&id) {
@@ -754,6 +754,7 @@ pub fn media_file_url(server_id: i64, kind: String, id: String) -> Result<String
         "snapshot" => format!("/api/events/{id}/snapshot.jpg"),
         "clip" => format!("/api/events/{id}/clip.mp4"),
         "review" => format!("/api/review/{id}/clip.mp4"),
+        "latest" => format!("/api/{id}/latest.jpg"),
         _ => return Err(Error::Config("média inconnu".into()).into()),
     };
     Ok(core()?.proxy.url(server_id, &path))
@@ -902,6 +903,9 @@ mod tests {
 /// URL locale (proxy authentifié) de la dernière image d'une caméra.
 #[flutter_rust_bridge::frb(sync)]
 pub fn snapshot_url(server_id: i64, camera: String, height: u32) -> Result<String, CoreError> {
+    if !frigate_core::control::valid_camera(&camera) {
+        return Err(Error::Config("nom de caméra invalide".into()).into());
+    }
     Ok(core()?.proxy.url(server_id, &format!("/api/{camera}/latest.webp?height={height}")))
 }
 

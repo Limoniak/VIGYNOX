@@ -26,7 +26,7 @@ Android :
 - **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
 - **Silence d'une caméra** : bouton « Silence 1 h » dans la notification, ou depuis le direct ; silences en cours
   listés (et annulables) dans Serveurs. Local au téléphone : Frigate continue d'enregistrer et de détecter.
-- **Partager / Enregistrer** : capture et clip d'un objet suivi, vidéo d'une review terminée, exports ;
+- **Partager / Enregistrer** : capture du direct (pleine définition), capture et clip d'un objet suivi, vidéo d'une review terminée, exports ;
   galerie (dossier Frigate) sur Android 10+, sans permission.
 - **Tuile Réglages rapides** « Alertes Frigate » : pause ou reprise de la surveillance.
 - **Widget** : dernière image d'une caméra et alertes du jour ; toucher pour ouvrir le direct, bouton pour rafraîchir.

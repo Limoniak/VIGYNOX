@@ -136,7 +136,7 @@ String reviewClipUrl({
 );
 
 /// URL locale d'un fichier à télécharger : `snapshot` (JPEG) ou `clip` (MP4) d'un objet suivi,
-/// `review` (MP4) d'une review.
+/// `review` (MP4) d'une review, `latest` (JPEG pleine définition) d'une caméra (`id` = son nom).
 String mediaFileUrl({
   required PlatformInt64 serverId,
   required String kind,
