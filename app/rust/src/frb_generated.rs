@@ -3347,11 +3347,13 @@ impl SseDecode for crate::api::core::CameraHealth {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_online = <bool>::sse_decode(deserializer);
+        let mut var_disabled = <bool>::sse_decode(deserializer);
         let mut var_cameraFps = <f64>::sse_decode(deserializer);
         let mut var_detectionFps = <f64>::sse_decode(deserializer);
         return crate::api::core::CameraHealth {
             name: var_name,
             online: var_online,
+            disabled: var_disabled,
             camera_fps: var_cameraFps,
             detection_fps: var_detectionFps,
         };
@@ -4810,6 +4812,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::CameraHealth {
         [
             self.name.into_into_dart().into_dart(),
             self.online.into_into_dart().into_dart(),
+            self.disabled.into_into_dart().into_dart(),
             self.camera_fps.into_into_dart().into_dart(),
             self.detection_fps.into_into_dart().into_dart(),
         ]
@@ -5844,6 +5847,7 @@ impl SseEncode for crate::api::core::CameraHealth {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
         <bool>::sse_encode(self.online, serializer);
+        <bool>::sse_encode(self.disabled, serializer);
         <f64>::sse_encode(self.camera_fps, serializer);
         <f64>::sse_encode(self.detection_fps, serializer);
     }

@@ -181,12 +181,16 @@ enum AuthKindDto { none, frigate, basic }
 class CameraHealth {
   final String name;
   final bool online;
+
+  /// Désactivée dans Frigate : sans image, mais pas en panne.
+  final bool disabled;
   final double cameraFps;
   final double detectionFps;
 
   const CameraHealth({
     required this.name,
     required this.online,
+    required this.disabled,
     required this.cameraFps,
     required this.detectionFps,
   });
@@ -195,6 +199,7 @@ class CameraHealth {
   int get hashCode =>
       name.hashCode ^
       online.hashCode ^
+      disabled.hashCode ^
       cameraFps.hashCode ^
       detectionFps.hashCode;
 
@@ -205,6 +210,7 @@ class CameraHealth {
           runtimeType == other.runtimeType &&
           name == other.name &&
           online == other.online &&
+          disabled == other.disabled &&
           cameraFps == other.cameraFps &&
           detectionFps == other.detectionFps;
 }

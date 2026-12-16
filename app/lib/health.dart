@@ -139,7 +139,7 @@ class _HealthScreenState extends State<HealthScreen> {
   Widget _content(HealthView h) {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final offline = h.cameras.where((c) => !c.online).toList();
+    final offline = h.cameras.where((c) => !c.online && !c.disabled).toList();
     Widget section(String t) => Padding(
       padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
       child: Text(t, style: text.titleSmall),
@@ -199,12 +199,18 @@ class _HealthScreenState extends State<HealthScreen> {
               dense: true,
               leading: Icon(
                 c.online ? Icons.videocam_outlined : Icons.videocam_off_outlined,
-                color: c.online ? colors.primary : colors.error,
+                color: c.online
+                    ? colors.primary
+                    : c.disabled
+                    ? colors.outline
+                    : colors.error,
               ),
               title: Text(c.name),
               subtitle: Text(
                 c.online
                     ? '${c.cameraFps.toStringAsFixed(1)} i/s · détection ${c.detectionFps.toStringAsFixed(1)} i/s'
+                    : c.disabled
+                    ? 'désactivée'
                     : 'aucune image reçue',
               ),
             ),

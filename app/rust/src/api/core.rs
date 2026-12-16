@@ -570,6 +570,8 @@ pub fn watch_statuses() -> Result<Vec<WatchStatusView>, CoreError> {
 pub struct CameraHealth {
     pub name: String,
     pub online: bool,
+    /// Désactivée dans Frigate : sans image, mais pas en panne.
+    pub disabled: bool,
     pub camera_fps: f64,
     pub detection_fps: f64,
 }
@@ -652,10 +654,19 @@ fn history_view(points: &[serde_json::Value]) -> StatsHistory {
 /// État du serveur Frigate (`/api/stats`).
 pub async fn server_health(server_id: i64) -> Result<HealthView, CoreError> {
     let core = core()?;
-    run(async move { Ok(health_view(core.stats(server_id).await?)) }).await
+    run(async move {
+        let (stats, config) = tokio::join!(core.stats(server_id), core.config(server_id));
+        // Config illisible : toutes les caméras comptent comme activées.
+        let disabled = config.map_or_else(
+            |_| Vec::new(),
+            |c| c.cameras.into_iter().filter(|(_, c)| !c.enabled).map(|(n, _)| n).collect(),
+        );
+        Ok(health_view(stats?, &disabled))
+    })
+    .await
 }
 
-fn health_view(st: frigate_core::model::Stats) -> HealthView {
+fn health_view(st: frigate_core::model::Stats, disabled: &[String]) -> HealthView {
     let svc = st.service;
     // Frigate s'annonce « 0.19.0-<build> » mais publie « 0.19.0 » : on compare sans le suffixe.
     let running = svc.version.split('-').next().unwrap_or_default();
@@ -669,7 +680,13 @@ fn health_view(st: frigate_core::model::Stats) -> HealthView {
         cameras: st
             .cameras
             .into_iter()
-            .map(|(name, c)| CameraHealth { online: c.online(), camera_fps: c.camera_fps, detection_fps: c.detection_fps, name })
+            .map(|(name, c)| CameraHealth {
+                online: c.online(),
+                disabled: disabled.contains(&name),
+                camera_fps: c.camera_fps,
+                detection_fps: c.detection_fps,
+                name,
+            })
             .collect(),
         detectors: st
             .detectors
@@ -839,16 +856,17 @@ mod tests {
             }
         }))
         .unwrap();
-        let h = super::health_view(stats);
+        let h = super::health_view(stats, &["cour".to_owned()]);
         assert_eq!(h.update_available, None, "même version");
         assert!(h.retention_unmet);
         assert_eq!(h.storage.len(), 1);
         assert_eq!(h.storage[0].path, "/media/frigate/recordings");
         assert_eq!(h.cameras.iter().filter(|c| c.online).count(), 1);
+        assert_eq!(h.cameras.iter().filter(|c| c.disabled).map(|c| c.name.as_str()).collect::<Vec<_>>(), ["cour"]);
         assert_eq!(h.detectors[0].inference_ms, 8.5);
 
         let newer = serde_json::from_value(serde_json::json!({"service": {"version": "0.18.1", "latest_version": "0.19.0"}})).unwrap();
-        assert_eq!(super::health_view(newer).update_available.as_deref(), Some("0.19.0"));
+        assert_eq!(super::health_view(newer, &[]).update_available.as_deref(), Some("0.19.0"));
     }
 
     #[test]
