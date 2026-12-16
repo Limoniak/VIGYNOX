@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
@@ -662,7 +664,8 @@ class ExportsScreen extends StatefulWidget {
 }
 
 class _ExportsScreenState extends State<ExportsScreen> {
-  late Future<List<ExportView>> _exports = listExports(serverId: widget.server.id);
+  late Future<List<ExportView>> _exports = _loadExports();
+  Timer? _poll;
   // Dossiers : une erreur (Frigate sans dossiers) laisse la liste vide.
   late Future<List<ExportCaseView>> _cases = _loadCases();
 
@@ -672,10 +675,29 @@ class _ExportsScreenState extends State<ExportsScreen> {
   Future<List<ExportCaseView>> _loadCases() =>
       listExportCases(serverId: widget.server.id).catchError((_) => <ExportCaseView>[]);
 
-  void _reload() => setState(() {
-    _exports = listExports(serverId: widget.server.id);
-    _cases = _loadCases();
-  });
+  /// Tant qu'un export est en cours, la liste se relit toutes les 5 s.
+  Future<List<ExportView>> _loadExports() {
+    final f = listExports(serverId: widget.server.id);
+    f.then((list) {
+      _poll?.cancel();
+      if (mounted && list.any((x) => x.inProgress)) _poll = Timer(const Duration(seconds: 5), _reload);
+    }, onError: (_) {});
+    return f;
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    super.dispose();
+  }
+
+  void _reload() {
+    if (!mounted) return;
+    setState(() {
+      _exports = _loadExports();
+      _cases = _loadCases();
+    });
+  }
 
   Future<void> _newCase() async {
     final name = await editText(context, 'Nouveau dossier', '', label: 'Nom', maxLength: 100, action: 'Créer');
