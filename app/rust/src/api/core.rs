@@ -1,0 +1,231 @@
+//! API exposée à Dart (flutter_rust_bridge). Fine couche au-dessus de `frigate_core` :
+//! types simples, erreurs lisibles, et un runtime tokio unique pour tout le core.
+
+use frigate_core::net::{AuthKind, Route, ServerSecrets, ServerSettings};
+use frigate_core::{Core, Error};
+use std::future::Future;
+use std::sync::{Arc, LazyLock, OnceLock};
+
+static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("runtime tokio")
+});
+static CORE: OnceLock<Arc<Core>> = OnceLock::new();
+
+/// Erreur présentée à l'interface.
+#[derive(Debug)]
+pub struct CoreError {
+    pub kind: CoreErrorKind,
+    /// Message en français, à afficher tel quel.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CoreErrorKind {
+    /// La session Pangolin (SSO) doit être renouvelée dans la WebView.
+    AuthRequired,
+    BadCredentials,
+    Offline,
+    /// Saisie refusée (URL en http, en-tête réservé…).
+    Invalid,
+    Other,
+}
+
+impl CoreError {
+    fn other(message: impl Into<String>) -> Self {
+        Self { kind: CoreErrorKind::Other, message: message.into() }
+    }
+}
+
+impl From<Error> for CoreError {
+    fn from(e: Error) -> Self {
+        let kind = match &e {
+            Error::AuthRequired => CoreErrorKind::AuthRequired,
+            Error::BadCredentials | Error::Unauthorized { .. } => CoreErrorKind::BadCredentials,
+            Error::Offline | Error::Network(_) => CoreErrorKind::Offline,
+            Error::Config(_) | Error::Tls(_) => CoreErrorKind::Invalid,
+            _ => CoreErrorKind::Other,
+        };
+        Self { kind, message: e.to_string() }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum AuthKindDto {
+    None,
+    Frigate,
+    Basic,
+}
+
+#[derive(Debug, Clone)]
+pub struct ServerView {
+    pub id: i64,
+    pub name: String,
+    pub local_url: Option<String>,
+    pub remote_url: Option<String>,
+    pub auth_kind: AuthKindDto,
+    pub username: Option<String>,
+    pub local_tls_pin: Option<String>,
+    /// `false` : secrets illisibles (clé perdue) ou configuration refusée, à ressaisir.
+    pub active: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct HeaderEntry {
+    pub name: String,
+    pub value: String,
+}
+
+/// Secrets saisis. Envoyés seulement quand l'utilisateur les modifie.
+#[derive(Debug, Clone)]
+pub struct SecretsInput {
+    pub password: Option<String>,
+    pub remote_headers: Vec<HeaderEntry>,
+    pub client_identity_pem: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ServerInput {
+    /// 0 pour un nouveau serveur.
+    pub id: i64,
+    pub name: String,
+    pub local_url: Option<String>,
+    pub remote_url: Option<String>,
+    pub auth_kind: AuthKindDto,
+    pub username: Option<String>,
+    pub local_tls_pin: Option<String>,
+    /// `None` : garder les secrets déjà enregistrés.
+    pub secrets: Option<SecretsInput>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum RouteDto {
+    Local,
+    Remote,
+}
+
+#[derive(Debug, Clone)]
+pub struct ServerStatus {
+    pub route: RouteDto,
+    pub version: String,
+}
+
+#[flutter_rust_bridge::frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+}
+
+/// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
+/// Sans effet si le core est déjà ouvert (redémarrage à chaud de Flutter).
+pub async fn init_core(db_path: String, data_key: Vec<u8>) -> Result<(), CoreError> {
+    if CORE.get().is_some() {
+        return Ok(());
+    }
+    let core = run(async move { Core::open(std::path::Path::new(&db_path), &data_key).await }).await?;
+    let _ = CORE.set(core);
+    Ok(())
+}
+
+pub async fn list_servers() -> Result<Vec<ServerView>, CoreError> {
+    let core = core()?;
+    let list = run({
+        let core = core.clone();
+        async move { core.servers().await }
+    })
+    .await?;
+    Ok(list
+        .into_iter()
+        .map(|s| ServerView {
+            active: core.conn(s.id).is_ok(),
+            id: s.id,
+            name: s.name,
+            local_url: s.local_url,
+            remote_url: s.remote_url,
+            auth_kind: match s.auth_kind {
+                AuthKind::None => AuthKindDto::None,
+                AuthKind::Frigate => AuthKindDto::Frigate,
+                AuthKind::Basic => AuthKindDto::Basic,
+            },
+            username: s.username,
+            local_tls_pin: s.local_tls_pin,
+        })
+        .collect())
+}
+
+pub async fn save_server(input: ServerInput) -> Result<i64, CoreError> {
+    let core = core()?;
+    let blank = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    let settings = ServerSettings {
+        id: input.id,
+        name: input.name.trim().to_owned(),
+        local_url: blank(input.local_url),
+        remote_url: blank(input.remote_url),
+        auth_kind: match input.auth_kind {
+            AuthKindDto::None => AuthKind::None,
+            AuthKindDto::Frigate => AuthKind::Frigate,
+            AuthKindDto::Basic => AuthKind::Basic,
+        },
+        username: blank(input.username),
+        local_tls_pin: blank(input.local_tls_pin),
+    };
+    let secrets = input.secrets.map(|s| ServerSecrets {
+        password: s.password.filter(|p| !p.is_empty()),
+        remote_headers: s.remote_headers.into_iter().map(|h| (h.name, h.value)).collect(),
+        client_identity_pem: blank(s.client_identity_pem),
+        sso_cookies: None,
+    });
+    run(async move { core.save_server(&settings, secrets).await }).await
+}
+
+pub async fn delete_server(id: i64) -> Result<(), CoreError> {
+    let core = core()?;
+    run(async move { core.delete_server(id).await }).await
+}
+
+/// Teste la connexion : route choisie (local ou distant), session, version de Frigate.
+pub async fn check_server(id: i64) -> Result<ServerStatus, CoreError> {
+    let core = core()?;
+    run(async move {
+        let conn = core.conn(id)?;
+        conn.forget_route();
+        let route = conn.probe().await?;
+        let version = String::from_utf8_lossy(&conn.get_bytes("/api/version", 64).await?).trim().to_owned();
+        Ok(ServerStatus {
+            route: match route {
+                Route::Local => RouteDto::Local,
+                Route::Remote => RouteDto::Remote,
+            },
+            version,
+        })
+    })
+    .await
+}
+
+/// Empreinte SHA-256 du certificat présenté par `url`, à faire confirmer avant épinglage.
+pub async fn tls_fingerprint(url: String) -> Result<String, CoreError> {
+    run(async move { frigate_core::net::fetch_tls_fingerprint(&url).await }).await
+}
+
+/// Changement de réseau (Wi-Fi, données mobiles, VPN) : refaire le choix local/distant.
+#[flutter_rust_bridge::frb(sync)]
+pub fn network_changed() {
+    if let Some(core) = CORE.get() {
+        core.network_changed();
+    }
+}
+
+fn core() -> Result<Arc<Core>, CoreError> {
+    CORE.get().cloned().ok_or_else(|| CoreError::other("core non initialisé"))
+}
+
+/// Exécute sur le runtime du core : ses tâches (surveillance, proxy) y vivent.
+async fn run<T: Send + 'static>(fut: impl Future<Output = Result<T, Error>> + Send + 'static) -> Result<T, CoreError> {
+    RUNTIME
+        .spawn(fut)
+        .await
+        .map_err(|e| CoreError::other(e.to_string()))?
+        .map_err(CoreError::from)
+}

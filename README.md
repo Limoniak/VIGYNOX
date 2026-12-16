@@ -8,7 +8,7 @@ Le téléphone n'envoie aucune commande à Frigate.
 | Dossier | Rôle |
 |---|---|
 | `crates/frigate-core` | Cœur Rust : réseau local/distant, Pangolin, mTLS, notifications, proxy média |
-| `app/` | Application Flutter (étape 4, à venir) |
+| `app/` | Application Flutter (Material You) et pont Rust `app/rust` |
 
 ## Tester
 
@@ -16,6 +16,18 @@ Le téléphone n'envoie aucune commande à Frigate.
 cargo test
 cargo clippy --all-targets
 ```
+
+APK (Flutter, SDK et NDK Android installés) :
+
+```bash
+cd app && flutter build apk --target-platform android-arm64,android-x64
+```
+
+## Secrets
+
+Mots de passe, en-têtes Pangolin et cookies SSO sont chiffrés (AES-256-GCM) dans la base SQLite par le core.
+La clé de chiffrement est elle-même chiffrée par une clé du Keystore Android, non exportable.
+La base et la clé sont exclues des sauvegardes : après une restauration, les serveurs sont à ressaisir.
 
 ## Points vérifiés dans le code source de Frigate (branche dev, déc. 2026)
 
