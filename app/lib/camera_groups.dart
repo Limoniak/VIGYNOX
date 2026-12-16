@@ -38,7 +38,9 @@ class _CameraGroupsScreenState extends State<CameraGroupsScreen> {
   late Future<List<CameraGroupView>> _groups = cameraGroups(serverId: widget.server.id);
   late final Future<List<CameraView>> _cameras = listCameras(serverId: widget.server.id);
 
-  void _reload() => setState(() => _groups = cameraGroups(serverId: widget.server.id));
+  void _reload() => setState(() {
+    _groups = cameraGroups(serverId: widget.server.id);
+  });
 
   Future<void> _edit(List<CameraGroupView> groups, CameraGroupView? group) async {
     final cameras = await _cameras.catchError((_) => <CameraView>[]);

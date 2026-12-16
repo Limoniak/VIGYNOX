@@ -44,7 +44,9 @@ class ServersScreen extends StatefulWidget {
 class _ServersScreenState extends State<ServersScreen> {
   late Future<List<ServerView>> _servers = listServers();
 
-  void _reload() => setState(() => _servers = listServers());
+  void _reload() => setState(() {
+    _servers = listServers();
+  });
 
   Future<void> _edit([ServerView? server]) async {
     await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ServerForm(server: server)));

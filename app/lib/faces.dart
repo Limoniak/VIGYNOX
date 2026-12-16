@@ -22,7 +22,9 @@ class FaceLibraryScreen extends StatefulWidget {
 class _FaceLibraryScreenState extends State<FaceLibraryScreen> {
   late Future<FaceLibrary> _lib = faceLibrary(serverId: widget.server.id);
 
-  void _reload() => setState(() => _lib = faceLibrary(serverId: widget.server.id));
+  void _reload() => setState(() {
+    _lib = faceLibrary(serverId: widget.server.id);
+  });
 
   Future<void> _do(Future<void> Function() action, String done) async {
     if (await runAction(context, action, done)) _reload();

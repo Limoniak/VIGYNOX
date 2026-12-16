@@ -31,7 +31,9 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       ),
     );
     if (created == null || !mounted) return;
-    setState(() => _models = classificationModels(serverId: server.id));
+    setState(() {
+      _models = classificationModels(serverId: server.id);
+    });
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _ModelScreen(server: server, model: created),

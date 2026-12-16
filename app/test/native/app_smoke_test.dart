@@ -50,10 +50,13 @@ void main() {
 
   Future<void> settle(WidgetTester tester) async {
     // Les appels au cœur Rust sont de vrais futurs : on leur laisse le temps d'aboutir.
+    // D'abord une image, comme sur l'appareil : les FutureBuilder s'abonnent avant la réponse.
+    // 5 × 300 ms : laisse aussi finir les transitions de page d'Android.
     for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
-      await tester.pump(const Duration(milliseconds: 100));
     }
+    await tester.pump();
   }
 
   for (final (name, size) in [('téléphone', const Size(412, 915)), ('tablette', const Size(1280, 800))]) {
@@ -78,4 +81,38 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('les sous-écrans s\'ouvrent et se ferment', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+
+    Future<void> open(String tab, Finder button, {String? menuItem}) async {
+      await tester.tap(find.text(tab).last);
+      await settle(tester);
+      await tester.tap(button.last);
+      await settle(tester);
+      if (menuItem != null) {
+        await tester.tap(find.text(menuItem).last);
+        await settle(tester);
+      }
+      expect(tester.takeException(), isNull, reason: '$tab › ${menuItem ?? button}');
+      await tester.pageBack();
+      await settle(tester);
+    }
+
+    await open('Live', find.byTooltip('Groupes de caméras'));
+    await open('Review', find.byTooltip('Mouvement'));
+    await open('Explore', find.byTooltip('Exports'));
+    for (final item in ['Visages', 'Classification', 'Chat IA']) {
+      await open('Explore', find.byTooltip('Plus'), menuItem: item);
+    }
+    await open('Santé', find.byTooltip('Configuration de Frigate'));
+    await open('Serveurs', find.text('Règles de notification'));
+    await open('Serveurs', find.text('Ajouter'));
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }
