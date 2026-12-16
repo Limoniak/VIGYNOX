@@ -226,6 +226,7 @@ class MainActivity : FlutterActivity() {
                 "testNotification" -> {
                     val allowed = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
                     if (allowed) {
+                        Notifier.createChannels(this) // sans effet s'ils existent déjà
                         Notifier(this).notify(
                             0x7FFF_FFF0, "essai", "Notification d'essai",
                             "Les alertes Frigate s'afficheront ainsi.", "frigate://review", null, false, -1,
