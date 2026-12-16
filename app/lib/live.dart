@@ -131,7 +131,8 @@ class _LiveScreenState extends State<LiveScreen> {
                           crossAxisSpacing: 12,
                         ),
                         itemCount: cams.length,
-                        itemBuilder: (context, i) => _CameraTile(server: server, camera: cams[i], tick: _tick),
+                        itemBuilder: (context, i) =>
+                            _CameraTile(server: server, camera: cams[i], cameras: cams, tick: _tick),
                       );
                 return Column(
                   children: [
@@ -172,9 +173,10 @@ class _LiveScreenState extends State<LiveScreen> {
 }
 
 class _CameraTile extends StatefulWidget {
-  const _CameraTile({required this.server, required this.camera, required this.tick});
+  const _CameraTile({required this.server, required this.camera, required this.cameras, required this.tick});
   final ServerView server;
   final CameraView camera;
+  final List<CameraView> cameras;
   final int tick;
 
   @override
@@ -213,7 +215,7 @@ class _CameraTileState extends State<_CameraTile> {
         child: InkWell(
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => LivePlayerScreen(server: widget.server, camera: widget.camera),
+              builder: (_) => LivePlayerScreen(server: widget.server, camera: widget.camera, cameras: widget.cameras),
             ),
           ),
           child: Stack(
@@ -248,15 +250,20 @@ enum _Mode { connecting, webrtc, mp4, failed }
 
 /// Direct plein écran : WebRTC (faible latence), sinon flux MP4 via le proxy du core.
 class LivePlayerScreen extends StatefulWidget {
-  const LivePlayerScreen({super.key, required this.server, required this.camera});
+  const LivePlayerScreen({super.key, required this.server, required this.camera, this.cameras = const []});
   final ServerView server;
   final CameraView camera;
+
+  /// Caméras de la grille : le titre permet de passer de l'une à l'autre.
+  final List<CameraView> cameras;
 
   @override
   State<LivePlayerScreen> createState() => _LivePlayerScreenState();
 }
 
 class _LivePlayerScreenState extends State<LivePlayerScreen> {
+  // Lecteurs ouverts : en changeant de caméra, l'ancien est fermé après l'ouverture du nouveau.
+  static int _open = 0;
   static const _webrtcTimeout = Duration(seconds: 8);
   final _renderer = RTCVideoRenderer();
   late final Future<void> _rendererReady = _renderer.initialize();
@@ -275,6 +282,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   @override
   void initState() {
     super.initState();
+    _open++;
     platform.invokeMethod('keepScreenOn', true);
     platform.invokeMethod('setPip', true); // en quittant l'app, le direct continue en petite fenêtre
     _start();
@@ -425,8 +433,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   @override
   void dispose() {
-    platform.invokeMethod('keepScreenOn', false);
-    platform.invokeMethod('setPip', false);
+    if (--_open == 0) {
+      platform.invokeMethod('keepScreenOn', false);
+      platform.invokeMethod('setPip', false);
+    }
     _disposed = true;
     _closeWebRtc().whenComplete(() => _rendererReady.whenComplete(_renderer.dispose));
     _video?.dispose();
@@ -468,7 +478,28 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
-        title: Text(widget.camera.name),
+        title: widget.cameras.length < 2
+            ? Text(widget.camera.name)
+            : PopupMenuButton<CameraView>(
+                tooltip: 'Changer de caméra',
+                onSelected: (c) => Navigator.of(context).pushReplacement(
+                  PageRouteBuilder(
+                    pageBuilder: (_, _, _) =>
+                        LivePlayerScreen(server: widget.server, camera: c, cameras: widget.cameras),
+                  ),
+                ),
+                itemBuilder: (_) => [
+                  for (final c in widget.cameras)
+                    CheckedPopupMenuItem(value: c, checked: c.name == widget.camera.name, child: Text(c.name)),
+                ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: Text(widget.camera.name)),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
         actions: [
           IconButton(
             tooltip: 'Image dans l\'image',

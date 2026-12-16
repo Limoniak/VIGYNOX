@@ -127,11 +127,12 @@ class _ShellState extends State<Shell> {
       });
       if (server == null || segs.length < 2) return;
       try {
-        final camera = (await core.listCameras(serverId: server.id)).where((c) => c.name == segs[1]).firstOrNull;
+        final cameras = await core.listCameras(serverId: server.id);
+        final camera = cameras.where((c) => c.name == segs[1]).firstOrNull;
         if (camera == null || !mounted) return;
         Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => LivePlayerScreen(server: server, camera: camera),
+            builder: (_) => LivePlayerScreen(server: server, camera: camera, cameras: cameras),
           ),
         );
       } catch (e) {
