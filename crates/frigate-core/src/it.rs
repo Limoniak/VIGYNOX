@@ -371,6 +371,7 @@ async fn silent_ws_death_resumes_from_last_message() {
 
     let result = run_once(&conn, &store, &NoSink, &mut wake).await;
     assert!(matches!(result, Err(Error::Offline)), "coupure détectée");
+    assert_eq!(conn.watch_status().state, crate::realtime::WatchState::Connected, "état connecté pendant le WebSocket");
     let sent = *sent_at.lock().unwrap();
     let cursor = store.poll_cursor(1).await.unwrap().unwrap();
     assert!(now_ts() - sent >= 0.9, "la coupure est détectée après le délai d'inactivité");
@@ -484,6 +485,32 @@ async fn watcher_stops_when_core_is_gone() {
     let run = crate::realtime::watch(conn, store, Arc::new(NoSink), rx);
     let done = tokio::time::timeout(std::time::Duration::from_secs(3), run).await;
     assert!(done.is_ok(), "la surveillance doit s'arrêter, pas boucler");
+}
+
+#[tokio::test]
+async fn watch_status_reports_failure_then_stopped() {
+    use crate::realtime::WatchState;
+    let dir = tempfile::tempdir().unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db"), &[7u8; 32]).await.unwrap();
+    let mut s = settings(None, Some("https://127.0.0.1:1".into()), AuthKind::None);
+    s.id = core.store.save_server(&s).await.unwrap();
+    core.register_server(&s, &secrets()).unwrap();
+    let conn = core.conn(s.id).unwrap();
+    assert_eq!(conn.watch_status().state, WatchState::Stopped);
+
+    core.start_watchers(Arc::new(NoSink));
+    let mut state = conn.watch_status().state;
+    for _ in 0..50 {
+        if matches!(state, WatchState::Failed(_)) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        state = conn.watch_status().state;
+    }
+    assert!(matches!(&state, WatchState::Failed(m) if !m.is_empty()), "{state:?}");
+
+    core.stop_watchers();
+    assert_eq!(conn.watch_status().state, WatchState::Stopped);
 }
 
 #[tokio::test]

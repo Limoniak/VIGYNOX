@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'review.dart' show hourMinute;
 import 'rules.dart';
 import 'src/rust/api/core.dart';
 
@@ -56,7 +59,7 @@ class _ServersScreenState extends State<ServersScreen> {
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-            children: [const _WatchSwitch(), for (final s in list) _ServerCard(server: s, onTap: () => _edit(s))],
+            children: [_WatchSwitch(servers: list), for (final s in list) _ServerCard(server: s, onTap: () => _edit(s))],
           );
         },
       ),
@@ -65,8 +68,21 @@ class _ServersScreenState extends State<ServersScreen> {
 }
 
 /// Surveillance en arrière-plan : service Android qui reçoit les alertes en direct.
+/// Une ligne d'état de la surveillance d'un serveur.
+String watchLabel(WatchStatusView s) {
+  final at = hourMinute(DateTime.fromMillisecondsSinceEpoch((s.since * 1000).round()));
+  return switch (s.state) {
+    WatchStateDto.stopped => 'en attente du service',
+    WatchStateDto.connecting => 'connexion…',
+    WatchStateDto.connected => 'connecté depuis $at',
+    WatchStateDto.authRequired => 'reconnexion Pangolin requise',
+    WatchStateDto.failed => '${s.error ?? 'erreur'} ($at), nouvel essai automatique',
+  };
+}
+
 class _WatchSwitch extends StatefulWidget {
-  const _WatchSwitch();
+  const _WatchSwitch({required this.servers});
+  final List<ServerView> servers;
 
   @override
   State<_WatchSwitch> createState() => _WatchSwitchState();
@@ -74,11 +90,29 @@ class _WatchSwitch extends StatefulWidget {
 
 class _WatchSwitchState extends State<_WatchSwitch> {
   bool? _on;
+  List<WatchStatusView> _statuses = [];
+  // L'état vient du service (même processus) : relu toutes les 3 s tant que l'écran est ouvert.
+  late final Timer _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
 
   @override
   void initState() {
     super.initState();
     platform.invokeMethod<bool>('watching').then((v) => mounted ? setState(() => _on = v) : null);
+    _poll;
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll.cancel();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (!mounted) return;
+    try {
+      setState(() => _statuses = watchStatuses());
+    } catch (_) {} // core pas encore prêt
   }
 
   Future<void> _set(bool on) async {
@@ -107,6 +141,20 @@ class _WatchSwitchState extends State<_WatchSwitch> {
             value: _on ?? false,
             onChanged: _on == null ? null : _set,
           ),
+          if (_on == true)
+            for (final st in _statuses)
+              ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                leading: Icon(
+                  st.state == WatchStateDto.connected ? Icons.check_circle_outline : Icons.error_outline,
+                  color: st.state == WatchStateDto.connected
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.error,
+                ),
+                title: Text(widget.servers.where((s) => s.id == st.serverId).firstOrNull?.name ?? 'Serveur'),
+                subtitle: Text(watchLabel(st)),
+              ),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             leading: const Icon(Icons.rule),
@@ -290,7 +338,10 @@ class _ServerFormState extends State<ServerForm> {
   String? _https(String? v) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return null;
-    return t.startsWith('https://') ? null : 'Adresse en https:// obligatoire';
+    if (!t.startsWith('https://')) return 'Adresse en https:// obligatoire';
+    // Port interne de Frigate : HTTP en clair, sans authentification.
+    if (Uri.tryParse(t)?.port == 5000) return 'Port 5000 : API interne sans authentification. Utilisez le 8971.';
+    return null;
   }
 
   @override

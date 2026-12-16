@@ -31,6 +31,9 @@ La base et la clé sont exclues des sauvegardes : après une restauration, les s
 
 ## Notifications
 
+Diagnostic : l'onglet Serveurs affiche l'état de la connexion en direct de chaque serveur, et les
+journaux du core vont dans logcat (`adb logcat -s frigate`).
+
 Interrupteur « Notifications » dans l'onglet Serveurs. Il démarre un service Android au premier plan
 (`specialUse`) qui garde le WebSocket de Frigate ouvert et affiche les alertes, sans serveur push.
 Il redémarre seul après un reboot ou une mise à jour. Règle par défaut : toutes les alertes de tous les serveurs.
@@ -47,7 +50,21 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - VOD : `/vod/event/<id>/master.m3u8`, `/vod/<cam>/start/<t>/end/<t>/master.m3u8`.
 - Pas de route `stream.mp4` : le repli live est un pont MSE → MP4 fragmenté dans le proxy local.
 
+## Validé sur un vrai serveur (déc. 2026, Pixel 9)
+
+- Connexion locale `https://<ip>:8971`, login Frigate, certificat auto-signé épinglé.
+  Le port 5000 (HTTP, sans authentification) est refusé, avec un message dédié.
+- Live en WebRTC, en local (VPN) et en 4G via Pangolin.
+- Miniatures de l'onglet Review.
+- Accès distant Pangolin par lien partageable : en-têtes `P-Access-Token-Id` et `P-Access-Token`,
+  « Persister la session » décoché (le jeton part à chaque requête).
+
 ## À vérifier sur un vrai serveur
+
+- Jeton Pangolin faux ou révoqué : « Connexion SSO requise », aucune donnée (302 attendu).
+- Réception d'une notification d'alerte (service, image, bouton « Ouvrir le clip »).
+- Relance du service après redémarrage du téléphone.
+- Lecture d'un clip Review (HLS) en entier.
 
 - Comportement de Pangolin sur une requête non authentifiée (302 attendu).
 - Lecture du MP4 fragmenté continu par ExoPlayer, et latence réelle.

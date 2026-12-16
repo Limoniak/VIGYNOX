@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -491573341;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 693702100;
 
 // Section: executor
 
@@ -628,6 +628,35 @@ fn wire__crate__api__core__tls_fingerprint_impl(
         },
     )
 }
+fn wire__crate__api__core__watch_statuses_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "watch_statuses",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::core::CoreError>((move || {
+                let output_ok = crate::api::core::watch_statuses()?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__core__webrtc_answer_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -857,6 +886,20 @@ impl SseDecode for Vec<crate::api::core::ServerView> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::core::ServerView>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::core::WatchStatusView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::core::WatchStatusView>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -1116,6 +1159,37 @@ impl SseDecode for () {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {}
 }
 
+impl SseDecode for crate::api::core::WatchStateDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::core::WatchStateDto::Stopped,
+            1 => crate::api::core::WatchStateDto::Connecting,
+            2 => crate::api::core::WatchStateDto::Connected,
+            3 => crate::api::core::WatchStateDto::AuthRequired,
+            4 => crate::api::core::WatchStateDto::Failed,
+            _ => unreachable!("Invalid variant for WatchStateDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::core::WatchStatusView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_serverId = <i64>::sse_decode(deserializer);
+        let mut var_state = <crate::api::core::WatchStateDto>::sse_decode(deserializer);
+        let mut var_error = <Option<String>>::sse_decode(deserializer);
+        let mut var_since = <f64>::sse_decode(deserializer);
+        return crate::api::core::WatchStatusView {
+            server_id: var_serverId,
+            state: var_state,
+            error: var_error,
+            since: var_since,
+        };
+    }
+}
+
 fn pde_ffi_dispatcher_primary_impl(
     func_id: i32,
     port: flutter_rust_bridge::for_generated::MessagePort,
@@ -1138,7 +1212,7 @@ fn pde_ffi_dispatcher_primary_impl(
         13 => wire__crate__api__core__save_rule_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__core__save_server_impl(port, ptr, rust_vec_len, data_len),
         16 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1154,6 +1228,7 @@ fn pde_ffi_dispatcher_sync_impl(
         11 => wire__crate__api__core__live_mp4_url_impl(ptr, rust_vec_len, data_len),
         12 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
         15 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1457,6 +1532,53 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::core::SeverityDto>
         self
     }
 }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::WatchStateDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Stopped => 0.into_dart(),
+            Self::Connecting => 1.into_dart(),
+            Self::Connected => 2.into_dart(),
+            Self::AuthRequired => 3.into_dart(),
+            Self::Failed => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::WatchStateDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::WatchStateDto>
+    for crate::api::core::WatchStateDto
+{
+    fn into_into_dart(self) -> crate::api::core::WatchStateDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::WatchStatusView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.server_id.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+            self.since.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::WatchStatusView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::WatchStatusView>
+    for crate::api::core::WatchStatusView
+{
+    fn into_into_dart(self) -> crate::api::core::WatchStatusView {
+        self
+    }
+}
 
 impl SseEncode for String {
     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -1621,6 +1743,16 @@ impl SseEncode for Vec<crate::api::core::ServerView> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::core::ServerView>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::core::WatchStatusView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::core::WatchStatusView>::sse_encode(item, serializer);
         }
     }
 }
@@ -1829,6 +1961,35 @@ impl SseEncode for u8 {
 impl SseEncode for () {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {}
+}
+
+impl SseEncode for crate::api::core::WatchStateDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::core::WatchStateDto::Stopped => 0,
+                crate::api::core::WatchStateDto::Connecting => 1,
+                crate::api::core::WatchStateDto::Connected => 2,
+                crate::api::core::WatchStateDto::AuthRequired => 3,
+                crate::api::core::WatchStateDto::Failed => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::core::WatchStatusView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.server_id, serializer);
+        <crate::api::core::WatchStateDto>::sse_encode(self.state, serializer);
+        <Option<String>>::sse_encode(self.error, serializer);
+        <f64>::sse_encode(self.since, serializer);
+    }
 }
 
 #[cfg(not(target_family = "wasm"))]

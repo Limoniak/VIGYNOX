@@ -30,6 +30,25 @@ const CATCH_UP_PAGE: usize = 100;
 /// Garde-fou : 2 000 reviews au plus par rattrapage, soit bien plus que 6 h d'activité.
 const CATCH_UP_MAX_PAGES: usize = 20;
 
+/// État de la surveillance d'un serveur, affiché par l'interface.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WatchState {
+    Stopped,
+    Connecting,
+    /// WebSocket ouvert : les alertes arrivent en direct.
+    Connected,
+    AuthRequired,
+    /// Dernière erreur ; nouvel essai automatique.
+    Failed(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct WatchStatus {
+    pub state: WatchState,
+    /// Secondes Unix du passage dans cet état.
+    pub since: f64,
+}
+
 /// Reçoit les résultats du moteur (implémenté côté Kotlin via JNI).
 pub trait Sink: Send + Sync + 'static {
     fn notify(&self, n: NotificationRequest);
@@ -42,6 +61,7 @@ pub trait Sink: Send + Sync + 'static {
 /// `wake` est incrémenté à chaque changement de réseau ou nouvelle session SSO.
 pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut wake: watch::Receiver<u64>) {
     let mut delay = RETRY_MIN;
+    conn.set_watch_state(WatchState::Connecting);
     loop {
         // Sans émetteur, `changed()` répond tout de suite en erreur : on bouclerait sans pause.
         if wake.has_changed().is_err() {
@@ -50,14 +70,17 @@ pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut
         let wait = match run_once(&conn, &store, &*sink, &mut wake).await {
             Ok(()) => {
                 delay = RETRY_MIN;
+                conn.set_watch_state(WatchState::Connecting);
                 continue; // réveillé : on se reconnecte tout de suite
             }
             Err(Error::AuthRequired) => {
+                conn.set_watch_state(WatchState::AuthRequired);
                 sink.auth_required(conn.id);
                 AUTH_WAIT
             }
             Err(e) => {
                 tracing::info!(server = conn.id, error = %e, "surveillance interrompue");
+                conn.set_watch_state(WatchState::Failed(e.to_string()));
                 delay = (delay * 2).min(RETRY_MAX);
                 delay
             }
@@ -79,6 +102,7 @@ pub(crate) async fn run_once(
     conn.ensure_session().await?;
     catch_up(conn, store, sink).await?;
     let mut ws = conn.websocket("/ws").await?;
+    conn.set_watch_state(WatchState::Connected);
     // Dernier instant où la connexion était sûrement vivante. Une connexion morte en
     // silence n'est détectée qu'après WS_IDLE_TIMEOUT : reprendre plus tard perdrait
     // les reviews de cet intervalle.

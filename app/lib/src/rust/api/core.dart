@@ -61,6 +61,10 @@ Future<PlatformInt64> saveRule({required RuleDto rule}) =>
 Future<void> deleteRule({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiCoreDeleteRule(id: id);
 
+/// État de la connexion en direct de chaque serveur (service de notifications).
+List<WatchStatusView> watchStatuses() =>
+    RustLib.instance.api.crateApiCoreWatchStatuses();
+
 /// Une review par son identifiant (lien d'une notification).
 Future<ReviewView> getReview({
   required PlatformInt64 serverId,
@@ -477,3 +481,37 @@ class ServerView {
 }
 
 enum SeverityDto { alert, detection }
+
+enum WatchStateDto { stopped, connecting, connected, authRequired, failed }
+
+class WatchStatusView {
+  final PlatformInt64 serverId;
+  final WatchStateDto state;
+
+  /// Message d'erreur si `Failed`.
+  final String? error;
+
+  /// Secondes Unix du passage dans cet état.
+  final double since;
+
+  const WatchStatusView({
+    required this.serverId,
+    required this.state,
+    this.error,
+    required this.since,
+  });
+
+  @override
+  int get hashCode =>
+      serverId.hashCode ^ state.hashCode ^ error.hashCode ^ since.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WatchStatusView &&
+          runtimeType == other.runtimeType &&
+          serverId == other.serverId &&
+          state == other.state &&
+          error == other.error &&
+          since == other.since;
+}

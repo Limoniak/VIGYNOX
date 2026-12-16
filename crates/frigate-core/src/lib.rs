@@ -173,11 +173,21 @@ impl Core {
         for h in handles.drain(..) {
             h.abort();
         }
-        let Some(sink) = self.sink.lock().unwrap().clone() else { return };
+        let Some(sink) = self.sink.lock().unwrap().clone() else {
+            for conn in self.servers.read().unwrap().values() {
+                conn.set_watch_state(realtime::WatchState::Stopped);
+            }
+            return;
+        };
         for conn in self.servers.read().unwrap().values().cloned() {
             let task = realtime::watch(conn, self.store.clone(), sink.clone(), self.wake.subscribe());
             handles.push(tokio::spawn(task));
         }
+    }
+
+    /// État de la surveillance de chaque serveur actif.
+    pub fn watch_statuses(&self) -> Vec<(i64, realtime::WatchStatus)> {
+        self.servers.read().unwrap().iter().map(|(id, c)| (*id, c.watch_status())).collect()
     }
 
     /// À appeler sur changement de réseau (NetworkCallback Android) : refait la sonde.

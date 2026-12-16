@@ -96,6 +96,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ServerView> dco_decode_list_server_view(dynamic raw);
 
   @protected
+  List<WatchStatusView> dco_decode_list_watch_status_view(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -148,6 +151,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  WatchStateDto dco_decode_watch_state_dto(dynamic raw);
+
+  @protected
+  WatchStatusView dco_decode_watch_status_view(dynamic raw);
 
   @protected
   String sse_decode_String(SseDeserializer deserializer);
@@ -224,6 +233,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ServerView> sse_decode_list_server_view(SseDeserializer deserializer);
 
   @protected
+  List<WatchStatusView> sse_decode_list_watch_status_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -278,6 +292,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  WatchStateDto sse_decode_watch_state_dto(SseDeserializer deserializer);
+
+  @protected
+  WatchStatusView sse_decode_watch_status_view(SseDeserializer deserializer);
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
@@ -376,6 +396,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_watch_status_view(
+    List<WatchStatusView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -437,6 +463,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_state_dto(WatchStateDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_watch_status_view(
+    WatchStatusView self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

@@ -9,6 +9,7 @@
 //! - aucune redirection n'est suivie : un jeton ne peut pas être renvoyé vers un autre hôte ;
 //! - les chemins demandés ne peuvent pas sortir de l'hôte ni du préfixe configurés.
 
+use crate::realtime::{WatchState, WatchStatus};
 use crate::tls::{self, Pin};
 use crate::Error;
 use base64::Engine;
@@ -92,9 +93,22 @@ pub struct ServerConn {
     /// Incrémenté à chaque login réussi : une requête refusée avant un login fait
     /// entre-temps réessaie sans se reconnecter.
     login_gen: AtomicU64,
+    watch_status: Mutex<WatchStatus>,
 }
 
 impl ServerConn {
+    pub fn watch_status(&self) -> WatchStatus {
+        self.watch_status.lock().unwrap().clone()
+    }
+
+    /// Garde l'heure d'entrée si l'état ne change pas (erreur répétée, par exemple).
+    pub(crate) fn set_watch_state(&self, state: WatchState) {
+        let mut st = self.watch_status.lock().unwrap();
+        if st.state != state {
+            *st = WatchStatus { state, since: crate::realtime::now_ts() };
+        }
+    }
+
     pub fn new(settings: &ServerSettings, secrets: &ServerSecrets) -> Result<Self, Error> {
         validate(settings, secrets)?;
         Self::build(settings, secrets)
@@ -132,6 +146,7 @@ impl ServerConn {
             route: Mutex::new(None),
             login_lock: tokio::sync::Mutex::new(()),
             login_gen: AtomicU64::new(0),
+            watch_status: Mutex::new(WatchStatus { state: WatchState::Stopped, since: 0.0 }),
         };
         if let Some(c) = &sec.sso_cookies {
             conn.set_sso_cookies(c);

@@ -1,7 +1,5 @@
 //! Entrées JNI du service de notifications Android (`NativeCore.kt`).
 //! Le service tourne sans moteur Flutter : il appelle le core directement.
-// shortcut: aucun abonné tracing sur Android, ces journaux ne vont nulle part ; brancher logcat
-// (tracing-android ou équivalent) au premier besoin de diagnostic sur appareil.
 
 use crate::api::core::{core, open_core, RUNTIME};
 use frigate_core::notify::NotificationRequest;

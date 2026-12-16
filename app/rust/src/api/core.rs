@@ -129,6 +129,12 @@ pub async fn init_core(db_path: String, data_key: Vec<u8>) -> Result<(), CoreErr
 
 /// Ouvre le core une seule fois, même si l'interface et le service démarrent en même temps.
 pub(crate) async fn open_core(db_path: String, data_key: Vec<u8>) -> Result<Arc<Core>, CoreError> {
+    // Journaux du core visibles dans logcat (balise « frigate »). Jamais de secret journalisé :
+    // les jetons et mots de passe ne passent que dans les en-têtes, pas dans les messages.
+    #[cfg(target_os = "android")]
+    android_logger::init_once(
+        android_logger::Config::default().with_tag("frigate").with_max_level(log::LevelFilter::Info),
+    );
     run(async move {
         CORE.get_or_try_init(|| Core::open(std::path::Path::new(&db_path), &data_key))
             .await
@@ -395,6 +401,43 @@ pub async fn save_rule(rule: RuleDto) -> Result<i64, CoreError> {
 pub async fn delete_rule(id: i64) -> Result<(), CoreError> {
     let core = core()?;
     run(async move { core.store.delete_rule(id).await }).await
+}
+
+pub enum WatchStateDto {
+    Stopped,
+    Connecting,
+    Connected,
+    AuthRequired,
+    Failed,
+}
+
+pub struct WatchStatusView {
+    pub server_id: i64,
+    pub state: WatchStateDto,
+    /// Message d'erreur si `Failed`.
+    pub error: Option<String>,
+    /// Secondes Unix du passage dans cet état.
+    pub since: f64,
+}
+
+/// État de la connexion en direct de chaque serveur (service de notifications).
+#[flutter_rust_bridge::frb(sync)]
+pub fn watch_statuses() -> Result<Vec<WatchStatusView>, CoreError> {
+    use frigate_core::realtime::WatchState as S;
+    Ok(core()?
+        .watch_statuses()
+        .into_iter()
+        .map(|(server_id, st)| {
+            let (state, error) = match st.state {
+                S::Stopped => (WatchStateDto::Stopped, None),
+                S::Connecting => (WatchStateDto::Connecting, None),
+                S::Connected => (WatchStateDto::Connected, None),
+                S::AuthRequired => (WatchStateDto::AuthRequired, None),
+                S::Failed(m) => (WatchStateDto::Failed, Some(m)),
+            };
+            WatchStatusView { server_id, state, error, since: st.since }
+        })
+        .collect())
 }
 
 /// Une review par son identifiant (lien d'une notification).

@@ -1884,9 +1884,11 @@ dependencies = [
 name = "rust_lib_frigate_mobile"
 version = "0.1.0"
 dependencies = [
+ "android_logger",
  "flutter_rust_bridge",
  "frigate-core",
  "jni 0.21.1",
+ "log",
  "serde_json",
  "tokio",
  "tracing",
