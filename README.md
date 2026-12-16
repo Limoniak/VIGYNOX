@@ -24,6 +24,7 @@ Le téléphone n'envoie aucune commande à Frigate.
 Android :
 - **Verrou** : demandé au lancement et après une minute en arrière-plan ; aperçu masqué dans les apps récentes (Android 13+).
 - **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
+- **Raccourcis du lanceur** : appui long sur l'icône → « Live » ou « Alertes ».
 - **Marquer vue** depuis la notification : la review est marquée vue dans Frigate sans ouvrir l'app ;
 - **Silence d'une caméra** : bouton « Silence 1 h » dans la notification, ou depuis le direct ; silences en cours
   listés (et annulables) dans Serveurs. Local au téléphone : Frigate continue d'enregistrer et de détecter.
