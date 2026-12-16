@@ -285,7 +285,7 @@ pub(crate) fn core() -> Result<Arc<Core>, CoreError> {
 }
 
 /// Exécute sur le runtime du core : ses tâches (surveillance, proxy) y vivent.
-async fn run<T: Send + 'static>(fut: impl Future<Output = Result<T, Error>> + Send + 'static) -> Result<T, CoreError> {
+pub(crate) async fn run<T: Send + 'static>(fut: impl Future<Output = Result<T, Error>> + Send + 'static) -> Result<T, CoreError> {
     RUNTIME
         .spawn(fut)
         .await
@@ -336,9 +336,13 @@ pub struct ReviewView {
     pub alert: bool,
     pub labels: Vec<String>,
     pub zones: Vec<String>,
+    /// Objets suivis de la review (voir `review_events`).
+    pub detections: Vec<String>,
+    pub reviewed: bool,
     /// Résumé GenAI, s'il existe.
     pub title: Option<String>,
     pub summary: Option<String>,
+    pub scene: Option<String>,
     /// 0 normal, 1 suspect, 2 menace.
     pub threat_level: Option<u8>,
     /// URL locale (proxy) de la miniature.
@@ -346,10 +350,16 @@ pub struct ReviewView {
 }
 
 /// Reviews les plus récentes d'abord. `before` : `start_time` de la dernière reçue, pour la page suivante.
+/// `after` : début de la période (filtre de date) ; `unreviewed` : seulement les non vues.
+#[allow(clippy::too_many_arguments)]
 pub async fn list_reviews(
     server_id: i64,
     severity: SeverityDto,
     camera: Option<String>,
+    label: Option<String>,
+    zone: Option<String>,
+    unreviewed: bool,
+    after: Option<f64>,
     before: Option<f64>,
     limit: u32,
 ) -> Result<Vec<ReviewView>, CoreError> {
@@ -363,8 +373,16 @@ pub async fn list_reviews(
             .to_owned()),
             ("limit", limit.to_string()),
         ];
-        if let Some(c) = camera {
-            query.push(("cameras", c));
+        for (key, value) in [("cameras", camera), ("labels", label), ("zones", zone)] {
+            if let Some(v) = value {
+                query.push((key, v));
+            }
+        }
+        if unreviewed {
+            query.push(("reviewed", "0".to_owned()));
+        }
+        if let Some(a) = after {
+            query.push(("after", a.to_string()));
         }
         if let Some(b) = before {
             query.push(("before", b.to_string()));
@@ -591,7 +609,7 @@ pub async fn get_review(server_id: i64, review_id: String) -> Result<ReviewView,
 }
 
 /// Ids Frigate : `1718000000.5-abc123`. Rien qui puisse sortir de `/api/review/`.
-fn valid_review_id(id: &str) -> bool {
+pub(crate) fn valid_review_id(id: &str) -> bool {
     !id.is_empty() && id != "." && id != ".." && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
 }
 
@@ -606,8 +624,11 @@ fn review_view(core: &Core, server_id: i64, r: frigate_core::model::Review) -> R
         start_time: r.start_time,
         end_time: r.end_time,
         zones: r.data.zones,
+        detections: r.data.detections,
+        reviewed: r.has_been_reviewed,
         title: meta.title,
         summary: meta.short_summary,
+        scene: meta.scene,
         threat_level: meta.potential_threat_level,
     }
 }

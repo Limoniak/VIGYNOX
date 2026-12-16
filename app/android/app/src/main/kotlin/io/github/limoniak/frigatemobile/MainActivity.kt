@@ -43,6 +43,8 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 // Direct et clips : l'écran ne s'éteint pas pendant la lecture.
+                // Fuseau IANA, pour les jours et heures des enregistrements Frigate.
+                "timezone" -> result.success(java.util.TimeZone.getDefault().id)
                 "keepScreenOn" -> {
                     if (call.arguments as Boolean) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

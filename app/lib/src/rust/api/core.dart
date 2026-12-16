@@ -37,16 +37,25 @@ Future<List<CameraView>> listCameras({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiCoreListCameras(serverId: serverId);
 
 /// Reviews les plus récentes d'abord. `before` : `start_time` de la dernière reçue, pour la page suivante.
+/// `after` : début de la période (filtre de date) ; `unreviewed` : seulement les non vues.
 Future<List<ReviewView>> listReviews({
   required PlatformInt64 serverId,
   required SeverityDto severity,
   String? camera,
+  String? label,
+  String? zone,
+  required bool unreviewed,
+  double? after,
   double? before,
   required int limit,
 }) => RustLib.instance.api.crateApiCoreListReviews(
   serverId: serverId,
   severity: severity,
   camera: camera,
+  label: label,
+  zone: zone,
+  unreviewed: unreviewed,
+  after: after,
   before: before,
   limit: limit,
 );
@@ -324,9 +333,14 @@ class ReviewView {
   final List<String> labels;
   final List<String> zones;
 
+  /// Objets suivis de la review (voir `review_events`).
+  final List<String> detections;
+  final bool reviewed;
+
   /// Résumé GenAI, s'il existe.
   final String? title;
   final String? summary;
+  final String? scene;
 
   /// 0 normal, 1 suspect, 2 menace.
   final int? threatLevel;
@@ -342,8 +356,11 @@ class ReviewView {
     required this.alert,
     required this.labels,
     required this.zones,
+    required this.detections,
+    required this.reviewed,
     this.title,
     this.summary,
+    this.scene,
     this.threatLevel,
     this.thumbUrl,
   });
@@ -357,8 +374,11 @@ class ReviewView {
       alert.hashCode ^
       labels.hashCode ^
       zones.hashCode ^
+      detections.hashCode ^
+      reviewed.hashCode ^
       title.hashCode ^
       summary.hashCode ^
+      scene.hashCode ^
       threatLevel.hashCode ^
       thumbUrl.hashCode;
 
@@ -374,8 +394,11 @@ class ReviewView {
           alert == other.alert &&
           labels == other.labels &&
           zones == other.zones &&
+          detections == other.detections &&
+          reviewed == other.reviewed &&
           title == other.title &&
           summary == other.summary &&
+          scene == other.scene &&
           threatLevel == other.threatLevel &&
           thumbUrl == other.thumbUrl;
 }

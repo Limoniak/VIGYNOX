@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 
+import 'explore.dart';
 import 'health.dart';
 import 'live.dart';
 import 'review.dart';
@@ -113,7 +114,7 @@ class _ShellState extends State<Shell> {
     final segs = uri.pathSegments;
     if (uri.host == 'server') {
       // « Reconnexion requise » : ouvrir directement la connexion SSO de ce serveur.
-      setState(() => _tab = 3);
+      setState(() => _tab = 4);
       final all = await core.listServers();
       final server = all.where((s) => s.id.toString() == segs.firstOrNull && s.remoteUrl != null).firstOrNull;
       if (server != null && mounted) {
@@ -167,7 +168,8 @@ class _ShellState extends State<Shell> {
         children: [
           LiveScreen(visible: _tab == 0, server: _server, title: _title('Live')),
           ReviewScreen(server: _server, title: _title('Review')),
-          HealthScreen(visible: _tab == 2, server: _server, title: _title('Santé')),
+          ExploreScreen(server: _server, title: _title('Explore')),
+          HealthScreen(visible: _tab == 3, server: _server, title: _title('Santé')),
           const ServersScreen(),
         ],
       ),
@@ -175,11 +177,12 @@ class _ShellState extends State<Shell> {
         selectedIndex: _tab,
         onDestinationSelected: (i) {
           setState(() => _tab = i);
-          if (i != 3) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
+          if (i != 4) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
         },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: 'Live'),
           NavigationDestination(icon: Icon(Icons.history), label: 'Review'),
+          NavigationDestination(icon: Icon(Icons.travel_explore), label: 'Explore'),
           NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), selectedIcon: Icon(Icons.monitor_heart), label: 'Santé'),
           NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Serveurs'),
         ],

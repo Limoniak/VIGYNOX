@@ -27,6 +27,8 @@ pub struct Review {
     pub end_time: Option<f64>,
     pub severity: Severity,
     #[serde(default)]
+    pub has_been_reviewed: bool,
+    #[serde(default)]
     pub thumb_path: String,
     #[serde(default)]
     pub data: ReviewData,
@@ -80,10 +82,15 @@ impl Review {
 
     /// URL relative de la miniature (`/clips/review/thumb-….webp`).
     pub fn thumb_url_path(&self) -> Option<&str> {
-        self.thumb_path
-            .strip_prefix(MEDIA_BASE_DIR)
-            .filter(|p| p.starts_with("/clips/"))
+        media_url_path(&self.thumb_path, "/clips/")
     }
+}
+
+/// Chemin disque Frigate → chemin servi par nginx, s'il est sous `prefix` (`/clips/`, `/exports/`).
+pub fn media_url_path<'a>(disk_path: &'a str, prefix: &str) -> Option<&'a str> {
+    disk_path
+        .strip_prefix(MEDIA_BASE_DIR)
+        .filter(|p| p.starts_with(prefix) && !p.contains(".."))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -123,12 +130,24 @@ impl WsEnvelope {
     }
 }
 
-/// `/api/events/{id}`.
+/// `/api/events/{id}`, `/api/events`, `/api/event_ids`, `/api/events/search`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Event {
     pub id: String,
     pub label: String,
     pub camera: String,
+    #[serde(default)]
+    pub sub_label: Option<String>,
+    #[serde(default)]
+    pub start_time: f64,
+    #[serde(default)]
+    pub end_time: Option<f64>,
+    #[serde(default)]
+    pub zones: Vec<String>,
+    #[serde(default)]
+    pub has_snapshot: bool,
+    #[serde(default)]
+    pub has_clip: bool,
     #[serde(default)]
     pub top_score: Option<f64>,
     #[serde(default)]
@@ -160,6 +179,69 @@ impl Event {
 pub struct FrigateConfig {
     #[serde(default)]
     pub cameras: BTreeMap<String, CameraConfig>,
+    #[serde(default)]
+    pub camera_groups: BTreeMap<String, CameraGroup>,
+}
+
+/// Groupe de caméras de l'interface Frigate. `cameras` : liste, ou chaîne seule.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CameraGroup {
+    #[serde(default)]
+    pub cameras: serde_json::Value,
+    #[serde(default)]
+    pub icon: String,
+    #[serde(default)]
+    pub order: i64,
+}
+
+impl CameraGroup {
+    pub fn camera_names(&self) -> Vec<String> {
+        match &self.cameras {
+            serde_json::Value::String(s) => s.split(',').map(|c| c.trim().to_owned()).filter(|c| !c.is_empty()).collect(),
+            serde_json::Value::Array(a) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// `/api/exports` (frigate/api/defs/response/export_response.py).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Export {
+    pub id: String,
+    pub camera: String,
+    #[serde(default)]
+    pub name: String,
+    /// Secondes Unix (laissé brut : peewee peut aussi renvoyer une date texte, à vérifier).
+    #[serde(default)]
+    pub date: serde_json::Value,
+    #[serde(default)]
+    pub video_path: String,
+    #[serde(default)]
+    pub thumb_path: String,
+    #[serde(default)]
+    pub in_progress: bool,
+}
+
+/// `/api/<camera>/recordings/summary` : jours les plus récents d'abord.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RecordingDay {
+    /// `AAAA-MM-JJ` dans le fuseau demandé.
+    pub day: String,
+    #[serde(default)]
+    pub events: u32,
+    #[serde(default)]
+    pub hours: Vec<RecordingHour>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RecordingHour {
+    /// `HH`.
+    pub hour: String,
+    #[serde(default)]
+    pub events: Option<u32>,
+    /// Secondes enregistrées dans l'heure.
+    #[serde(default)]
+    pub duration: f64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -281,4 +363,30 @@ pub struct Storage {
     pub used: Option<f64>,
     #[serde(default)]
     pub free: Option<f64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn camera_group_accepts_list_or_string() {
+        let g: FrigateConfig = serde_json::from_value(serde_json::json!({
+            "camera_groups": {
+                "avant": { "cameras": ["porte", "allee"], "icon": "LuCar", "order": 1 },
+                "seul": { "cameras": "jardin" }
+            }
+        }))
+        .unwrap();
+        assert_eq!(g.camera_groups["avant"].camera_names(), ["porte", "allee"]);
+        assert_eq!(g.camera_groups["seul"].camera_names(), ["jardin"]);
+    }
+
+    #[test]
+    fn media_paths_stay_under_their_prefix() {
+        assert_eq!(media_url_path("/media/frigate/exports/a.mp4", "/exports/"), Some("/exports/a.mp4"));
+        assert_eq!(media_url_path("/media/frigate/clips/a.webp", "/exports/"), None);
+        assert_eq!(media_url_path("/media/frigate/exports/../config.yml", "/exports/"), None);
+        assert_eq!(media_url_path("/etc/passwd", "/exports/"), None);
+    }
 }

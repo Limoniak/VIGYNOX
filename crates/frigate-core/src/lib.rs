@@ -57,6 +57,11 @@ pub enum Error {
 }
 
 /// Comparaison en temps constant (jetons, empreintes).
+/// Chaîne de requête encodée (`a=1&b=x%20y`).
+pub fn query_string(pairs: &[(&str, String)]) -> String {
+    url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish()
+}
+
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -222,8 +227,7 @@ impl Core {
 
     /// `query` : paramètres de `/api/review` (cameras, labels, zones, severity, before, after, limit).
     pub async fn reviews(&self, server_id: i64, query: &[(&str, String)]) -> Result<Vec<Review>, Error> {
-        let qs: String = url::form_urlencoded::Serializer::new(String::new()).extend_pairs(query).finish();
-        self.conn(server_id)?.get_json(&format!("/api/review?{qs}")).await
+        self.conn(server_id)?.get_json(&format!("/api/review?{}", query_string(query))).await
     }
 
     /// Signalisation WebRTC go2rtc : envoie l'offre SDP, renvoie la réponse SDP.

@@ -4,7 +4,9 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'recordings.dart';
 import 'servers.dart' show describeError, platform;
+import 'src/rust/api/browse.dart';
 import 'src/rust/api/core.dart';
 
 /// Grille des caméras : une image fixe rafraîchie, le flux vidéo s'ouvre au toucher.
@@ -23,6 +25,8 @@ class LiveScreen extends StatefulWidget {
 class _LiveScreenState extends State<LiveScreen> {
   static const _refresh = Duration(seconds: 10);
   Future<List<CameraView>>? _cameras;
+  List<CameraGroupView> _groups = [];
+  String? _group; // groupe Frigate affiché, sinon toutes les caméras
   int _tick = 0;
   late final Timer _timer = Timer.periodic(_refresh, (_) {
     final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -51,6 +55,15 @@ class _LiveScreenState extends State<LiveScreen> {
   void _load() {
     final s = widget.server;
     _cameras = s == null ? null : listCameras(serverId: s.id);
+    _groups = [];
+    if (s == null) return;
+    cameraGroups(serverId: s.id).then((g) {
+      if (!mounted || widget.server?.id != s.id) return;
+      setState(() {
+        _groups = g;
+        if (!g.any((x) => x.name == _group)) _group = null;
+      });
+    }, onError: (_) {}); // sans groupes, la grille montre tout
   }
 
   @override
@@ -70,35 +83,60 @@ class _LiveScreenState extends State<LiveScreen> {
                       children: [
                         Text(describeError(snap.error!)),
                         const SizedBox(height: 12),
-                        FilledButton.tonal(
-                          onPressed: () => setState(_load),
-                          child: const Text('Réessayer'),
-                        ),
+                        FilledButton.tonal(onPressed: () => setState(_load), child: const Text('Réessayer')),
                       ],
                     ),
                   );
                 }
-                final cams = snap.data;
-                if (cams == null) return const Center(child: CircularProgressIndicator());
-                if (cams.isEmpty) return const Center(child: Text('Aucune caméra active.'));
-                return RefreshIndicator(
-                  onRefresh: () async => setState(_load),
-                  child: GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 520,
-                      childAspectRatio: 16 / 9,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
+                final all = snap.data;
+                if (all == null) return const Center(child: CircularProgressIndicator());
+                final members = _groups.where((g) => g.name == _group).firstOrNull?.cameras;
+                final cams = members == null ? all : all.where((c) => members.contains(c.name)).toList();
+                final grid = cams.isEmpty
+                    ? ListView(
+                        children: const [
+                          Padding(
+                            padding: EdgeInsets.all(48),
+                            child: Center(child: Text('Aucune caméra active.')),
+                          ),
+                        ],
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 520,
+                          childAspectRatio: 16 / 9,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                        ),
+                        itemCount: cams.length,
+                        itemBuilder: (context, i) => _CameraTile(server: server, camera: cams[i], tick: _tick),
+                      );
+                return Column(
+                  children: [
+                    if (_groups.isNotEmpty)
+                      SizedBox(
+                        height: 48,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          children: [_groupChip('Toutes', null), for (final g in _groups) _groupChip(g.name, g.name)],
+                        ),
+                      ),
+                    Expanded(
+                      child: RefreshIndicator(onRefresh: () async => setState(_load), child: grid),
                     ),
-                    itemCount: cams.length,
-                    itemBuilder: (context, i) => _CameraTile(server: server, camera: cams[i], tick: _tick),
-                  ),
+                  ],
                 );
               },
             ),
     );
   }
+
+  Widget _groupChip(String label, String? group) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(label: Text(label), selected: _group == group, onSelected: (_) => setState(() => _group = group)),
+  );
 }
 
 class _CameraTile extends StatefulWidget {
@@ -142,7 +180,9 @@ class _CameraTileState extends State<_CameraTile> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => LivePlayerScreen(server: widget.server, camera: widget.camera)),
+            MaterialPageRoute(
+              builder: (_) => LivePlayerScreen(server: widget.server, camera: widget.camera),
+            ),
           ),
           child: Stack(
             fit: StackFit.expand,
@@ -297,9 +337,12 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   Widget build(BuildContext context) {
     final video = _video;
     final Widget player = switch (_mode) {
-      _Mode.webrtc => RTCVideoView(_renderer),
-      _Mode.mp4 when video != null => Center(
-        child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
+      _Mode.webrtc => InteractiveViewer(maxScale: 6, child: RTCVideoView(_renderer)),
+      _Mode.mp4 when video != null => InteractiveViewer(
+        maxScale: 6,
+        child: Center(
+          child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
+        ),
       ),
       _Mode.failed => Center(
         child: Column(
@@ -329,6 +372,15 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             tooltip: _muted ? 'Activer le son' : 'Couper le son',
             onPressed: _toggleMute,
             icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+          ),
+          IconButton(
+            tooltip: 'Enregistrements',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => RecordingsScreen(server: widget.server, camera: widget.camera),
+              ),
+            ),
           ),
         ],
       ),

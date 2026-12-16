@@ -14,8 +14,9 @@ Le téléphone n'envoie aucune commande à Frigate.
 
 | Onglet | Contenu |
 |---|---|
-| Live | Dernière image de chaque caméra ; direct en WebRTC, repli MP4 |
-| Review | Alertes et détections par jour, filtres, clip HLS |
+| Live | Dernière image de chaque caméra, groupes de caméras Frigate ; direct en WebRTC, repli MP4, zoom au pincement ; enregistrements par jour et par heure |
+| Review | Alertes et détections par jour ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) |
+| Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip ; exports Frigate (lecture) |
 | Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible |
 | Serveurs | Serveurs, état de la surveillance, notifications et leurs règles |
 
@@ -34,7 +35,7 @@ cargo build -p rust_lib_frigate_mobile && (cd app && flutter test)   # dont le p
 APK (Flutter, SDK et NDK Android installés) :
 
 ```bash
-cd app && flutter build apk --release   # toutes les architectures, core Rust compris
+cd app && flutter build apk --release --split-per-abi   # un APK par architecture ; téléphone : arm64-v8a
 ```
 
 ## Secrets
@@ -63,6 +64,10 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - WebRTC : `POST /api/go2rtc/webrtc?src=<flux>` ; MSE : `/live/mse/api/ws?src=<flux>`.
 - VOD : `/vod/event/<id>/master.m3u8`, `/vod/<cam>/start/<t>/end/<t>/master.m3u8`.
 - Pas de route `stream.mp4` : le repli live est un pont MSE → MP4 fragmenté dans le proxy local.
+- Review : filtres `cameras`, `labels`, `zones`, `reviewed=0`, `after`, `before` ; champ `has_been_reviewed`.
+- Objets suivis : `/api/events`, `/api/event_ids?ids=`, `/api/events/search` (`search_type` thumbnail, description, similarity).
+- Enregistrements : `/api/<cam>/recordings/summary?timezone=<IANA>` → jours `AAAA-MM-JJ`, heures `HH`.
+- Exports : `/api/exports`, vidéo servie sous `/exports/`.
 
 ## Validé sur un vrai serveur (déc. 2026, Pixel 9)
 
@@ -82,6 +87,10 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Connexion SSO Pangolin dans la WebView (capture de la session, puis surveillance en distant).
 - Certificat client (mTLS) derrière un proxy qui l'exige.
 - Écran Santé sur Frigate 0.18 et 0.19 (champs de `/api/stats`).
+- Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
+- Groupes de caméras : forme exacte de `camera_groups` dans `/api/config` (liste ou chaîne acceptées).
+- Champ `date` des exports : nombre attendu ; une date texte n'est pas affichée.
+- Lecture d'une heure d'enregistrement complète, et d'un export MP4.
 
 - Comportement de Pangolin sur une requête non authentifiée (302 attendu).
 - Lecture du MP4 fragmenté continu par ExoPlayer, et latence réelle.

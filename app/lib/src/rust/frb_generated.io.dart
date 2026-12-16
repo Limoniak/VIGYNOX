@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/browse.dart';
 import 'api/core.dart';
 
 import 'dart:async';
@@ -46,6 +47,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
+  CameraGroupView dco_decode_camera_group_view(dynamic raw);
+
+  @protected
   CameraHealth dco_decode_camera_health(dynamic raw);
 
   @protected
@@ -59,6 +63,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DetectorHealth dco_decode_detector_health(dynamic raw);
+
+  @protected
+  EventView dco_decode_event_view(dynamic raw);
+
+  @protected
+  ExportView dco_decode_export_view(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -79,6 +89,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<CameraGroupView> dco_decode_list_camera_group_view(dynamic raw);
+
+  @protected
   List<CameraHealth> dco_decode_list_camera_health(dynamic raw);
 
   @protected
@@ -88,6 +101,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<DetectorHealth> dco_decode_list_detector_health(dynamic raw);
 
   @protected
+  List<EventView> dco_decode_list_event_view(dynamic raw);
+
+  @protected
+  List<ExportView> dco_decode_list_export_view(dynamic raw);
+
+  @protected
   List<HeaderEntry> dco_decode_list_header_entry(dynamic raw);
 
   @protected
@@ -95,6 +114,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RecordingDayView> dco_decode_list_recording_day_view(dynamic raw);
+
+  @protected
+  List<RecordingHourView> dco_decode_list_recording_hour_view(dynamic raw);
 
   @protected
   List<ReviewView> dco_decode_list_review_view(dynamic raw);
@@ -125,6 +150,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  RecordingDayView dco_decode_recording_day_view(dynamic raw);
+
+  @protected
+  RecordingHourView dco_decode_recording_hour_view(dynamic raw);
 
   @protected
   ReviewView dco_decode_review_view(dynamic raw);
@@ -196,6 +227,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
+  CameraGroupView sse_decode_camera_group_view(SseDeserializer deserializer);
+
+  @protected
   CameraHealth sse_decode_camera_health(SseDeserializer deserializer);
 
   @protected
@@ -209,6 +243,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DetectorHealth sse_decode_detector_health(SseDeserializer deserializer);
+
+  @protected
+  EventView sse_decode_event_view(SseDeserializer deserializer);
+
+  @protected
+  ExportView sse_decode_export_view(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -229,6 +269,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<CameraGroupView> sse_decode_list_camera_group_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CameraHealth> sse_decode_list_camera_health(
     SseDeserializer deserializer,
   );
@@ -242,6 +287,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<EventView> sse_decode_list_event_view(SseDeserializer deserializer);
+
+  @protected
+  List<ExportView> sse_decode_list_export_view(SseDeserializer deserializer);
+
+  @protected
   List<HeaderEntry> sse_decode_list_header_entry(SseDeserializer deserializer);
 
   @protected
@@ -249,6 +300,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<RecordingDayView> sse_decode_list_recording_day_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<RecordingHourView> sse_decode_list_recording_hour_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ReviewView> sse_decode_list_review_view(SseDeserializer deserializer);
@@ -283,6 +344,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  RecordingDayView sse_decode_recording_day_view(SseDeserializer deserializer);
+
+  @protected
+  RecordingHourView sse_decode_recording_hour_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   ReviewView sse_decode_review_view(SseDeserializer deserializer);
@@ -360,6 +429,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_camera_group_view(
+    CameraGroupView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_camera_health(CameraHealth self, SseSerializer serializer);
 
   @protected
@@ -376,6 +451,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     DetectorHealth self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_event_view(EventView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_export_view(ExportView self, SseSerializer serializer);
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -396,6 +477,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_camera_group_view(
+    List<CameraGroupView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_camera_health(
     List<CameraHealth> self,
     SseSerializer serializer,
@@ -414,6 +501,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_event_view(
+    List<EventView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_export_view(
+    List<ExportView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_header_entry(
     List<HeaderEntry> self,
     SseSerializer serializer,
@@ -425,6 +524,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_recording_day_view(
+    List<RecordingDayView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_recording_hour_view(
+    List<RecordingHourView> self,
     SseSerializer serializer,
   );
 
@@ -472,6 +583,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_recording_day_view(
+    RecordingDayView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_recording_hour_view(
+    RecordingHourView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_review_view(ReviewView self, SseSerializer serializer);
