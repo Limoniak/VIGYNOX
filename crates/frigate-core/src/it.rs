@@ -498,7 +498,18 @@ async fn dropping_core_stops_its_watchers() {
     let sink: Arc<dyn crate::realtime::Sink> = Arc::new(NoSink);
     core.start_watchers(sink.clone());
     assert!(Arc::strong_count(&sink) > 1);
+    let conn = Arc::downgrade(&core.conn(1).unwrap());
+    let port = core.proxy.port;
+    // Une connexion ouverte au proxy, comme un lecteur en cours de lecture.
+    let open = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+
     drop(core);
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     assert_eq!(Arc::strong_count(&sink), 1, "plus aucune surveillance après la libération");
+    assert!(conn.upgrade().is_none(), "plus personne ne garde la connexion au serveur");
+    assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err(), "le port est fermé");
+    let mut buf = [0u8; 1];
+    let read = tokio::io::AsyncReadExt::read(&mut { open }, &mut buf).await;
+    assert!(matches!(read, Ok(0) | Err(_)), "la connexion en cours est fermée");
 }

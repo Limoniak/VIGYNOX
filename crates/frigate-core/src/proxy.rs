@@ -36,6 +36,15 @@ const MSE_CODECS: &str = "avc1.640029,avc1.64002A,avc1.640033,hvc1.1.6.L153.B0,m
 pub struct MediaProxy {
     pub port: u16,
     token: String,
+    /// Boucle d'écoute ; elle possède aussi les connexions en cours.
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Drop for MediaProxy {
+    fn drop(&mut self) {
+        // Ferme le port et toutes les connexions en cours avec lui.
+        self.task.abort();
+    }
 }
 
 impl MediaProxy {
@@ -48,22 +57,30 @@ impl MediaProxy {
         getrandom::fill(&mut raw).map_err(|e| Error::Config(format!("aléa indisponible : {e}")))?;
         let token = hex::encode(raw);
         let state = Arc::new((servers, token.clone()));
-        tokio::spawn(async move {
+        let task = tokio::spawn(async move {
+            // Les connexions vivent dans ce JoinSet : annuler la boucle les annule toutes.
+            let mut conns = tokio::task::JoinSet::new();
             loop {
-                let Ok((stream, _)) = listener.accept().await else { continue };
-                let state = state.clone();
-                tokio::spawn(async move {
-                    let svc = hyper::service::service_fn(move |req| {
+                tokio::select! {
+                    accepted = listener.accept() => {
+                        let Ok((stream, _)) = accepted else { continue };
                         let state = state.clone();
-                        async move { Ok::<_, Infallible>(handle(req, &state.0, &state.1).await) }
-                    });
-                    let _ = hyper::server::conn::http1::Builder::new()
-                        .serve_connection(TokioIo::new(stream), svc)
-                        .await;
-                });
+                        conns.spawn(async move {
+                            let svc = hyper::service::service_fn(move |req| {
+                                let state = state.clone();
+                                async move { Ok::<_, Infallible>(handle(req, &state.0, &state.1).await) }
+                            });
+                            let _ = hyper::server::conn::http1::Builder::new()
+                                .serve_connection(TokioIo::new(stream), svc)
+                                .await;
+                        });
+                    }
+                    // Libère les connexions terminées.
+                    Some(_) = conns.join_next(), if !conns.is_empty() => {}
+                }
             }
         });
-        Ok(Self { port, token })
+        Ok(Self { port, token, task })
     }
 
     /// URL locale d'un média Frigate (`path` commence par `/`).
@@ -150,11 +167,21 @@ async fn live_mp4(conn: Arc<ServerConn>, stream: &str) -> Result<Response<Body>,
 
     let (tx, rx) = tokio::sync::mpsc::channel::<Result<Frame<Bytes>, BoxError>>(64);
     tokio::spawn(async move {
-        while let Some(Ok(msg)) = ws.next().await {
-            if let Message::Binary(b) = msg
-                && tx.send(Ok(Frame::data(b))).await.is_err()
-            {
-                break; // le lecteur a fermé : on ferme le WebSocket
+        loop {
+            // Le lecteur ferme (ou le proxy s'arrête) : on ferme le WebSocket tout de suite,
+            // même si la caméra n'envoie plus rien.
+            let msg = tokio::select! {
+                m = ws.next() => m,
+                _ = tx.closed() => break,
+            };
+            match msg {
+                Some(Ok(Message::Binary(b))) => {
+                    if tx.send(Ok(Frame::data(b))).await.is_err() {
+                        break;
+                    }
+                }
+                Some(Ok(_)) => {}
+                _ => break,
             }
         }
     });
