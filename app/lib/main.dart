@@ -96,6 +96,7 @@ class _ShellState extends State<Shell> {
   void initState() {
     super.initState();
     pendingLink.addListener(_openLink);
+    reviewsChanged.addListener(_loadBadge);
     _loadServers().then((_) => _openLink());
     _badgeTimer;
   }
@@ -103,6 +104,7 @@ class _ShellState extends State<Shell> {
   @override
   void dispose() {
     pendingLink.removeListener(_openLink);
+    reviewsChanged.removeListener(_loadBadge);
     _badgeTimer.cancel();
     super.dispose();
   }

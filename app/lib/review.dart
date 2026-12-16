@@ -8,6 +8,9 @@ import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
 
+/// Incrémenté quand des reviews sont marquées vues ou non vues, ou supprimées : le badge se relit.
+final reviewsChanged = ValueNotifier(0);
+
 const _months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 const _weekdays = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 
@@ -155,6 +158,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
         _reviewed.addAll({for (final id in ids) id: reviewed});
         _selected.clear();
       });
+      reviewsChanged.value++;
     }
   }
 
@@ -174,6 +178,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
         _items.removeWhere((r) => ids.contains(r.id));
         _selected.clear();
       });
+      reviewsChanged.value++;
     }
   }
 
@@ -217,6 +222,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
       if (deleted) _items.remove(r);
       if (reviewed != null) _reviewed[r.id] = reviewed;
     });
+    reviewsChanged.value++;
   }
 
   Future<void> _markAllReviewed(ServerView server) async {
