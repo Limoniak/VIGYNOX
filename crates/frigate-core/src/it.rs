@@ -20,7 +20,6 @@ fn settings(local: Option<String>, remote: Option<String>, auth: AuthKind) -> Se
         auth_kind: auth,
         username: Some("admin".into()),
         local_tls_pin: None,
-        remote_tls_pin: None,
     }
 }
 
@@ -512,4 +511,21 @@ async fn dropping_core_stops_its_watchers() {
     let mut buf = [0u8; 1];
     let read = tokio::io::AsyncReadExt::read(&mut { open }, &mut buf).await;
     assert!(matches!(read, Ok(0) | Err(_)), "la connexion en cours est fermée");
+}
+
+#[tokio::test]
+async fn server_settings_round_trip() {
+    let (store, _dir) = store().await;
+    let mut s = settings(Some("https://192.168.1.10:8971".into()), Some("https://f.tld".into()), AuthKind::Frigate);
+    s.id = 0;
+    s.local_tls_pin = Some("ab".repeat(32));
+    let id = store.save_server(&s).await.unwrap();
+    s.name = "renommé".into();
+    s.id = id;
+    assert_eq!(store.save_server(&s).await.unwrap(), id, "mise à jour, pas de doublon");
+    let all = store.servers().await.unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].name, "renommé");
+    assert_eq!(all[0].auth_kind, AuthKind::Frigate);
+    assert_eq!(all[0].local_tls_pin.as_deref(), Some("ab".repeat(32).as_str()));
 }

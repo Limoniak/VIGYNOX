@@ -8,8 +8,7 @@ CREATE TABLE servers (
   remote_url      TEXT,                      -- https obligatoire (vérifié dans le core)
   auth_kind       TEXT NOT NULL DEFAULT 'none', -- none | frigate | basic
   username        TEXT,
-  local_tls_pin   TEXT,                      -- SHA-256 hex du certificat (TOFU), sinon racines publiques
-  remote_tls_pin  TEXT
+  local_tls_pin   TEXT                       -- SHA-256 hex du certificat local (TOFU), sinon racines publiques
 );
 
 CREATE TABLE camera_groups (

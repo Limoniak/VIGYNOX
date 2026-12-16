@@ -27,7 +27,7 @@ impl Store {
 
     pub async fn servers(&self) -> Result<Vec<ServerSettings>, Error> {
         let rows = sqlx::query(
-            "SELECT id, name, local_url, remote_url, auth_kind, username, local_tls_pin, remote_tls_pin
+            "SELECT id, name, local_url, remote_url, auth_kind, username, local_tls_pin
              FROM servers ORDER BY position, id",
         )
         .fetch_all(&self.pool)
@@ -46,7 +46,6 @@ impl Store {
                 },
                 username: r.get("username"),
                 local_tls_pin: r.get("local_tls_pin"),
-                remote_tls_pin: r.get("remote_tls_pin"),
             })
             .collect())
     }
@@ -59,10 +58,10 @@ impl Store {
             AuthKind::Basic => "basic",
         };
         let row = sqlx::query(
-            "INSERT INTO servers (id, name, local_url, remote_url, auth_kind, username, local_tls_pin, remote_tls_pin)
-             VALUES (NULLIF(?1, 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "INSERT INTO servers (id, name, local_url, remote_url, auth_kind, username, local_tls_pin)
+             VALUES (NULLIF(?1, 0), ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(id) DO UPDATE SET name = ?2, local_url = ?3, remote_url = ?4, auth_kind = ?5,
-               username = ?6, local_tls_pin = ?7, remote_tls_pin = ?8
+               username = ?6, local_tls_pin = ?7
              RETURNING id",
         )
         .bind(s.id)
@@ -72,7 +71,6 @@ impl Store {
         .bind(auth)
         .bind(&s.username)
         .bind(&s.local_tls_pin)
-        .bind(&s.remote_tls_pin)
         .fetch_one(&self.pool)
         .await?;
         Ok(row.get(0))

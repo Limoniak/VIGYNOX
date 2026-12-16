@@ -1,8 +1,10 @@
 //! Configuration TLS par serveur.
 //! - Sans épinglage : racines publiques Mozilla (webpki-roots), vérification complète.
-//! - Avec épinglage : seul le certificat dont le SHA-256 correspond est accepté (certificat
-//!   auto-signé de Frigate en LAN, CA privée…). Remplace toute option « accepter un
-//!   certificat invalide », qui n'existe pas dans cette application.
+//! - Avec épinglage (URL locale uniquement) : seul le certificat dont le SHA-256 correspond
+//!   est accepté, pour le certificat auto-signé de Frigate. Remplace toute option « accepter
+//!   un certificat invalide », qui n'existe pas dans cette application.
+//!   L'URL distante n'est jamais épinglée : son certificat (Let's Encrypt via Pangolin)
+//!   change à chaque renouvellement et l'épingle couperait l'accès tous les 60 à 90 jours.
 
 use crate::{Error, ct_eq};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};

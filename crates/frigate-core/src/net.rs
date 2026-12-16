@@ -52,8 +52,8 @@ pub struct ServerSettings {
     pub auth_kind: AuthKind,
     pub username: Option<String>,
     /// Empreinte SHA-256 (hex) du certificat local, pour le certificat auto-signé de Frigate.
+    /// L'URL distante n'a pas d'épingle : autorités publiques uniquement (voir tls.rs).
     pub local_tls_pin: Option<String>,
-    pub remote_tls_pin: Option<String>,
 }
 
 /// Secrets d'un serveur : fournis par le SecretStore Android, jamais écrits par le core.
@@ -108,10 +108,7 @@ impl ServerConn {
             None => None,
         };
         let remote = match &s.remote_url {
-            Some(u) => {
-                let pin = s.remote_tls_pin.as_deref().map(tls::parse_pin).transpose()?;
-                Some(endpoint(u, pin, identity, remote_headers(s, sec)?, &jar)?)
-            }
+            Some(u) => Some(endpoint(u, None, identity, remote_headers(s, sec)?, &jar)?),
             None => None,
         };
         let login = match s.auth_kind {
@@ -468,7 +465,6 @@ mod tests {
             auth_kind: AuthKind::Frigate,
             username: Some("admin".into()),
             local_tls_pin: None,
-            remote_tls_pin: None,
         }
     }
 
