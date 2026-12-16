@@ -188,35 +188,66 @@ class _ShellState extends State<Shell> {
     );
   }
 
+  static const _tabs = [
+    (Icons.videocam_outlined, Icons.videocam, 'Live'),
+    (Icons.history, Icons.history, 'Review'),
+    (Icons.travel_explore, Icons.travel_explore, 'Explore'),
+    (Icons.monitor_heart_outlined, Icons.monitor_heart, 'Santé'),
+    (Icons.dns_outlined, Icons.dns, 'Serveurs'),
+  ];
+
+  // Garde l'état des onglets quand la barre passe du bas au côté (rotation, pliable).
+  final _stackKey = GlobalKey();
+
+  void _select(int i) {
+    setState(() => _tab = i);
+    if (i != 4) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
+  }
+
   @override
   Widget build(BuildContext context) {
+    final body = IndexedStack(
+      key: _stackKey,
+      index: _tab,
+      children: [
+        LiveScreen(visible: _tab == 0, server: _server, title: _title('Live')),
+        ReviewScreen(server: _server, title: _title('Review')),
+        ExploreScreen(server: _server, title: _title('Explore')),
+        HealthScreen(visible: _tab == 3, server: _server, title: _title('Santé')),
+        const ServersScreen(),
+      ],
+    );
+    // Tablette, pliable ouvert ou paysage : barre latérale, comme les apps Material 3.
+    if (MediaQuery.sizeOf(context).width >= 600) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SafeArea(
+              right: false,
+              child: NavigationRail(
+                selectedIndex: _tab,
+                onDestinationSelected: _select,
+                labelType: NavigationRailLabelType.all,
+                groupAlignment: 0,
+                destinations: [
+                  for (final (icon, selected, label) in _tabs)
+                    NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
+                ],
+              ),
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    }
     return Scaffold(
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          LiveScreen(visible: _tab == 0, server: _server, title: _title('Live')),
-          ReviewScreen(server: _server, title: _title('Review')),
-          ExploreScreen(server: _server, title: _title('Explore')),
-          HealthScreen(visible: _tab == 3, server: _server, title: _title('Santé')),
-          const ServersScreen(),
-        ],
-      ),
+      body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) {
-          setState(() => _tab = i);
-          if (i != 4) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: 'Live'),
-          NavigationDestination(icon: Icon(Icons.history), label: 'Review'),
-          NavigationDestination(icon: Icon(Icons.travel_explore), label: 'Explore'),
-          NavigationDestination(
-            icon: Icon(Icons.monitor_heart_outlined),
-            selectedIcon: Icon(Icons.monitor_heart),
-            label: 'Santé',
-          ),
-          NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Serveurs'),
+        onDestinationSelected: _select,
+        destinations: [
+          for (final (icon, selected, label) in _tabs)
+            NavigationDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: label),
         ],
       ),
     );
