@@ -26,6 +26,9 @@ const AUTH_WAIT: Duration = Duration::from_secs(15 * 60);
 /// Au premier lancement ou après une longue coupure, on ne rattrape pas au-delà.
 const MAX_CATCH_UP_SECS: f64 = 6.0 * 3600.0;
 const CATCH_UP_OVERLAP_SECS: f64 = 60.0;
+const CATCH_UP_PAGE: usize = 100;
+/// Garde-fou : 2 000 reviews au plus par rattrapage, soit bien plus que 6 h d'activité.
+const CATCH_UP_MAX_PAGES: usize = 20;
 
 /// Reçoit les résultats du moteur (implémenté côté Kotlin via JNI).
 pub trait Sink: Send + Sync + 'static {
@@ -128,7 +131,23 @@ pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink) 
         return store.set_poll_cursor(conn.id, now).await;
     };
     let after = cursor.max(now - MAX_CATCH_UP_SECS) - CATCH_UP_OVERLAP_SECS;
-    let mut reviews: Vec<Review> = conn.get_json(&format!("/api/review?after={after:.3}&limit=100")).await?;
+    // Frigate renvoie les plus récentes d'abord : on recule page par page avec `before`
+    // (filtre `start_time < before`) jusqu'à une page incomplète.
+    let mut reviews: Vec<Review> = Vec::new();
+    let mut before = None;
+    for _ in 0..CATCH_UP_MAX_PAGES {
+        let mut url = format!("/api/review?after={after}&limit={CATCH_UP_PAGE}");
+        if let Some(b) = before {
+            url.push_str(&format!("&before={b}"));
+        }
+        let page: Vec<Review> = conn.get_json(&url).await?;
+        let full = page.len() == CATCH_UP_PAGE;
+        before = page.iter().map(|r| r.start_time).reduce(f64::min);
+        reviews.extend(page);
+        if !full || before.is_none() {
+            break;
+        }
+    }
     reviews.sort_by(|a, b| a.start_time.total_cmp(&b.start_time));
     for review in reviews {
         let kind = if review.data.metadata.is_some() { ReviewMsgKind::Genai } else { ReviewMsgKind::Update };

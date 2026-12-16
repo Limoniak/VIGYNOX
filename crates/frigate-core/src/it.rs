@@ -413,3 +413,65 @@ async fn removed_or_edited_server_is_no_longer_watched() {
     core.register_server(&server(3), &ServerSecrets::default()).unwrap();
     assert_eq!(core.watchers.lock().unwrap().len(), 0);
 }
+
+/// Faux `/api/review` qui applique les règles de Frigate : `start_time < before`,
+/// `end_time > after`, plus récentes d'abord, `limit`.
+struct ReviewApi(Vec<serde_json::Value>);
+impl wiremock::Respond for ReviewApi {
+    fn respond(&self, req: &wiremock::Request) -> ResponseTemplate {
+        let q: std::collections::HashMap<_, _> = req.url.query_pairs().into_owned().collect();
+        let num = |k: &str, d: f64| q.get(k).map_or(d, |v| v.parse().unwrap());
+        let (after, before, limit) = (num("after", 0.0), num("before", f64::MAX), num("limit", 1e9) as usize);
+        let mut page: Vec<_> = self
+            .0
+            .iter()
+            .filter(|r| r["start_time"].as_f64().unwrap() < before && r["end_time"].as_f64().unwrap() > after)
+            .cloned()
+            .collect();
+        page.sort_by(|a, b| b["start_time"].as_f64().unwrap().total_cmp(&a["start_time"].as_f64().unwrap()));
+        page.truncate(limit);
+        ResponseTemplate::new(200).set_body_json(page)
+    }
+}
+
+#[tokio::test]
+async fn catch_up_reads_past_the_first_hundred_reviews() {
+    use std::sync::Mutex;
+    let now = crate::realtime::now_ts();
+    // Une alerte ancienne, puis 250 détections plus récentes : l'alerte est hors de la 1re page.
+    let mut items = vec![serde_json::json!({
+        "id": "alerte", "camera": "portail", "start_time": now - 3000.0, "end_time": now - 2990.0,
+        "severity": "alert", "thumb_path": "", "data": { "objects": ["person"] }
+    })];
+    for i in 0..250 {
+        let t = now - 2900.0 + f64::from(i) * 10.0;
+        items.push(serde_json::json!({
+            "id": format!("d{i}"), "camera": "rue", "start_time": t, "end_time": t + 5.0,
+            "severity": "detection", "thumb_path": "", "data": { "objects": ["car"] }
+        }));
+    }
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    Mock::given(method("GET")).and(path("/api/review")).respond_with(ReviewApi(items)).mount(&local).await;
+
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    store.save_rule(&Rule { severity: "any".into(), ..Rule::default() }).await.unwrap();
+    store.set_poll_cursor(1, now - 3600.0).await.unwrap();
+
+    struct Collect(Mutex<Vec<String>>);
+    impl crate::realtime::Sink for Collect {
+        fn notify(&self, n: notify::NotificationRequest) {
+            self.0.lock().unwrap().push(n.review_id);
+        }
+        fn auth_required(&self, _: i64) {}
+    }
+    let sink = Collect(Mutex::new(Vec::new()));
+    crate::realtime::catch_up(&conn, &store, &sink).await.unwrap();
+
+    let got = sink.0.lock().unwrap().clone();
+    assert_eq!(got.len(), 251, "toutes les reviews sont rattrapées");
+    assert_eq!(got[0], "alerte", "dans l'ordre chronologique");
+    let pages = local.received_requests().await.unwrap().iter().filter(|r| r.url.path() == "/api/review").count();
+    assert_eq!(pages, 3, "3 pages de 100");
+}
