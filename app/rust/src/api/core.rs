@@ -651,6 +651,22 @@ fn history_view(points: &[serde_json::Value]) -> StatsHistory {
     }
 }
 
+/// Alertes des dernières 24 h pas encore vues par ce compte (`/api/review/summary`).
+pub async fn unreviewed_alerts(server_id: i64) -> Result<u32, CoreError> {
+    let core = core()?;
+    run(async move {
+        let v: serde_json::Value = core.conn(server_id)?.get_json("/api/review/summary").await?;
+        Ok(unreviewed_count(&v))
+    })
+    .await
+}
+
+fn unreviewed_count(summary: &serde_json::Value) -> u32 {
+    // SUM d'un ensemble vide : null.
+    let n = |k: &str| summary["last24Hours"][k].as_u64().unwrap_or(0);
+    u32::try_from(n("total_alert").saturating_sub(n("reviewed_alert"))).unwrap_or(u32::MAX)
+}
+
 /// État du serveur Frigate (`/api/stats`).
 pub async fn server_health(server_id: i64) -> Result<HealthView, CoreError> {
     let core = core()?;
@@ -842,6 +858,15 @@ mod tests {
         let new = super::merge_secrets(old, true, None, vec![], None).unwrap();
         assert!(new.remote_headers.is_empty());
         assert_eq!(new.sso_cookies, None);
+    }
+
+    #[test]
+    fn unreviewed_count_handles_nulls() {
+        let v = serde_json::json!({"last24Hours": {"total_alert": 5, "reviewed_alert": 2, "total_detection": 9}});
+        assert_eq!(super::unreviewed_count(&v), 3);
+        let empty = serde_json::json!({"last24Hours": {"total_alert": null, "reviewed_alert": null}});
+        assert_eq!(super::unreviewed_count(&empty), 0);
+        assert_eq!(super::unreviewed_count(&serde_json::json!({})), 0);
     }
 
     #[test]

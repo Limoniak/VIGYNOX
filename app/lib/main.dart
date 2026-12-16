@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -85,18 +87,35 @@ class _ShellState extends State<Shell> {
   // Serveur affiché, partagé par Live et Review.
   List<ServerView> _servers = [];
   ServerView? _server;
+  int _unseen = 0; // alertes des dernières 24 h pas encore vues : badge de l'onglet Review
+  late final Timer _badgeTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _loadBadge();
+  });
 
   @override
   void initState() {
     super.initState();
     pendingLink.addListener(_openLink);
     _loadServers().then((_) => _openLink());
+    _badgeTimer;
   }
 
   @override
   void dispose() {
     pendingLink.removeListener(_openLink);
+    _badgeTimer.cancel();
     super.dispose();
+  }
+
+  void _loadBadge() {
+    final s = _server;
+    if (s == null) return;
+    core.unreviewedAlerts(serverId: s.id).then(
+      (n) {
+        if (mounted && _server?.id == s.id && n != _unseen) setState(() => _unseen = n);
+      },
+      onError: (_) {}, // hors ligne : on garde le dernier compte
+    );
   }
 
   /// `frigate://review/<serveur>/<review>[?clip=1]`, `frigate://review`, `frigate://server/<id>`,
@@ -172,6 +191,7 @@ class _ShellState extends State<Shell> {
           all.where((s) => s.id.toString() == uiPrefs['server']).firstOrNull ??
           all.firstOrNull;
     });
+    _loadBadge();
   }
 
   Widget _title(String fallback) {
@@ -182,8 +202,12 @@ class _ShellState extends State<Shell> {
         borderRadius: BorderRadius.circular(16),
         items: [for (final s in _servers) DropdownMenuItem(value: s.id, child: Text(s.name))],
         onChanged: (id) {
-          setState(() => _server = _servers.firstWhere((s) => s.id == id));
+          setState(() {
+            _server = _servers.firstWhere((s) => s.id == id);
+            _unseen = 0;
+          });
           savePref('server', id?.toString());
+          _loadBadge();
         },
       ),
     );
@@ -202,8 +226,12 @@ class _ShellState extends State<Shell> {
 
   void _select(int i) {
     setState(() => _tab = i);
-    if (i != 4) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
+    if (i != 4) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs ; relit aussi le badge
   }
+
+  /// Icône d'onglet, avec le nombre d'alertes non vues sur Review.
+  Widget _icon(int i, IconData icon) =>
+      i == 1 && _unseen > 0 ? Badge(label: Text(_unseen > 99 ? '99+' : '$_unseen'), child: Icon(icon)) : Icon(icon);
 
   @override
   Widget build(BuildContext context) {
@@ -231,8 +259,12 @@ class _ShellState extends State<Shell> {
                 labelType: NavigationRailLabelType.all,
                 groupAlignment: 0,
                 destinations: [
-                  for (final (icon, selected, label) in _tabs)
-                    NavigationRailDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: Text(label)),
+                  for (final (i, (icon, selected, label)) in _tabs.indexed)
+                    NavigationRailDestination(
+                      icon: _icon(i, icon),
+                      selectedIcon: _icon(i, selected),
+                      label: Text(label),
+                    ),
                 ],
               ),
             ),
@@ -247,8 +279,8 @@ class _ShellState extends State<Shell> {
         selectedIndex: _tab,
         onDestinationSelected: _select,
         destinations: [
-          for (final (icon, selected, label) in _tabs)
-            NavigationDestination(icon: Icon(icon), selectedIcon: Icon(selected), label: label),
+          for (final (i, (icon, selected, label)) in _tabs.indexed)
+            NavigationDestination(icon: _icon(i, icon), selectedIcon: _icon(i, selected), label: label),
         ],
       ),
     );

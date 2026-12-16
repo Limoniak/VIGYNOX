@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `health_view`, `history_view`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
+// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `health_view`, `history_view`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `unreviewed_count`, `valid_review_id`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
@@ -99,6 +99,10 @@ List<WatchStatusView> watchStatuses() =>
 /// Réservé aux administrateurs Frigate.
 Future<StatsHistory> statsHistory({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiCoreStatsHistory(serverId: serverId);
+
+/// Alertes des dernières 24 h pas encore vues par ce compte (`/api/review/summary`).
+Future<int> unreviewedAlerts({required PlatformInt64 serverId}) =>
+    RustLib.instance.api.crateApiCoreUnreviewedAlerts(serverId: serverId);
 
 /// État du serveur Frigate (`/api/stats`).
 Future<HealthView> serverHealth({required PlatformInt64 serverId}) =>
