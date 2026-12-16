@@ -229,3 +229,59 @@ async fn run<T: Send + 'static>(fut: impl Future<Output = Result<T, Error>> + Se
         .map_err(|e| CoreError::other(e.to_string()))?
         .map_err(CoreError::from)
 }
+
+pub struct CameraView {
+    pub name: String,
+    /// Flux go2rtc pour le live.
+    pub stream: String,
+}
+
+/// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
+pub async fn list_cameras(server_id: i64) -> Result<Vec<CameraView>, CoreError> {
+    let core = core()?;
+    run(async move { Ok(dashboard_cameras(&core.config(server_id).await?)) }).await
+}
+
+fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> Vec<CameraView> {
+    let mut cams: Vec<_> = config.cameras.iter().filter(|(_, c)| c.enabled && c.ui.dashboard).collect();
+    cams.sort_by_key(|(name, c)| (c.ui.order, *name));
+    cams.into_iter()
+        .map(|(name, c)| CameraView { name: name.clone(), stream: c.default_stream(name).to_owned() })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn dashboard_cameras_filters_and_orders() {
+        let config = serde_json::from_value(serde_json::json!({"cameras": {
+            "a_cour": {"ui": {"order": 2}},
+            "b_porte": {"ui": {"order": 1}, "live": {"streams": {"HD": "porte_hd", "Basse": "porte_sd"}}},
+            "c_off": {"enabled": false},
+            "d_cachee": {"ui": {"dashboard": false}},
+            "e_garage": {"ui": {"order": 1}},
+        }}))
+        .unwrap();
+        let got: Vec<_> = super::dashboard_cameras(&config).into_iter().map(|c| (c.name, c.stream)).collect();
+        let want = [("b_porte", "porte_hd"), ("e_garage", "e_garage"), ("a_cour", "a_cour")];
+        assert_eq!(got, want.map(|(a, b)| (a.to_owned(), b.to_owned())));
+    }
+}
+
+/// URL locale (proxy authentifié) de la dernière image d'une caméra.
+#[flutter_rust_bridge::frb(sync)]
+pub fn snapshot_url(server_id: i64, camera: String, height: u32) -> Result<String, CoreError> {
+    Ok(core()?.proxy.url(server_id, &format!("/api/{camera}/latest.webp?height={height}")))
+}
+
+/// URL locale du flux live MP4 de secours (lu par ExoPlayer).
+#[flutter_rust_bridge::frb(sync)]
+pub fn live_mp4_url(server_id: i64, stream: String) -> Result<String, CoreError> {
+    Ok(core()?.live_mp4_url(server_id, &stream))
+}
+
+/// Échange WebRTC go2rtc : offre SDP du téléphone → réponse SDP.
+pub async fn webrtc_answer(server_id: i64, stream: String, offer_sdp: String) -> Result<String, CoreError> {
+    let core = core()?;
+    run(async move { core.webrtc_answer(server_id, &stream, &offer_sdp).await }).await
+}

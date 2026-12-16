@@ -11,9 +11,11 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_rust_bridge: 2.13.0
+  flutter_webrtc: ^1.8.0
   material_ui: ^1.1.0
   rust_lib_frigate_mobile:
     path: rust_builder
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:

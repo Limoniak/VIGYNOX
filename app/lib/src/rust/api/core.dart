@@ -35,7 +35,60 @@ Future<String> tlsFingerprint({required String url}) =>
 /// Changement de réseau (Wi-Fi, données mobiles, VPN) : refaire le choix local/distant.
 void networkChanged() => RustLib.instance.api.crateApiCoreNetworkChanged();
 
+/// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
+Future<List<CameraView>> listCameras({required PlatformInt64 serverId}) =>
+    RustLib.instance.api.crateApiCoreListCameras(serverId: serverId);
+
+/// URL locale (proxy authentifié) de la dernière image d'une caméra.
+String snapshotUrl({
+  required PlatformInt64 serverId,
+  required String camera,
+  required int height,
+}) => RustLib.instance.api.crateApiCoreSnapshotUrl(
+  serverId: serverId,
+  camera: camera,
+  height: height,
+);
+
+/// URL locale du flux live MP4 de secours (lu par ExoPlayer).
+String liveMp4Url({required PlatformInt64 serverId, required String stream}) =>
+    RustLib.instance.api.crateApiCoreLiveMp4Url(
+      serverId: serverId,
+      stream: stream,
+    );
+
+/// Échange WebRTC go2rtc : offre SDP du téléphone → réponse SDP.
+Future<String> webrtcAnswer({
+  required PlatformInt64 serverId,
+  required String stream,
+  required String offerSdp,
+}) => RustLib.instance.api.crateApiCoreWebrtcAnswer(
+  serverId: serverId,
+  stream: stream,
+  offerSdp: offerSdp,
+);
+
 enum AuthKindDto { none, frigate, basic }
+
+class CameraView {
+  final String name;
+
+  /// Flux go2rtc pour le live.
+  final String stream;
+
+  const CameraView({required this.name, required this.stream});
+
+  @override
+  int get hashCode => name.hashCode ^ stream.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CameraView &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          stream == other.stream;
+}
 
 /// Erreur présentée à l'interface.
 class CoreError implements FrbException {

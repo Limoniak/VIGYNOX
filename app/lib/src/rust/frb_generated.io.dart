@@ -37,6 +37,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ServerInput dco_decode_box_autoadd_server_input(dynamic raw);
 
   @protected
+  CameraView dco_decode_camera_view(dynamic raw);
+
+  @protected
   CoreError dco_decode_core_error(dynamic raw);
 
   @protected
@@ -50,6 +53,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  List<CameraView> dco_decode_list_camera_view(dynamic raw);
 
   @protected
   List<HeaderEntry> dco_decode_list_header_entry(dynamic raw);
@@ -85,6 +91,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ServerView dco_decode_server_view(dynamic raw);
 
   @protected
+  int dco_decode_u_32(dynamic raw);
+
+  @protected
   int dco_decode_u_8(dynamic raw);
 
   @protected
@@ -108,6 +117,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ServerInput sse_decode_box_autoadd_server_input(SseDeserializer deserializer);
 
   @protected
+  CameraView sse_decode_camera_view(SseDeserializer deserializer);
+
+  @protected
   CoreError sse_decode_core_error(SseDeserializer deserializer);
 
   @protected
@@ -121,6 +133,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  List<CameraView> sse_decode_list_camera_view(SseDeserializer deserializer);
 
   @protected
   List<HeaderEntry> sse_decode_list_header_entry(SseDeserializer deserializer);
@@ -158,6 +173,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ServerView sse_decode_server_view(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_8(SseDeserializer deserializer);
 
   @protected
@@ -185,6 +203,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_camera_view(CameraView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_core_error(CoreError self, SseSerializer serializer);
 
   @protected
@@ -198,6 +219,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_camera_view(
+    List<CameraView> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_header_entry(
@@ -243,6 +270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_server_view(ServerView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);

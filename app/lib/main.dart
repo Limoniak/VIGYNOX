@@ -2,6 +2,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'live.dart';
 import 'servers.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/frb_generated.dart';
@@ -83,10 +84,10 @@ class _ShellState extends State<Shell> {
     return Scaffold(
       body: IndexedStack(
         index: _tab,
-        children: const [
-          _Placeholder(icon: Icons.videocam_outlined, text: 'Live : écran suivant'),
-          _Placeholder(icon: Icons.history, text: 'Review : à venir'),
-          ServersScreen(),
+        children: [
+          LiveScreen(visible: _tab == 0),
+          const _Placeholder(icon: Icons.history, text: 'Review : à venir'),
+          const ServersScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(

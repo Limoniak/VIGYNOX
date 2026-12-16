@@ -1,0 +1,360 @@
+import 'dart:async';
+
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
+
+import 'servers.dart' show describeError;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
+import 'src/rust/api/core.dart';
+
+/// Grille des caméras : une image fixe rafraîchie, le flux vidéo s'ouvre au toucher.
+class LiveScreen extends StatefulWidget {
+  const LiveScreen({super.key, required this.visible});
+
+  /// Faux quand un autre onglet est affiché : on arrête de rafraîchir.
+  final bool visible;
+
+  @override
+  State<LiveScreen> createState() => _LiveScreenState();
+}
+
+class _LiveScreenState extends State<LiveScreen> {
+  static const _refresh = Duration(seconds: 10);
+  List<ServerView> _servers = [];
+  ServerView? _server;
+  Future<List<CameraView>>? _cameras;
+  int _tick = 0;
+  late final Timer _timer = Timer.periodic(_refresh, (_) {
+    final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (widget.visible && foreground && mounted) setState(() => _tick++);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _timer; // démarre le rafraîchissement
+    _loadServers();
+  }
+
+  @override
+  void didUpdateWidget(LiveScreen old) {
+    super.didUpdateWidget(old);
+    // Retour sur l'onglet : la liste des serveurs a pu changer.
+    if (widget.visible && !old.visible) _loadServers();
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadServers() async {
+    final all = (await listServers()).where((s) => s.active).toList();
+    if (!mounted) return;
+    final keep = all.where((s) => s.id == _server?.id).firstOrNull ?? all.firstOrNull;
+    setState(() {
+      _servers = all;
+      if (keep?.id != _server?.id || _cameras == null) _select(keep);
+    });
+  }
+
+  void _select(ServerView? s) {
+    _server = s;
+    _cameras = s == null ? null : listCameras(serverId: s.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final server = _server;
+    return Scaffold(
+      appBar: AppBar(
+        title: _servers.length > 1
+            ? DropdownButtonHideUnderline(
+                child: DropdownButton<PlatformInt64>(
+                  value: server?.id,
+                  borderRadius: BorderRadius.circular(16),
+                  items: [for (final s in _servers) DropdownMenuItem(value: s.id, child: Text(s.name))],
+                  onChanged: (id) => setState(() => _select(_servers.firstWhere((s) => s.id == id))),
+                ),
+              )
+            : Text(server?.name ?? 'Live'),
+      ),
+      body: server == null
+          ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
+          : FutureBuilder(
+              future: _cameras,
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(describeError(snap.error!)),
+                        const SizedBox(height: 12),
+                        FilledButton.tonal(
+                          onPressed: () => setState(() => _select(server)),
+                          child: const Text('Réessayer'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                final cams = snap.data;
+                if (cams == null) return const Center(child: CircularProgressIndicator());
+                if (cams.isEmpty) return const Center(child: Text('Aucune caméra active.'));
+                return RefreshIndicator(
+                  onRefresh: () async => setState(() => _select(server)),
+                  child: GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 520,
+                      childAspectRatio: 16 / 9,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                    ),
+                    itemCount: cams.length,
+                    itemBuilder: (context, i) => _CameraTile(server: server, camera: cams[i], tick: _tick),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _CameraTile extends StatefulWidget {
+  const _CameraTile({required this.server, required this.camera, required this.tick});
+  final ServerView server;
+  final CameraView camera;
+  final int tick;
+
+  @override
+  State<_CameraTile> createState() => _CameraTileState();
+}
+
+class _CameraTileState extends State<_CameraTile> {
+  NetworkImage? _image;
+
+  @override
+  void dispose() {
+    _image?.evict();
+    super.dispose();
+  }
+
+  ImageProvider _current() {
+    final base = snapshotUrl(serverId: widget.server.id, camera: widget.camera.name, height: 360);
+    final url = '$base&t=${widget.tick}'; // nouvelle URL à chaque tick : contourne le cache
+    if (_image?.url != url) {
+      _image?.evict(); // une seule image en mémoire par caméra
+      _image = NetworkImage(url);
+    }
+    return _image!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: 'Caméra ${widget.camera.name}, ouvrir le direct',
+      child: Material(
+        color: colors.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => LivePlayerScreen(server: widget.server, camera: widget.camera)),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image(
+                image: _current(),
+                fit: BoxFit.cover,
+                gaplessPlayback: true, // garde l'image précédente pendant le chargement
+                errorBuilder: (_, _, _) => Icon(Icons.videocam_off_outlined, color: colors.outline, size: 40),
+              ),
+              Positioned(
+                left: 12,
+                bottom: 12,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(widget.camera.name, style: const TextStyle(color: Colors.white)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _Mode { connecting, webrtc, mp4, failed }
+
+/// Direct plein écran : WebRTC (faible latence), sinon flux MP4 via le proxy du core.
+class LivePlayerScreen extends StatefulWidget {
+  const LivePlayerScreen({super.key, required this.server, required this.camera});
+  final ServerView server;
+  final CameraView camera;
+
+  @override
+  State<LivePlayerScreen> createState() => _LivePlayerScreenState();
+}
+
+class _LivePlayerScreenState extends State<LivePlayerScreen> {
+  static const _webrtcTimeout = Duration(seconds: 8);
+  final _renderer = RTCVideoRenderer();
+  late final Future<void> _rendererReady = _renderer.initialize();
+  RTCPeerConnection? _pc;
+  VideoPlayerController? _video;
+  _Mode _mode = _Mode.connecting;
+  String? _error;
+  bool _muted = true;
+  bool _disposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    setState(() {
+      _mode = _Mode.connecting;
+      _error = null;
+    });
+    try {
+      await _startWebRtc();
+      if (!_disposed) setState(() => _mode = _Mode.webrtc);
+      return;
+    } catch (_) {
+      // WebRTC passe mal par Pangolin (UDP) : repli MP4, sans bruit pour l'utilisateur.
+      await _closeWebRtc();
+    }
+    if (_disposed) return;
+    try {
+      final url = liveMp4Url(serverId: widget.server.id, stream: widget.camera.stream);
+      final video = VideoPlayerController.networkUrl(Uri.parse(url));
+      _video = video;
+      await video.initialize();
+      await video.setVolume(_muted ? 0 : 1);
+      await video.play();
+      if (!_disposed) setState(() => _mode = _Mode.mp4);
+    } catch (e) {
+      if (!_disposed) {
+        setState(() {
+          _mode = _Mode.failed;
+          _error = describeError(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _startWebRtc() async {
+    await _rendererReady;
+    final pc = await createPeerConnection({'sdpSemantics': 'unified-plan'});
+    _pc = pc;
+    if (_disposed) throw StateError('écran fermé'); // dispose() fermera _pc
+    for (final kind in [RTCRtpMediaType.RTCRtpMediaTypeVideo, RTCRtpMediaType.RTCRtpMediaTypeAudio]) {
+      await pc.addTransceiver(
+        kind: kind,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+      );
+    }
+    pc.onTrack = (e) {
+      if (e.track.kind == 'video' && e.streams.isNotEmpty) _renderer.srcObject = e.streams.first;
+      if (e.track.kind == 'audio') e.track.enabled = !_muted;
+    };
+    final connected = Completer<void>();
+    pc.onConnectionState = (s) {
+      if (connected.isCompleted) return;
+      if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) connected.complete();
+      if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) connected.completeError('échec ICE');
+    };
+    final gathered = Completer<void>();
+    pc.onIceGatheringState = (s) {
+      if (s == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) gathered.complete();
+    };
+
+    await pc.setLocalDescription(await pc.createOffer());
+    // go2rtc attend l'offre complète (pas de trickle ICE).
+    await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+    final offer = (await pc.getLocalDescription())!.sdp!;
+    final answer = await webrtcAnswer(serverId: widget.server.id, stream: widget.camera.stream, offerSdp: offer);
+    await pc.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
+    await connected.future.timeout(_webrtcTimeout);
+  }
+
+  Future<void> _closeWebRtc() async {
+    final pc = _pc;
+    _pc = null;
+    _renderer.srcObject = null;
+    await pc?.close();
+  }
+
+  Future<void> _toggleMute() async {
+    setState(() => _muted = !_muted);
+    for (final r in await _pc?.getReceivers() ?? <RTCRtpReceiver>[]) {
+      if (r.track?.kind == 'audio') r.track!.enabled = !_muted;
+    }
+    await _video?.setVolume(_muted ? 0 : 1);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _closeWebRtc().whenComplete(() => _rendererReady.whenComplete(_renderer.dispose));
+    _video?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final video = _video;
+    final Widget player = switch (_mode) {
+      _Mode.webrtc => RTCVideoView(_renderer),
+      _Mode.mp4 when video != null => Center(
+        child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
+      ),
+      _Mode.failed => Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_error ?? 'Flux indisponible', style: const TextStyle(color: Colors.white)),
+            const SizedBox(height: 12),
+            FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
+          ],
+        ),
+      ),
+      _ => const Center(child: CircularProgressIndicator()),
+    };
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        title: Text(widget.camera.name),
+        actions: [
+          if (_mode == _Mode.webrtc || _mode == _Mode.mp4)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Chip(label: Text(_mode == _Mode.webrtc ? 'WebRTC' : 'MP4'), visualDensity: VisualDensity.compact),
+            ),
+          IconButton(
+            tooltip: _muted ? 'Activer le son' : 'Couper le son',
+            onPressed: _toggleMute,
+            icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+          ),
+        ],
+      ),
+      extendBodyBehindAppBar: true,
+      body: SafeArea(child: player),
+    );
+  }
+}

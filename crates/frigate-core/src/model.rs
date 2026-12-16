@@ -176,9 +176,9 @@ pub struct CameraConfig {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct LiveConfig {
-    /// Libellé affiché → nom du flux go2rtc.
+    /// Libellé affiché → nom du flux go2rtc, dans l'ordre déclaré (le premier est celui par défaut).
     #[serde(default)]
-    pub streams: BTreeMap<String, String>,
+    pub streams: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -202,7 +202,7 @@ fn yes() -> bool {
 impl CameraConfig {
     /// Flux go2rtc à lire : le premier déclaré, sinon le nom de la caméra (comportement Frigate).
     pub fn default_stream<'a>(&'a self, camera: &'a str) -> &'a str {
-        self.live.streams.values().next().map_or(camera, String::as_str)
+        self.live.streams.values().next().and_then(serde_json::Value::as_str).unwrap_or(camera)
     }
 }
 
