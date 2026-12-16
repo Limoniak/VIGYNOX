@@ -135,6 +135,81 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   bool _isReviewed(ReviewView r) => _reviewed[r.id] ?? r.reviewed;
 
+  /// Sélection multiple (appui long) : actions groupées dans la barre du haut.
+  final Set<String> _selected = {};
+
+  void _toggleSelected(ReviewView r) =>
+      setState(() => _selected.contains(r.id) ? _selected.remove(r.id) : _selected.add(r.id));
+
+  Future<void> _setReviewed(ServerView server, List<String> ids, bool reviewed) async {
+    final ok = await runAction(
+      context,
+      () => setReviewed(serverId: server.id, ids: ids, reviewed: reviewed),
+      ids.length == 1
+          ? (reviewed ? 'Marquée comme vue' : 'Marquée comme non vue')
+          : '${ids.length} marquées comme ${reviewed ? 'vues' : 'non vues'}',
+    );
+    if (ok && mounted) {
+      setState(() {
+        _reviewed.addAll({for (final id in ids) id: reviewed});
+        _selected.clear();
+      });
+    }
+  }
+
+  Future<void> _deleteSelected(ServerView server) async {
+    final ids = _selected.toList();
+    if (!await confirmAction(
+      context,
+      'Supprimer ${ids.length} review${ids.length > 1 ? 's' : ''} ?',
+      'Les reviews et leurs médias seront effacés de Frigate.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    if (await runAction(context, () => deleteReviews(serverId: server.id, ids: ids), 'Supprimé')) {
+      setState(() {
+        _items.removeWhere((r) => ids.contains(r.id));
+        _selected.clear();
+      });
+    }
+  }
+
+  AppBar _selectionBar(ServerView server) {
+    final ids = _selected.toList();
+    return AppBar(
+      leading: IconButton(
+        tooltip: 'Annuler la sélection',
+        icon: const Icon(Icons.close),
+        onPressed: () => setState(_selected.clear),
+      ),
+      title: Text('${ids.length} sélectionnée${ids.length > 1 ? 's' : ''}'),
+      actions: [
+        IconButton(
+          tooltip: 'Tout sélectionner',
+          icon: const Icon(Icons.select_all),
+          onPressed: () => setState(() => _selected.addAll(_items.map((r) => r.id))),
+        ),
+        IconButton(
+          tooltip: 'Marquer comme vues',
+          icon: const Icon(Icons.done),
+          onPressed: () => _setReviewed(server, ids, true),
+        ),
+        IconButton(
+          tooltip: 'Marquer comme non vues',
+          icon: const Icon(Icons.mark_email_unread_outlined),
+          onPressed: () => _setReviewed(server, ids, false),
+        ),
+        IconButton(
+          tooltip: 'Supprimer',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: () => _deleteSelected(server),
+        ),
+      ],
+    );
+  }
+
   void _changed(ReviewView r, {bool? reviewed, bool deleted = false}) {
     if (!mounted) return;
     setState(() {
@@ -148,68 +223,70 @@ class _ReviewScreenState extends State<ReviewScreen> {
       for (final r in _items)
         if (!_isReviewed(r)) r.id,
     ];
-    if (ids.isEmpty) return;
-    final ok = await runAction(
-      context,
-      () => setReviewed(serverId: server.id, ids: ids, reviewed: true),
-      '${ids.length} marquée${ids.length > 1 ? 's' : ''} comme vue${ids.length > 1 ? 's' : ''}',
-    );
-    if (ok && mounted) setState(() => _reviewed.addAll({for (final id in ids) id: true}));
+    if (ids.isNotEmpty) await _setReviewed(server, ids, true);
   }
 
   @override
   Widget build(BuildContext context) {
     final server = widget.server;
-    return Scaffold(
-      appBar: AppBar(
-        title: widget.title,
-        actions: [
-          if (server != null)
-            IconButton(
-              tooltip: 'Mouvement',
-              icon: const Icon(Icons.timeline),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => MotionScreen(server: server))),
-            ),
-          if (server != null && _items.isNotEmpty)
-            IconButton(
-              tooltip: 'Tout marquer comme vu',
-              icon: const Icon(Icons.done_all),
-              onPressed: () => _markAllReviewed(server),
-            ),
-        ],
-        bottom: server == null
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(104),
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<SeverityDto>(
-                          showSelectedIcon: false,
-                          segments: const [
-                            ButtonSegment(value: SeverityDto.alert, label: Text('Alertes')),
-                            ButtonSegment(value: SeverityDto.detection, label: Text('Détections')),
+    return PopScope(
+      canPop: _selected.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selected.clear); // retour : quitte d'abord la sélection
+      },
+      child: Scaffold(
+        appBar: server != null && _selected.isNotEmpty
+            ? _selectionBar(server)
+            : AppBar(
+                title: widget.title,
+                actions: [
+                  if (server != null)
+                    IconButton(
+                      tooltip: 'Mouvement',
+                      icon: const Icon(Icons.timeline),
+                      onPressed: () =>
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => MotionScreen(server: server))),
+                    ),
+                  if (server != null && _items.isNotEmpty)
+                    IconButton(
+                      tooltip: 'Tout marquer comme vu',
+                      icon: const Icon(Icons.done_all),
+                      onPressed: () => _markAllReviewed(server),
+                    ),
+                ],
+                bottom: server == null
+                    ? null
+                    : PreferredSize(
+                        preferredSize: const Size.fromHeight(104),
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: SegmentedButton<SeverityDto>(
+                                  showSelectedIcon: false,
+                                  segments: const [
+                                    ButtonSegment(value: SeverityDto.alert, label: Text('Alertes')),
+                                    ButtonSegment(value: SeverityDto.detection, label: Text('Détections')),
+                                  ],
+                                  selected: {_severity},
+                                  onSelectionChanged: (s) {
+                                    _severity = s.first;
+                                    _reset();
+                                  },
+                                ),
+                              ),
+                            ),
+                            SizedBox(height: 56, child: _filters()),
                           ],
-                          selected: {_severity},
-                          onSelectionChanged: (s) {
-                            _severity = s.first;
-                            _reset();
-                          },
                         ),
                       ),
-                    ),
-                    SizedBox(height: 56, child: _filters()),
-                  ],
-                ),
               ),
+        body: server == null
+            ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
+            : RefreshIndicator(onRefresh: _reset, child: _list(server)),
       ),
-      body: server == null
-          ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
-          : RefreshIndicator(onRefresh: _reset, child: _list(server)),
     );
   }
 
@@ -307,12 +384,41 @@ class _ReviewScreenState extends State<ReviewScreen> {
         );
         lastDay = day;
       }
+      final reviewed = _isReviewed(r);
       rows.add(
-        _ReviewCard(
-          server: server,
-          review: r,
-          reviewed: _isReviewed(r),
-          onChanged: ({reviewed, deleted = false}) => _changed(r, reviewed: reviewed, deleted: deleted),
+        // Glisser vers la droite : vue / non vue, sans ouvrir le clip.
+        Dismissible(
+          key: ValueKey(r.id),
+          direction: _selected.isEmpty ? DismissDirection.startToEnd : DismissDirection.none,
+          confirmDismiss: (_) async {
+            await _setReviewed(server, [r.id], !reviewed);
+            return false; // la carte reste dans la liste
+          },
+          background: Container(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.only(left: 24),
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Row(
+              children: [
+                Icon(reviewed ? Icons.mark_email_unread_outlined : Icons.done),
+                const SizedBox(width: 8),
+                Text(reviewed ? 'Non vue' : 'Vue'),
+              ],
+            ),
+          ),
+          child: _ReviewCard(
+            server: server,
+            review: r,
+            reviewed: reviewed,
+            selected: _selected.contains(r.id),
+            selecting: _selected.isNotEmpty,
+            onSelect: () => _toggleSelected(r),
+            onChanged: ({reviewed, deleted = false}) => _changed(r, reviewed: reviewed, deleted: deleted),
+          ),
         ),
       );
     }
@@ -347,11 +453,24 @@ class _ReviewScreenState extends State<ReviewScreen> {
 typedef ReviewChanged = void Function({bool? reviewed, bool deleted});
 
 class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.server, required this.review, required this.reviewed, required this.onChanged});
+  const _ReviewCard({
+    required this.server,
+    required this.review,
+    required this.reviewed,
+    required this.onChanged,
+    this.selected = false,
+    this.selecting = false,
+    this.onSelect,
+  });
   final ServerView server;
   final ReviewView review;
   final bool reviewed;
   final ReviewChanged onChanged;
+  final bool selected;
+
+  /// Une sélection est en cours : un toucher sélectionne au lieu d'ouvrir.
+  final bool selecting;
+  final VoidCallback? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -366,12 +485,16 @@ class _ReviewCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       clipBehavior: Clip.antiAlias,
+      color: selected ? colors.secondaryContainer : null,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => ClipPlayerScreen(server: server, review: r, reviewed: reviewed, onChanged: onChanged),
-          ),
-        ),
+        onLongPress: onSelect,
+        onTap: selecting
+            ? onSelect
+            : () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ClipPlayerScreen(server: server, review: r, reviewed: reviewed, onChanged: onChanged),
+                ),
+              ),
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(
