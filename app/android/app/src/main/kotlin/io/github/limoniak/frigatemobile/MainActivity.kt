@@ -186,6 +186,20 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "watching" -> result.success(WatchService.isOn(this))
+                // Hors optimisation de batterie : certains constructeurs coupent sinon le service.
+                "batteryFree" -> result.success(
+                    getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName),
+                )
+                "requestBatteryFree" -> {
+                    @android.annotation.SuppressLint("BatteryLife") // APK direct, hors Play Store
+                    val ask = Intent(
+                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:$packageName"),
+                    )
+                    runCatching { startActivity(ask) }
+                        .onFailure { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+                    result.success(null)
+                }
                 // Connexion SSO : cookies posés par Pangolin pour l'adresse distante, puis effacés
                 // de la WebView (ils ne vivent plus que chiffrés dans le core).
                 "ssoCookies" -> result.success(CookieManager.getInstance().getCookie(call.arguments as String))

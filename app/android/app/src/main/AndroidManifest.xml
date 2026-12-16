@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Demande d'exclusion de l'optimisation de batterie, proposée quand les alertes sont actives. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- Verrou de l'application (empreinte, visage ou code du téléphone), si activé. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- Interphone : demandé seulement quand on appuie sur le micro. -->

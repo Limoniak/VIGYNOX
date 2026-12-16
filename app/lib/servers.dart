@@ -159,6 +159,7 @@ class _WatchSwitch extends StatefulWidget {
 
 class _WatchSwitchState extends State<_WatchSwitch> {
   bool? _on;
+  bool _batteryFree = true; // exclu de l'optimisation de batterie d'Android
   List<WatchStatusView> _statuses = [];
   List<SilenceView> _silences = [];
   // L'état vient du service (même processus) : relu toutes les 3 s tant que l'écran est ouvert.
@@ -182,6 +183,9 @@ class _WatchSwitchState extends State<_WatchSwitch> {
     if (!mounted) return;
     // La tuile des Réglages rapides a pu changer l'état.
     platform.invokeMethod<bool>('watching').then((v) => mounted && v != _on ? setState(() => _on = v) : null);
+    platform
+        .invokeMethod<bool>('batteryFree')
+        .then((v) => mounted && v != null && v != _batteryFree ? setState(() => _batteryFree = v) : null);
     try {
       setState(() => _statuses = watchStatuses());
     } catch (_) {} // core pas encore prêt
@@ -213,6 +217,17 @@ class _WatchSwitchState extends State<_WatchSwitch> {
             value: _on ?? false,
             onChanged: _on == null ? null : _set,
           ),
+          if (_on == true && !_batteryFree)
+            ListTile(
+              contentPadding: const EdgeInsets.only(left: 20, right: 8),
+              leading: Icon(Icons.battery_alert_outlined, color: Theme.of(context).colorScheme.error),
+              title: const Text('Économie de batterie active'),
+              subtitle: const Text('Android peut couper les alertes. Autorisez l\'app à fonctionner en arrière-plan.'),
+              trailing: TextButton(
+                onPressed: () => platform.invokeMethod('requestBatteryFree'),
+                child: const Text('Autoriser'),
+              ),
+            ),
           if (_on == true)
             for (final st in _statuses)
               ListTile(

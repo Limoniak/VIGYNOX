@@ -27,6 +27,7 @@ Android :
 - **Changer de caméra** en plein écran : touchez son nom dans la barre du haut.
 - **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
 - **Raccourcis du lanceur** : appui long sur l'icône → « Live » ou « Alertes ».
+- **Batterie** : si Android optimise l'app, l'onglet Serveurs propose de l'exclure (certains constructeurs coupent sinon les alertes).
 - **Caméra hors ligne** : notification quand une caméra activée ne transmet plus d'image (une fois par heure au plus ; canal « Caméras hors ligne », à couper dans les réglages Android). Pas d'alerte pour une caméra déjà hors ligne à la connexion.
 - **Marquer vue** depuis la notification : la review est marquée vue dans Frigate sans ouvrir l'app ;
 - **Silence d'une caméra** : bouton « Silence 1 h » dans la notification, ou depuis le direct ; silences en cours
