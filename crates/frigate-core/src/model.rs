@@ -172,6 +172,15 @@ pub struct CameraConfig {
     pub zones: BTreeMap<String, serde_json::Value>,
     #[serde(default)]
     pub ui: UiConfig,
+    #[serde(default)]
+    pub objects: ObjectsConfig,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ObjectsConfig {
+    /// Objets suivis (labels possibles des reviews).
+    #[serde(default)]
+    pub track: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

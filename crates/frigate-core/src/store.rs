@@ -119,27 +119,22 @@ impl Store {
         .bind(server_id)
         .fetch_all(&self.pool)
         .await?;
-        let list = |r: &sqlx::sqlite::SqliteRow, col: &str| -> Option<Vec<String>> {
-            r.get::<Option<String>, _>(col).and_then(|j| serde_json::from_str(&j).ok())
-        };
-        Ok(rows
-            .iter()
-            .map(|r| Rule {
-                id: r.get("id"),
-                server_id: r.get("server_id"),
-                camera: r.get("camera"),
-                labels: list(r, "labels_json"),
-                zones: list(r, "zones_json"),
-                severity: r.get("severity"),
-                min_score: r.get("min_score"),
-                quiet_from: r.get("quiet_from"),
-                quiet_to: r.get("quiet_to"),
-                days_mask: r.get("days_mask"),
-            })
-            .collect())
+        Ok(rows.iter().map(rule_from_row).collect())
+    }
+
+    /// Toutes les règles, pour l'écran de réglage.
+    pub async fn all_rules(&self) -> Result<Vec<Rule>, Error> {
+        let rows = sqlx::query("SELECT * FROM notification_rules ORDER BY id").fetch_all(&self.pool).await?;
+        Ok(rows.iter().map(rule_from_row).collect())
+    }
+
+    pub async fn delete_rule(&self, id: i64) -> Result<(), Error> {
+        sqlx::query("DELETE FROM notification_rules WHERE id = ?").bind(id).execute(&self.pool).await?;
+        Ok(())
     }
 
     pub async fn save_rule(&self, rule: &Rule) -> Result<i64, Error> {
+        rule.validate()?;
         let json = |v: &Option<Vec<String>>| v.as_ref().map(|l| serde_json::to_string(l).unwrap());
         let row = sqlx::query(
             "INSERT INTO notification_rules
@@ -232,5 +227,23 @@ impl Store {
             .await?;
         sqlx::query("DELETE FROM snoozes WHERE until <= ?").bind(now).execute(&self.pool).await?;
         Ok(())
+    }
+}
+
+fn rule_from_row(r: &sqlx::sqlite::SqliteRow) -> Rule {
+    let list = |col: &str| -> Option<Vec<String>> {
+        r.get::<Option<String>, _>(col).and_then(|j| serde_json::from_str(&j).ok())
+    };
+    Rule {
+        id: r.get("id"),
+        server_id: r.get("server_id"),
+        camera: r.get("camera"),
+        labels: list("labels_json"),
+        zones: list("zones_json"),
+        severity: r.get("severity"),
+        min_score: r.get("min_score"),
+        quiet_from: r.get("quiet_from"),
+        quiet_to: r.get("quiet_to"),
+        days_mask: r.get("days_mask"),
     }
 }

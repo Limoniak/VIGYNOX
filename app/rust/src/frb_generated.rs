@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1183638954;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -491573341;
 
 // Section: executor
 
@@ -75,6 +75,42 @@ fn wire__crate__api__core__check_server_impl(
                 transform_result_sse::<_, crate::api::core::CoreError>(
                     (move || async move {
                         let output_ok = crate::api::core::check_server(api_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__delete_rule_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "delete_rule",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_id = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok = crate::api::core::delete_rule(api_id).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -312,6 +348,41 @@ fn wire__crate__api__core__list_reviews_impl(
         },
     )
 }
+fn wire__crate__api__core__list_rules_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "list_rules",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok = crate::api::core::list_rules().await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__core__list_servers_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -413,6 +484,42 @@ fn wire__crate__api__core__review_clip_url_impl(
                 )?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__core__save_rule_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "save_rule",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_rule = <crate::api::core::RuleDto>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok = crate::api::core::save_rule(api_rule).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
         },
     )
 }
@@ -600,9 +707,13 @@ impl SseDecode for crate::api::core::CameraView {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_stream = <String>::sse_decode(deserializer);
+        let mut var_labels = <Vec<String>>::sse_decode(deserializer);
+        let mut var_zones = <Vec<String>>::sse_decode(deserializer);
         return crate::api::core::CameraView {
             name: var_name,
             stream: var_stream,
+            labels: var_labels,
+            zones: var_zones,
         };
     }
 }
@@ -727,6 +838,18 @@ impl SseDecode for Vec<crate::api::core::ReviewView> {
     }
 }
 
+impl SseDecode for Vec<crate::api::core::RuleDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::core::RuleDto>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::core::ServerView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -761,6 +884,17 @@ impl SseDecode for Option<f64> {
     }
 }
 
+impl SseDecode for Option<i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<i64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::core::SecretsInput> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -777,6 +911,17 @@ impl SseDecode for Option<u8> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u8>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<String>>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -821,6 +966,47 @@ impl SseDecode for crate::api::core::RouteDto {
             0 => crate::api::core::RouteDto::Local,
             1 => crate::api::core::RouteDto::Remote,
             _ => unreachable!("Invalid variant for RouteDto: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::core::RuleDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <i64>::sse_decode(deserializer);
+        let mut var_serverId = <Option<i64>>::sse_decode(deserializer);
+        let mut var_camera = <Option<String>>::sse_decode(deserializer);
+        let mut var_labels = <Option<Vec<String>>>::sse_decode(deserializer);
+        let mut var_zones = <Option<Vec<String>>>::sse_decode(deserializer);
+        let mut var_severity = <crate::api::core::RuleSeverityDto>::sse_decode(deserializer);
+        let mut var_minScore = <f64>::sse_decode(deserializer);
+        let mut var_quietFrom = <Option<String>>::sse_decode(deserializer);
+        let mut var_quietTo = <Option<String>>::sse_decode(deserializer);
+        let mut var_daysMask = <i64>::sse_decode(deserializer);
+        return crate::api::core::RuleDto {
+            id: var_id,
+            server_id: var_serverId,
+            camera: var_camera,
+            labels: var_labels,
+            zones: var_zones,
+            severity: var_severity,
+            min_score: var_minScore,
+            quiet_from: var_quietFrom,
+            quiet_to: var_quietTo,
+            days_mask: var_daysMask,
+        };
+    }
+}
+
+impl SseDecode for crate::api::core::RuleSeverityDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::core::RuleSeverityDto::Alert,
+            1 => crate::api::core::RuleSeverityDto::Detection,
+            2 => crate::api::core::RuleSeverityDto::Any,
+            _ => unreachable!("Invalid variant for RuleSeverityDto: {}", inner),
         };
     }
 }
@@ -940,16 +1126,19 @@ fn pde_ffi_dispatcher_primary_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         1 => wire__crate__api__core__check_server_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__core__delete_server_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__core__get_review_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__core__init_core_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__core__list_cameras_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__core__list_reviews_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__core__list_servers_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__core__save_server_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__core__delete_rule_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__core__delete_server_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__core__get_review_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__core__init_core_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__core__list_cameras_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__core__list_reviews_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__core__list_rules_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__core__list_servers_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__core__save_rule_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__core__save_server_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -962,9 +1151,9 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        9 => wire__crate__api__core__live_mp4_url_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__core__live_mp4_url_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -996,6 +1185,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::CameraView {
         [
             self.name.into_into_dart().into_dart(),
             self.stream.into_into_dart().into_dart(),
+            self.labels.into_into_dart().into_dart(),
+            self.zones.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1108,6 +1299,52 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::RouteDto {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::core::RouteDto {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::core::RouteDto> for crate::api::core::RouteDto {
     fn into_into_dart(self) -> crate::api::core::RouteDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::RuleDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.server_id.into_into_dart().into_dart(),
+            self.camera.into_into_dart().into_dart(),
+            self.labels.into_into_dart().into_dart(),
+            self.zones.into_into_dart().into_dart(),
+            self.severity.into_into_dart().into_dart(),
+            self.min_score.into_into_dart().into_dart(),
+            self.quiet_from.into_into_dart().into_dart(),
+            self.quiet_to.into_into_dart().into_dart(),
+            self.days_mask.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::core::RuleDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::RuleDto> for crate::api::core::RuleDto {
+    fn into_into_dart(self) -> crate::api::core::RuleDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::RuleSeverityDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Alert => 0.into_dart(),
+            Self::Detection => 1.into_dart(),
+            Self::Any => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::RuleSeverityDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::RuleSeverityDto>
+    for crate::api::core::RuleSeverityDto
+{
+    fn into_into_dart(self) -> crate::api::core::RuleSeverityDto {
         self
     }
 }
@@ -1257,6 +1494,8 @@ impl SseEncode for crate::api::core::CameraView {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.stream, serializer);
+        <Vec<String>>::sse_encode(self.labels, serializer);
+        <Vec<String>>::sse_encode(self.zones, serializer);
     }
 }
 
@@ -1366,6 +1605,16 @@ impl SseEncode for Vec<crate::api::core::ReviewView> {
     }
 }
 
+impl SseEncode for Vec<crate::api::core::RuleDto> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::core::RuleDto>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::core::ServerView> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1396,6 +1645,16 @@ impl SseEncode for Option<f64> {
     }
 }
 
+impl SseEncode for Option<i64> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::core::SecretsInput> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1412,6 +1671,16 @@ impl SseEncode for Option<u8> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u8>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<String>>::sse_encode(value, serializer);
         }
     }
 }
@@ -1440,6 +1709,39 @@ impl SseEncode for crate::api::core::RouteDto {
             match self {
                 crate::api::core::RouteDto::Local => 0,
                 crate::api::core::RouteDto::Remote => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::core::RuleDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.id, serializer);
+        <Option<i64>>::sse_encode(self.server_id, serializer);
+        <Option<String>>::sse_encode(self.camera, serializer);
+        <Option<Vec<String>>>::sse_encode(self.labels, serializer);
+        <Option<Vec<String>>>::sse_encode(self.zones, serializer);
+        <crate::api::core::RuleSeverityDto>::sse_encode(self.severity, serializer);
+        <f64>::sse_encode(self.min_score, serializer);
+        <Option<String>>::sse_encode(self.quiet_from, serializer);
+        <Option<String>>::sse_encode(self.quiet_to, serializer);
+        <i64>::sse_encode(self.days_mask, serializer);
+    }
+}
+
+impl SseEncode for crate::api::core::RuleSeverityDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::core::RuleSeverityDto::Alert => 0,
+                crate::api::core::RuleSeverityDto::Detection => 1,
+                crate::api::core::RuleSeverityDto::Any => 2,
                 _ => {
                     unimplemented!("");
                 }

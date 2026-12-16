@@ -676,3 +676,28 @@ async fn saved_server_survives_restart_with_encrypted_secrets() {
     core.delete_server(id).await.unwrap();
     assert!(core.store.load_secrets(id).await.unwrap().is_none(), "secrets supprimés avec le serveur");
 }
+
+#[tokio::test]
+async fn rules_round_trip_and_delete() {
+    let (store, _dir) = store().await;
+    let all = store.all_rules().await.unwrap();
+    assert_eq!(all.len(), 1, "règle par défaut");
+    let rule = Rule {
+        camera: Some("portail".into()),
+        labels: Some(vec!["person".into(), "car".into()]),
+        quiet_from: Some("22:00".into()),
+        quiet_to: Some("07:00".into()),
+        days_mask: 0b001_1111,
+        min_score: 0.7,
+        ..Rule::default()
+    };
+    let id = store.save_rule(&rule).await.unwrap();
+    let saved = store.all_rules().await.unwrap().into_iter().find(|r| r.id == id).unwrap();
+    assert_eq!(saved.labels, rule.labels);
+    assert_eq!(saved.quiet_to.as_deref(), Some("07:00"));
+    assert_eq!(saved.days_mask, 0b001_1111);
+
+    assert!(store.save_rule(&Rule { days_mask: 0, ..Rule::default() }).await.is_err(), "validée avant écriture");
+    store.delete_rule(id).await.unwrap();
+    assert_eq!(store.all_rules().await.unwrap().len(), 1);
+}

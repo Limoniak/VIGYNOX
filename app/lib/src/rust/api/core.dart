@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `open_core`, `other`, `review_view`, `run`, `unix_now`
+// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `valid_review_id`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
@@ -50,6 +50,16 @@ Future<List<ReviewView>> listReviews({
   before: before,
   limit: limit,
 );
+
+Future<List<RuleDto>> listRules() =>
+    RustLib.instance.api.crateApiCoreListRules();
+
+/// Enregistre une règle (validée par le core) ; renvoie son id.
+Future<PlatformInt64> saveRule({required RuleDto rule}) =>
+    RustLib.instance.api.crateApiCoreSaveRule(rule: rule);
+
+Future<void> deleteRule({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiCoreDeleteRule(id: id);
 
 /// Une review par son identifiant (lien d'une notification).
 Future<ReviewView> getReview({
@@ -110,10 +120,20 @@ class CameraView {
   /// Flux go2rtc pour le live.
   final String stream;
 
-  const CameraView({required this.name, required this.stream});
+  /// Objets suivis et zones : choix possibles des règles de notification.
+  final List<String> labels;
+  final List<String> zones;
+
+  const CameraView({
+    required this.name,
+    required this.stream,
+    required this.labels,
+    required this.zones,
+  });
 
   @override
-  int get hashCode => name.hashCode ^ stream.hashCode;
+  int get hashCode =>
+      name.hashCode ^ stream.hashCode ^ labels.hashCode ^ zones.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -121,7 +141,9 @@ class CameraView {
       other is CameraView &&
           runtimeType == other.runtimeType &&
           name == other.name &&
-          stream == other.stream;
+          stream == other.stream &&
+          labels == other.labels &&
+          zones == other.zones;
 }
 
 /// Erreur présentée à l'interface.
@@ -244,6 +266,72 @@ class ReviewView {
 }
 
 enum RouteDto { local, remote }
+
+/// Règle de notification. Une review est notifiée si au moins une règle l'accepte.
+/// `None` = tous (serveurs, caméra, objets, zones).
+class RuleDto {
+  /// 0 = nouvelle règle.
+  final PlatformInt64 id;
+  final PlatformInt64? serverId;
+  final String? camera;
+  final List<String>? labels;
+  final List<String>? zones;
+  final RuleSeverityDto severity;
+
+  /// 0 à 1 ; 0 = pas de minimum.
+  final double minScore;
+
+  /// `HH:MM` : pas de notification entre ces heures.
+  final String? quietFrom;
+  final String? quietTo;
+
+  /// Bit 0 = lundi … bit 6 = dimanche.
+  final PlatformInt64 daysMask;
+
+  const RuleDto({
+    required this.id,
+    this.serverId,
+    this.camera,
+    this.labels,
+    this.zones,
+    required this.severity,
+    required this.minScore,
+    this.quietFrom,
+    this.quietTo,
+    required this.daysMask,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      serverId.hashCode ^
+      camera.hashCode ^
+      labels.hashCode ^
+      zones.hashCode ^
+      severity.hashCode ^
+      minScore.hashCode ^
+      quietFrom.hashCode ^
+      quietTo.hashCode ^
+      daysMask.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuleDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          serverId == other.serverId &&
+          camera == other.camera &&
+          labels == other.labels &&
+          zones == other.zones &&
+          severity == other.severity &&
+          minScore == other.minScore &&
+          quietFrom == other.quietFrom &&
+          quietTo == other.quietTo &&
+          daysMask == other.daysMask;
+}
+
+enum RuleSeverityDto { alert, detection, any }
 
 /// Secrets saisis. Envoyés seulement quand l'utilisateur les modifie.
 class SecretsInput {

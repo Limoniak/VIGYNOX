@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'rules.dart';
 import 'src/rust/api/core.dart';
 
 const platform = MethodChannel('frigate/platform');
@@ -95,13 +96,25 @@ class _WatchSwitchState extends State<_WatchSwitch> {
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: SwitchListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        secondary: const Icon(Icons.notifications_active_outlined),
-        title: const Text('Notifications'),
-        subtitle: const Text('Alertes en direct, sans serveur push. Une notification discrète reste affichée.'),
-        value: _on ?? false,
-        onChanged: _on == null ? null : _set,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            secondary: const Icon(Icons.notifications_active_outlined),
+            title: const Text('Notifications'),
+            subtitle: const Text('Alertes en direct, sans serveur push. Une notification discrète reste affichée.'),
+            value: _on ?? false,
+            onChanged: _on == null ? null : _set,
+          ),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            leading: const Icon(Icons.rule),
+            title: const Text('Règles de notification'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RulesScreen())),
+          ),
+        ],
       ),
     );
   }

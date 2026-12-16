@@ -3,6 +3,7 @@
 
 use frigate_core::net::{AuthKind, Route, ServerSecrets, ServerSettings};
 use frigate_core::model::Severity;
+use frigate_core::notify::Rule;
 use frigate_core::{Core, Error};
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
@@ -234,6 +235,9 @@ pub struct CameraView {
     pub name: String,
     /// Flux go2rtc pour le live.
     pub stream: String,
+    /// Objets suivis et zones : choix possibles des règles de notification.
+    pub labels: Vec<String>,
+    pub zones: Vec<String>,
 }
 
 /// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
@@ -246,7 +250,12 @@ fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> Vec<CameraV
     let mut cams: Vec<_> = config.cameras.iter().filter(|(_, c)| c.enabled && c.ui.dashboard).collect();
     cams.sort_by_key(|(name, c)| (c.ui.order, *name));
     cams.into_iter()
-        .map(|(name, c)| CameraView { name: name.clone(), stream: c.default_stream(name).to_owned() })
+        .map(|(name, c)| CameraView {
+            name: name.clone(),
+            stream: c.default_stream(name).to_owned(),
+            labels: c.objects.track.clone(),
+            zones: c.zones.keys().cloned().collect(),
+        })
         .collect()
 }
 
@@ -302,6 +311,90 @@ pub async fn list_reviews(
         Ok(reviews.into_iter().map(|r| review_view(&core, server_id, r)).collect())
     })
     .await
+}
+
+pub enum RuleSeverityDto {
+    Alert,
+    Detection,
+    Any,
+}
+
+/// Règle de notification. Une review est notifiée si au moins une règle l'accepte.
+/// `None` = tous (serveurs, caméra, objets, zones).
+pub struct RuleDto {
+    /// 0 = nouvelle règle.
+    pub id: i64,
+    pub server_id: Option<i64>,
+    pub camera: Option<String>,
+    pub labels: Option<Vec<String>>,
+    pub zones: Option<Vec<String>>,
+    pub severity: RuleSeverityDto,
+    /// 0 à 1 ; 0 = pas de minimum.
+    pub min_score: f64,
+    /// `HH:MM` : pas de notification entre ces heures.
+    pub quiet_from: Option<String>,
+    pub quiet_to: Option<String>,
+    /// Bit 0 = lundi … bit 6 = dimanche.
+    pub days_mask: i64,
+}
+
+pub async fn list_rules() -> Result<Vec<RuleDto>, CoreError> {
+    let core = core()?;
+    run(async move {
+        Ok(core
+            .store
+            .all_rules()
+            .await?
+            .into_iter()
+            .map(|r| RuleDto {
+                id: r.id,
+                server_id: r.server_id,
+                camera: r.camera,
+                labels: r.labels,
+                zones: r.zones,
+                severity: match r.severity.as_str() {
+                    "detection" => RuleSeverityDto::Detection,
+                    "any" => RuleSeverityDto::Any,
+                    _ => RuleSeverityDto::Alert,
+                },
+                min_score: r.min_score,
+                quiet_from: r.quiet_from,
+                quiet_to: r.quiet_to,
+                days_mask: r.days_mask,
+            })
+            .collect())
+    })
+    .await
+}
+
+/// Enregistre une règle (validée par le core) ; renvoie son id.
+pub async fn save_rule(rule: RuleDto) -> Result<i64, CoreError> {
+    let core = core()?;
+    // Liste vide côté interface = « tous ».
+    let some = |v: Option<Vec<String>>| v.filter(|l| !l.is_empty());
+    let rule = Rule {
+        id: rule.id,
+        server_id: rule.server_id,
+        camera: rule.camera.filter(|c| !c.is_empty()),
+        labels: some(rule.labels),
+        zones: some(rule.zones),
+        severity: match rule.severity {
+            RuleSeverityDto::Alert => "alert",
+            RuleSeverityDto::Detection => "detection",
+            RuleSeverityDto::Any => "any",
+        }
+        .into(),
+        min_score: rule.min_score,
+        quiet_from: rule.quiet_from,
+        quiet_to: rule.quiet_to,
+        days_mask: rule.days_mask,
+    };
+    run(async move { core.store.save_rule(&rule).await }).await
+}
+
+pub async fn delete_rule(id: i64) -> Result<(), CoreError> {
+    let core = core()?;
+    run(async move { core.store.delete_rule(id).await }).await
 }
 
 /// Une review par son identifiant (lien d'une notification).

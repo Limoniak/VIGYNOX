@@ -64,6 +64,29 @@ impl Rule {
             && !self.in_quiet_hours(now.time())
     }
 
+    /// Refuse une règle incohérente avant écriture (elle viendrait de l'interface).
+    pub fn validate(&self) -> Result<(), Error> {
+        let bad = |m: &str| Err(Error::Config(m.into()));
+        if !matches!(self.severity.as_str(), "alert" | "detection" | "any") {
+            return bad("sévérité inconnue");
+        }
+        if !(0.0..=1.0).contains(&self.min_score) {
+            return bad("score minimum entre 0 et 1");
+        }
+        if !(1..=127).contains(&self.days_mask) {
+            return bad("au moins un jour");
+        }
+        // Une liste vide ne correspondrait à rien : « tous » s'écrit None.
+        if self.labels.as_ref().is_some_and(Vec::is_empty) || self.zones.as_ref().is_some_and(Vec::is_empty) {
+            return bad("liste vide");
+        }
+        let time_ok = |t: &Option<String>| t.as_deref().is_none_or(|v| NaiveTime::parse_from_str(v, "%H:%M").is_ok());
+        if self.quiet_from.is_some() != self.quiet_to.is_some() || !time_ok(&self.quiet_from) || !time_ok(&self.quiet_to) {
+            return bad("plage silencieuse : deux heures HH:MM");
+        }
+        Ok(())
+    }
+
     pub fn accepts_score(&self, score: Option<f64>) -> bool {
         self.min_score <= 0.0 || score.is_some_and(|s| s >= self.min_score)
     }
@@ -202,6 +225,27 @@ fn android_id(server_id: i64, review_id: &str) -> i32 {
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+
+    #[test]
+    fn validate_rejects_inconsistent_rules() {
+        assert!(Rule::default().validate().is_ok());
+        let ok_quiet = Rule { quiet_from: Some("22:00".into()), quiet_to: Some("07:00".into()), ..Rule::default() };
+        assert!(ok_quiet.validate().is_ok());
+        let bad = [
+            Rule { severity: "toutes".into(), ..Rule::default() },
+            Rule { min_score: 1.5, ..Rule::default() },
+            Rule { min_score: f64::NAN, ..Rule::default() },
+            Rule { days_mask: 0, ..Rule::default() },
+            Rule { days_mask: 128, ..Rule::default() },
+            Rule { labels: Some(vec![]), ..Rule::default() },
+            Rule { zones: Some(vec![]), ..Rule::default() },
+            Rule { quiet_from: Some("22:00".into()), ..Rule::default() },
+            Rule { quiet_from: Some("25:00".into()), quiet_to: Some("07:00".into()), ..Rule::default() },
+        ];
+        for r in bad {
+            assert!(r.validate().is_err(), "{r:?}");
+        }
+    }
 
     fn review(severity: Severity, objects: &[&str], zones: &[&str]) -> Review {
         serde_json::from_value(serde_json::json!({
