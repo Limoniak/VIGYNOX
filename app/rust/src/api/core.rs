@@ -5,16 +5,17 @@ use frigate_core::net::{AuthKind, Route, ServerSecrets, ServerSettings};
 use frigate_core::model::Severity;
 use frigate_core::{Core, Error};
 use std::future::Future;
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock};
 
-static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
+pub(crate) static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
         .expect("runtime tokio")
 });
-static CORE: OnceLock<Arc<Core>> = OnceLock::new();
+// Partagé par l'interface Flutter et le service de notifications (même processus, même .so).
+static CORE: tokio::sync::OnceCell<Arc<Core>> = tokio::sync::OnceCell::const_new();
 
 /// Erreur présentée à l'interface.
 #[derive(Debug)]
@@ -122,12 +123,17 @@ pub fn init_app() {
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
 /// Sans effet si le core est déjà ouvert (redémarrage à chaud de Flutter).
 pub async fn init_core(db_path: String, data_key: Vec<u8>) -> Result<(), CoreError> {
-    if CORE.get().is_some() {
-        return Ok(());
-    }
-    let core = run(async move { Core::open(std::path::Path::new(&db_path), &data_key).await }).await?;
-    let _ = CORE.set(core);
-    Ok(())
+    open_core(db_path, data_key).await.map(|_| ())
+}
+
+/// Ouvre le core une seule fois, même si l'interface et le service démarrent en même temps.
+pub(crate) async fn open_core(db_path: String, data_key: Vec<u8>) -> Result<Arc<Core>, CoreError> {
+    run(async move {
+        CORE.get_or_try_init(|| Core::open(std::path::Path::new(&db_path), &data_key))
+            .await
+            .cloned()
+    })
+    .await
 }
 
 pub async fn list_servers() -> Result<Vec<ServerView>, CoreError> {
@@ -210,15 +216,8 @@ pub async fn tls_fingerprint(url: String) -> Result<String, CoreError> {
     run(async move { frigate_core::net::fetch_tls_fingerprint(&url).await }).await
 }
 
-/// Changement de réseau (Wi-Fi, données mobiles, VPN) : refaire le choix local/distant.
-#[flutter_rust_bridge::frb(sync)]
-pub fn network_changed() {
-    if let Some(core) = CORE.get() {
-        core.network_changed();
-    }
-}
 
-fn core() -> Result<Arc<Core>, CoreError> {
+pub(crate) fn core() -> Result<Arc<Core>, CoreError> {
     CORE.get().cloned().ok_or_else(|| CoreError::other("core non initialisé"))
 }
 
@@ -300,27 +299,45 @@ pub async fn list_reviews(
             query.push(("before", b.to_string()));
         }
         let reviews = core.reviews(server_id, &query).await?;
-        Ok(reviews
-            .into_iter()
-            .map(|r| {
-                let meta = r.data.metadata.clone().unwrap_or_default();
-                ReviewView {
-                    thumb_url: r.thumb_url_path().map(|p| core.proxy.url(server_id, p)),
-                    labels: r.labels().into_iter().map(str::to_owned).collect(),
-                    alert: r.severity == Severity::Alert,
-                    id: r.id,
-                    camera: r.camera,
-                    start_time: r.start_time,
-                    end_time: r.end_time,
-                    zones: r.data.zones,
-                    title: meta.title,
-                    summary: meta.short_summary,
-                    threat_level: meta.potential_threat_level,
-                }
-            })
-            .collect())
+        Ok(reviews.into_iter().map(|r| review_view(&core, server_id, r)).collect())
     })
     .await
+}
+
+/// Une review par son identifiant (lien d'une notification).
+pub async fn get_review(server_id: i64, review_id: String) -> Result<ReviewView, CoreError> {
+    // Le lien peut venir d'une autre app : l'id ne doit pas pouvoir changer le chemin.
+    if !valid_review_id(&review_id) {
+        return Err(CoreError { kind: CoreErrorKind::Invalid, message: "identifiant de review invalide".into() });
+    }
+    let core = core()?;
+    run(async move {
+        let r = core.conn(server_id)?.get_json(&format!("/api/review/{review_id}")).await?;
+        Ok(review_view(&core, server_id, r))
+    })
+    .await
+}
+
+/// Ids Frigate : `1718000000.5-abc123`. Rien qui puisse sortir de `/api/review/`.
+fn valid_review_id(id: &str) -> bool {
+    !id.is_empty() && id != "." && id != ".." && id.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+}
+
+fn review_view(core: &Core, server_id: i64, r: frigate_core::model::Review) -> ReviewView {
+    let meta = r.data.metadata.clone().unwrap_or_default();
+    ReviewView {
+        thumb_url: r.thumb_url_path().map(|p| core.proxy.url(server_id, p)),
+        labels: r.labels().into_iter().map(str::to_owned).collect(),
+        alert: r.severity == Severity::Alert,
+        id: r.id,
+        camera: r.camera,
+        start_time: r.start_time,
+        end_time: r.end_time,
+        zones: r.data.zones,
+        title: meta.title,
+        summary: meta.short_summary,
+        threat_level: meta.potential_threat_level,
+    }
 }
 
 /// URL locale du clip HLS d'une review, avec quelques secondes avant et après.
@@ -346,6 +363,14 @@ fn unix_now() -> f64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn review_id_validation() {
+        assert!(super::valid_review_id("1718000000.5-xyz"));
+        for bad in ["", ".", "..", "../config", "a/b", "a?b=1", "a%2f", "é"] {
+            assert!(!super::valid_review_id(bad), "{bad}");
+        }
+    }
+
     #[test]
     fn clip_path_pads_and_handles_ongoing() {
         assert_eq!(super::clip_path("cour", 1000.4, Some(1010.0), 5000.0), "/vod/cour/start/996/end/1014/master.m3u8");

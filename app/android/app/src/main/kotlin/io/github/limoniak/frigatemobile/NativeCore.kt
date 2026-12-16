@@ -1,0 +1,20 @@
+package io.github.limoniak.frigatemobile
+
+import android.content.Context
+import androidx.annotation.Keep
+import java.io.File
+
+/** Appels directs au core Rust, pour le service (pas de moteur Flutter). */
+@Keep
+object NativeCore {
+    init {
+        System.loadLibrary("rust_lib_frigate_mobile")
+    }
+
+    fun dbPath(ctx: Context): String = File(ctx.noBackupFilesDir, "frigate.db").path
+
+    /** Renvoie null si tout va bien, sinon le message d'erreur. */
+    external fun start(dbPath: String, dataKey: ByteArray, notifier: Notifier): String?
+    external fun stop()
+    external fun networkChanged()
+}

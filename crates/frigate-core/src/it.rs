@@ -152,8 +152,7 @@ async fn notifies_once_then_updates_with_genai() {
         .mount(&local)
         .await;
     let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
-    let (store, _dir) = store().await;
-    store.save_rule(&Rule::default()).await.unwrap();
+    let (store, _dir) = store().await; // base neuve : seule la règle par défaut (alertes)
     let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
 
     let n = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 10.0, now).await.unwrap().unwrap();
@@ -195,9 +194,10 @@ async fn min_score_queries_events() {
     let (store, _dir) = store().await;
     let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
 
-    store.save_rule(&Rule { min_score: 0.8, ..Rule::default() }).await.unwrap();
+    // id 1 : la règle par défaut créée par la migration.
+    store.save_rule(&Rule { id: 1, min_score: 0.8, ..Rule::default() }).await.unwrap();
     assert!(notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 1.0, now).await.unwrap().is_none());
-    store.save_rule(&Rule { min_score: 0.6, ..Rule::default() }).await.unwrap();
+    store.save_rule(&Rule { id: 1, min_score: 0.6, ..Rule::default() }).await.unwrap();
     assert!(notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 2.0, now).await.unwrap().is_some());
 }
 

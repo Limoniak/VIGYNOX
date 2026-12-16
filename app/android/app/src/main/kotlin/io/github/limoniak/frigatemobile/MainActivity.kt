@@ -1,45 +1,84 @@
 package io.github.limoniak.frigatemobile
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
-import android.net.NetworkCapabilities
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private companion object {
+        const val REQ_NOTIFICATIONS = 1
+    }
+
     private var channel: MethodChannel? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var pendingWatch: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         val ch = MethodChannel(engine.dartExecutor.binaryMessenger, "frigate/platform")
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
-                // Clé des secrets et dossier de la base (exclu des sauvegardes).
+                // Clé des secrets, base (exclue des sauvegardes) et lien d'ouverture éventuel.
                 "bootstrap" -> result.success(
-                    mapOf("dataKey" to KeyVault.dataKey(this), "dir" to noBackupFilesDir.absolutePath)
+                    mapOf(
+                        "dataKey" to KeyVault.dataKey(this),
+                        "dbPath" to NativeCore.dbPath(this),
+                        "link" to intent?.dataString,
+                    )
                 )
+                "watching" -> result.success(WatchService.isOn(this))
+                "setWatching" -> setWatching(call.arguments as Boolean, result)
                 else -> result.notImplemented()
             }
         }
         channel = ch
         watchNetwork()
+        WatchService.sync(this) // relance le service s'il a été arrêté
     }
 
-    /** Prévient le core à chaque changement de réseau : il refait le choix local/distant. */
+    private fun setWatching(on: Boolean, result: MethodChannel.Result) {
+        val needsPermission = on && Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (!needsPermission) {
+            WatchService.setOn(this, on)
+            return result.success(on)
+        }
+        pendingWatch?.success(false)
+        pendingWatch = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_NOTIFICATIONS) return
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (granted) WatchService.setOn(this, true)
+        pendingWatch?.success(granted)
+        pendingWatch = null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.dataString?.let { channel?.invokeMethod("openLink", it) }
+    }
+
+    /** Changement de réseau par défaut (Wi-Fi ↔ mobile) : le core refait le choix local/distant. */
     private fun watchNetwork() {
         val cm = getSystemService(ConnectivityManager::class.java)
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = notifyChange()
-            override fun onLost(network: Network) = notifyChange()
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = notifyChange()
+            override fun onAvailable(network: Network) = NativeCore.networkChanged()
+            override fun onLost(network: Network) = NativeCore.networkChanged()
         }
         cm.registerDefaultNetworkCallback(cb)
         networkCallback = cb
     }
-
-    private fun notifyChange() = runOnUiThread { channel?.invokeMethod("networkChanged", null) }
 
     override fun onDestroy() {
         networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }

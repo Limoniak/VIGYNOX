@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 474817948;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1183638954;
 
 // Section: executor
 
@@ -111,6 +111,44 @@ fn wire__crate__api__core__delete_server_impl(
                 transform_result_sse::<_, crate::api::core::CoreError>(
                     (move || async move {
                         let output_ok = crate::api::core::delete_server(api_id).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__core__get_review_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "get_review",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server_id = <i64>::sse_decode(&mut deserializer);
+            let api_review_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::core::get_review(api_server_id, api_review_id).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -335,37 +373,6 @@ fn wire__crate__api__core__live_mp4_url_impl(
             deserializer.end();
             transform_result_sse::<_, crate::api::core::CoreError>((move || {
                 let output_ok = crate::api::core::live_mp4_url(api_server_id, api_stream)?;
-                std::result::Result::Ok(output_ok)
-            })())
-        },
-    )
-}
-fn wire__crate__api__core__network_changed_impl(
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "network_changed",
-            port: None,
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            deserializer.end();
-            transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>({
-                    crate::api::core::network_changed();
-                })?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -934,11 +941,12 @@ fn pde_ffi_dispatcher_primary_impl(
     match func_id {
         1 => wire__crate__api__core__check_server_impl(port, ptr, rust_vec_len, data_len),
         2 => wire__crate__api__core__delete_server_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__core__init_core_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__core__list_cameras_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__core__list_reviews_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__core__list_servers_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__core__get_review_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__core__init_app_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__core__init_core_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__core__list_cameras_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__core__list_reviews_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__core__list_servers_impl(port, ptr, rust_vec_len, data_len),
         11 => wire__crate__api__core__save_server_impl(port, ptr, rust_vec_len, data_len),
         13 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
@@ -954,8 +962,7 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        8 => wire__crate__api__core__live_mp4_url_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__core__network_changed_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__core__live_mp4_url_impl(ptr, rust_vec_len, data_len),
         10 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
         12 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),

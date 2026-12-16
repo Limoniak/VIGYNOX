@@ -1,6 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/rust/api/core.dart';
+
+const platform = MethodChannel('frigate/platform');
 
 String describeError(Object e) {
   if (e is! CoreError) return 'Erreur inattendue : $e';
@@ -52,9 +55,53 @@ class _ServersScreenState extends State<ServersScreen> {
           }
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-            children: [for (final s in list) _ServerCard(server: s, onTap: () => _edit(s))],
+            children: [const _WatchSwitch(), for (final s in list) _ServerCard(server: s, onTap: () => _edit(s))],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Surveillance en arrière-plan : service Android qui reçoit les alertes en direct.
+class _WatchSwitch extends StatefulWidget {
+  const _WatchSwitch();
+
+  @override
+  State<_WatchSwitch> createState() => _WatchSwitchState();
+}
+
+class _WatchSwitchState extends State<_WatchSwitch> {
+  bool? _on;
+
+  @override
+  void initState() {
+    super.initState();
+    platform.invokeMethod<bool>('watching').then((v) => mounted ? setState(() => _on = v) : null);
+  }
+
+  Future<void> _set(bool on) async {
+    final now = await platform.invokeMethod<bool>('setWatching', on) ?? false;
+    if (!mounted) return;
+    setState(() => _on = now);
+    if (on && !now) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Autorisez les notifications dans les réglages Android.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: SwitchListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        secondary: const Icon(Icons.notifications_active_outlined),
+        title: const Text('Notifications'),
+        subtitle: const Text('Alertes en direct, sans serveur push. Une notification discrète reste affichée.'),
+        value: _on ?? false,
+        onChanged: _on == null ? null : _set,
       ),
     );
   }

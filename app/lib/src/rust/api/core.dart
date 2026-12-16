@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `other`, `run`, `unix_now`
+// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `open_core`, `other`, `review_view`, `run`, `unix_now`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
@@ -32,9 +32,6 @@ Future<ServerStatus> checkServer({required PlatformInt64 id}) =>
 Future<String> tlsFingerprint({required String url}) =>
     RustLib.instance.api.crateApiCoreTlsFingerprint(url: url);
 
-/// Changement de réseau (Wi-Fi, données mobiles, VPN) : refaire le choix local/distant.
-void networkChanged() => RustLib.instance.api.crateApiCoreNetworkChanged();
-
 /// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
 Future<List<CameraView>> listCameras({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiCoreListCameras(serverId: serverId);
@@ -52,6 +49,15 @@ Future<List<ReviewView>> listReviews({
   camera: camera,
   before: before,
   limit: limit,
+);
+
+/// Une review par son identifiant (lien d'une notification).
+Future<ReviewView> getReview({
+  required PlatformInt64 serverId,
+  required String reviewId,
+}) => RustLib.instance.api.crateApiCoreGetReview(
+  serverId: serverId,
+  reviewId: reviewId,
 );
 
 /// URL locale du clip HLS d'une review, avec quelques secondes avant et après.

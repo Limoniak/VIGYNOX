@@ -20,7 +20,7 @@ cargo clippy --all-targets
 APK (Flutter, SDK et NDK Android installés) :
 
 ```bash
-cd app && flutter build apk --target-platform android-arm64,android-x64
+cd app && flutter build apk --release   # toutes les architectures, core Rust compris
 ```
 
 ## Secrets
@@ -28,6 +28,13 @@ cd app && flutter build apk --target-platform android-arm64,android-x64
 Mots de passe, en-têtes Pangolin et cookies SSO sont chiffrés (AES-256-GCM) dans la base SQLite par le core.
 La clé de chiffrement est elle-même chiffrée par une clé du Keystore Android, non exportable.
 La base et la clé sont exclues des sauvegardes : après une restauration, les serveurs sont à ressaisir.
+
+## Notifications
+
+Interrupteur « Notifications » dans l'onglet Serveurs. Il démarre un service Android au premier plan
+(`specialUse`) qui garde le WebSocket de Frigate ouvert et affiche les alertes, sans serveur push.
+Il redémarre seul après un reboot ou une mise à jour. Règle par défaut : toutes les alertes de tous les serveurs.
+Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » lance la vidéo.
 
 ## Points vérifiés dans le code source de Frigate (branche dev, déc. 2026)
 

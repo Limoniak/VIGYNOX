@@ -11,19 +11,21 @@ import 'src/rust/api/core.dart' as core;
 import 'src/rust/api/core.dart' show ServerView;
 import 'src/rust/frb_generated.dart';
 
-const platform = MethodChannel('frigate/platform');
+/// Lien frigate://… reçu d'une notification, en attente d'être traité par la coquille.
+final pendingLink = ValueNotifier<String?>(null);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   // Clé des secrets : gardée par le Keystore Android, jamais écrite en clair.
-  final boot = (await platform.invokeMapMethod<String, Object>('bootstrap'))!;
+  final boot = (await platform.invokeMapMethod<String, Object?>('bootstrap'))!;
   await core.initCore(
-    dbPath: '${boot['dir']}/frigate.db',
+    dbPath: boot['dbPath']! as String,
     dataKey: boot['dataKey']! as Uint8List,
   );
+  pendingLink.value = boot['link'] as String?;
   platform.setMethodCallHandler((call) async {
-    if (call.method == 'networkChanged') core.networkChanged();
+    if (call.method == 'openLink') pendingLink.value = call.arguments as String;
   });
   runApp(const FrigateApp());
 }
@@ -89,7 +91,40 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    _loadServers();
+    pendingLink.addListener(_openLink);
+    _loadServers().then((_) => _openLink());
+  }
+
+  @override
+  void dispose() {
+    pendingLink.removeListener(_openLink);
+    super.dispose();
+  }
+
+  /// `frigate://review/<serveur>/<review>[?clip=1]`, `frigate://review`, `frigate://server/<id>`.
+  Future<void> _openLink() async {
+    final link = pendingLink.value;
+    if (link == null || !mounted) return;
+    pendingLink.value = null;
+    final uri = Uri.tryParse(link);
+    if (uri == null || uri.scheme != 'frigate') return;
+    final segs = uri.pathSegments;
+    if (uri.host == 'server') return setState(() => _tab = 2);
+    if (uri.host != 'review') return;
+    await _loadServers();
+    final server = _servers.where((s) => s.id.toString() == segs.firstOrNull).firstOrNull;
+    setState(() {
+      _tab = 1;
+      if (server != null) _server = server;
+    });
+    if (server == null || segs.length < 2 || uri.queryParameters['clip'] != '1') return;
+    try {
+      final review = await core.getReview(serverId: server.id, reviewId: segs[1]);
+      if (!mounted) return;
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClipPlayerScreen(server: server, review: review)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+    }
   }
 
   Future<void> _loadServers() async {
