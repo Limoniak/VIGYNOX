@@ -40,6 +40,7 @@ class _HealthScreenState extends State<HealthScreen> {
   Future<HealthView>? _health;
   // Null tant que rien n'est chargé ou si le compte n'y a pas droit (admin seulement).
   StatsHistory? _history;
+  List<CameraStorage>? _perCamera; // idem : admin seulement
   late final Timer _timer = Timer.periodic(const Duration(seconds: 15), (_) {
     if (widget.visible && mounted) setState(_load);
   });
@@ -54,7 +55,7 @@ class _HealthScreenState extends State<HealthScreen> {
   @override
   void didUpdateWidget(HealthScreen old) {
     super.didUpdateWidget(old);
-    if (widget.server?.id != old.server?.id) _history = null;
+    if (widget.server?.id != old.server?.id) _history = _perCamera = null;
     if (widget.server?.id != old.server?.id || (widget.visible && !old.visible)) _load();
   }
 
@@ -74,6 +75,14 @@ class _HealthScreenState extends State<HealthScreen> {
       },
       onError: (_) {
         if (mounted) setState(() => _history = null);
+      },
+    );
+    cameraStorage(serverId: s.id).then(
+      (c) {
+        if (mounted && widget.server?.id == s.id) setState(() => _perCamera = c);
+      },
+      onError: (_) {
+        if (mounted) setState(() => _perCamera = null);
       },
     );
   }
@@ -249,6 +258,26 @@ class _HealthScreenState extends State<HealthScreen> {
                   ],
                 ),
               ),
+            if (_perCamera case final cams? when cams.any((c) => c.usedMb > 0))
+              for (final c in cams.where((c) => c.usedMb > 0))
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.videocam_outlined),
+                  title: Text(c.name),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: (c.percent / 100).clamp(0, 1),
+                        borderRadius: BorderRadius.circular(4),
+                        semanticsLabel: 'Part du disque',
+                      ),
+                      const SizedBox(height: 4),
+                      Text('${sizeLabel(c.usedMb)} · ${sizeLabel(c.bandwidthMbH)} par heure'),
+                    ],
+                  ),
+                ),
           ]),
         ],
       ],

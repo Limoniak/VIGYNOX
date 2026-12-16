@@ -143,6 +143,10 @@ Map<String, Object> frigateApi(double now) {
     '/api/review/activity/motion': [
       for (var i = 0; i < 20; i++) {'start_time': now - 1200 + i * 60, 'motion': (i * 7) % 50, 'camera': 'porte,cour'},
     ],
+    '/api/recordings/storage': {
+      'porte': {'usage': 2048.0, 'bandwidth': 300.0, 'usage_percent': 20.0},
+      'cour': {'usage': 0, 'bandwidth': 0},
+    },
     '/api/exports': [
       {
         'id': 'porte_x1',
@@ -276,6 +280,9 @@ void main() {
     expect(find.text('Hors ligne : cour'), findsOneWidget, reason: 'garage est désactivée, pas en panne');
     expect(find.text('désactivée'), findsOneWidget);
     expect(find.textContaining('Historique'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -2000));
+    await settle(tester);
+    expect(find.text('2,0 Go · 300 Mo par heure'), findsOneWidget, reason: 'stockage par caméra');
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

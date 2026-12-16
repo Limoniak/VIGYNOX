@@ -68,6 +68,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CameraHealth dco_decode_camera_health(dynamic raw);
 
   @protected
+  CameraStorage dco_decode_camera_storage(dynamic raw);
+
+  @protected
   CameraView dco_decode_camera_view(dynamic raw);
 
   @protected
@@ -138,6 +141,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CameraHealth> dco_decode_list_camera_health(dynamic raw);
+
+  @protected
+  List<CameraStorage> dco_decode_list_camera_storage(dynamic raw);
 
   @protected
   List<CameraView> dco_decode_list_camera_view(dynamic raw);
@@ -385,6 +391,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CameraHealth sse_decode_camera_health(SseDeserializer deserializer);
 
   @protected
+  CameraStorage sse_decode_camera_storage(SseDeserializer deserializer);
+
+  @protected
   CameraView sse_decode_camera_view(SseDeserializer deserializer);
 
   @protected
@@ -459,6 +468,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<CameraHealth> sse_decode_list_camera_health(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CameraStorage> sse_decode_list_camera_storage(
     SseDeserializer deserializer,
   );
 
@@ -745,6 +759,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_camera_health(CameraHealth self, SseSerializer serializer);
 
   @protected
+  void sse_encode_camera_storage(CameraStorage self, SseSerializer serializer);
+
+  @protected
   void sse_encode_camera_view(CameraView self, SseSerializer serializer);
 
   @protected
@@ -834,6 +851,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_camera_health(
     List<CameraHealth> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_camera_storage(
+    List<CameraStorage> self,
     SseSerializer serializer,
   );
 

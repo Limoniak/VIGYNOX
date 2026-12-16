@@ -651,6 +651,42 @@ fn history_view(points: &[serde_json::Value]) -> StatsHistory {
     }
 }
 
+pub struct CameraStorage {
+    pub name: String,
+    /// Mio d'enregistrements.
+    pub used_mb: f64,
+    /// Part du disque des enregistrements.
+    pub percent: f64,
+    /// Mio par heure.
+    pub bandwidth_mb_h: f64,
+}
+
+/// Place prise par chaque caméra (`/api/recordings/storage`, administrateurs), la plus gourmande d'abord.
+pub async fn camera_storage(server_id: i64) -> Result<Vec<CameraStorage>, CoreError> {
+    let core = core()?;
+    run(async move {
+        let v: serde_json::Value = core.conn(server_id)?.get_json("/api/recordings/storage").await?;
+        Ok(camera_storage_view(&v))
+    })
+    .await
+}
+
+fn camera_storage_view(v: &serde_json::Value) -> Vec<CameraStorage> {
+    let mut out: Vec<CameraStorage> = v
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, c)| CameraStorage {
+            name: name.clone(),
+            used_mb: c["usage"].as_f64().unwrap_or(0.0),
+            percent: c["usage_percent"].as_f64().unwrap_or(0.0),
+            bandwidth_mb_h: c["bandwidth"].as_f64().unwrap_or(0.0),
+        })
+        .collect();
+    out.sort_by(|a, b| b.used_mb.total_cmp(&a.used_mb));
+    out
+}
+
 /// Alertes des dernières 24 h pas encore vues par ce compte (`/api/review/summary`).
 pub async fn unreviewed_alerts(server_id: i64) -> Result<u32, CoreError> {
     let core = core()?;
@@ -858,6 +894,20 @@ mod tests {
         let new = super::merge_secrets(old, true, None, vec![], None).unwrap();
         assert!(new.remote_headers.is_empty());
         assert_eq!(new.sso_cookies, None);
+    }
+
+    #[test]
+    fn camera_storage_biggest_first() {
+        let v = serde_json::json!({
+            "cour": {"usage": 100.0, "bandwidth": 12.5, "usage_percent": 10.0},
+            "porte": {"usage": 400.0, "bandwidth": 50.0, "usage_percent": 40.0},
+            "garage": {"usage": 0, "bandwidth": 0}
+        });
+        let got = super::camera_storage_view(&v);
+        let names: Vec<_> = got.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["porte", "cour", "garage"]);
+        assert_eq!(got[0].bandwidth_mb_h, 50.0);
+        assert_eq!(got[2].percent, 0.0);
     }
 
     #[test]
