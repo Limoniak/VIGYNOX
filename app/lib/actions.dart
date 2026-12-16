@@ -92,6 +92,43 @@ Future<String?> chooseName(BuildContext context, String title, List<String> opti
   );
 }
 
+/// Saisie d'un texte (une ligne ou plusieurs). Rend le texte, éventuellement vide, ou null si annulé.
+Future<String?> editText(
+  BuildContext context,
+  String title,
+  String initial, {
+  String? label,
+  int maxLines = 1,
+  int? maxLength,
+  String action = 'Enregistrer',
+}) async {
+  final field = TextEditingController(text: initial);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 400,
+        child: TextField(
+          controller: field,
+          autofocus: true,
+          minLines: 1,
+          maxLines: maxLines,
+          maxLength: maxLength,
+          decoration: InputDecoration(labelText: label),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
+      ],
+    ),
+  );
+  final text = field.text.trim();
+  field.dispose();
+  return ok == true ? text : null;
+}
+
 /// Grille de petites images ; `onTap` reçoit l'index.
 class ImageGrid extends StatelessWidget {
   const ImageGrid({super.key, required this.urls, required this.onTap, this.captions});

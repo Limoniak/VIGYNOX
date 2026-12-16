@@ -723,6 +723,12 @@ async fn rules_round_trip_and_delete() {
     assert_eq!(saved.labels, rule.labels);
     assert_eq!(saved.quiet_to.as_deref(), Some("07:00"));
     assert_eq!(saved.days_mask, 0b001_1111);
+    assert!(saved.enabled);
+
+    // Désactivée : gardée, mais plus utilisée pour notifier.
+    store.save_rule(&Rule { id, enabled: false, ..saved }).await.unwrap();
+    assert!(!store.all_rules().await.unwrap().into_iter().find(|r| r.id == id).unwrap().enabled);
+    assert!(store.rules_for(1).await.unwrap().iter().all(|r| r.id != id));
 
     assert!(store.save_rule(&Rule { days_mask: 0, ..Rule::default() }).await.is_err(), "validée avant écriture");
     store.delete_rule(id).await.unwrap();
@@ -868,4 +874,31 @@ async fn classification_wizard_creates_files_and_trains_state_model() {
     // Une classe inconnue est refusée avant tout appel.
     let bad = [("a.webp".to_string(), "none".to_string())];
     assert!(create_model(&conn, &model, &bad).await.is_err());
+}
+
+#[tokio::test]
+async fn config_save_sends_yaml_and_reports_frigate_message() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/config/save"))
+        .and(wiremock::matchers::query_param("save_option", "saveonly"))
+        .and(wiremock::matchers::body_string("mqtt:\n  enabled: false\n"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "success": true })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/config/save"))
+        .and(wiremock::matchers::query_param("save_option", "restart"))
+        .respond_with(
+            ResponseTemplate::new(400)
+                .set_body_json(serde_json::json!({ "success": false, "message": "Line 3: cameras - Field required" })),
+        )
+        .mount(&server)
+        .await;
+    let conn = ServerConn::build(&settings(Some(server.uri()), None, AuthKind::None), &secrets()).unwrap();
+    conn.set_route(Route::Local);
+    conn.save_config("mqtt:\n  enabled: false\n", false).await.unwrap();
+    let err = conn.save_config("x", true).await.unwrap_err();
+    assert!(matches!(&err, Error::Rejected(m) if m == "Line 3: cameras - Field required"), "{err:?}");
 }

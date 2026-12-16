@@ -234,6 +234,8 @@ impl ServerConn {
                     reprobed = true;
                 }
                 Err(e) => return Err(e.into()),
+                // Requête refusée par Frigate : son message (config invalide, GenAI absent…) est utile à l'écran.
+                Ok(resp) if resp.status() == StatusCode::BAD_REQUEST => return Err(rejected(resp).await),
                 Ok(resp) => match classify(route, resp) {
                     Err(Error::Unauthorized { .. }) if self.login.is_some() && !relogged => {
                         self.login(route, gen_before).await?;
@@ -464,6 +466,16 @@ fn classify(route: Route, resp: Response) -> Result<Response, Error> {
         return Err(Error::Http(status.as_u16()));
     }
     Ok(resp)
+}
+
+/// Message d'un refus 400 de Frigate (`message` ou `error`), tronqué ; sinon `Http(400)`.
+async fn rejected(resp: Response) -> Error {
+    let body = read_limited(resp, 64 << 10).await.unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+    match v["message"].as_str().or(v["error"].as_str()) {
+        Some(m) if !m.trim().is_empty() => Error::Rejected(m.trim().chars().take(2000).collect()),
+        _ => Error::Http(400),
+    }
 }
 
 pub(crate) async fn read_limited(mut resp: Response, max: usize) -> Result<Vec<u8>, Error> {

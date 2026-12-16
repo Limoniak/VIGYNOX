@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
+import 'config_editor.dart';
 import 'src/rust/api/control.dart';
 
 import 'servers.dart' show describeError;
@@ -71,6 +72,14 @@ class _HealthScreenState extends State<HealthScreen> {
       appBar: AppBar(
         title: widget.title,
         actions: [
+          if (widget.server != null)
+            IconButton(
+              tooltip: 'Configuration de Frigate',
+              icon: const Icon(Icons.code),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => ConfigEditorScreen(server: widget.server!))),
+            ),
           if (widget.server != null)
             IconButton(
               tooltip: 'Redémarrer Frigate',

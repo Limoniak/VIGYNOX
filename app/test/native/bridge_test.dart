@@ -60,7 +60,15 @@ void main() {
 
     // Port 5000 refusé côté core aussi (http).
     await expectLater(
-      saveServer(input: ServerInput(id: id, name: 'x', localUrl: 'http://192.168.1.10:5000', authKind: AuthKindDto.none, remoteHeaders: const [])),
+      saveServer(
+        input: ServerInput(
+          id: id,
+          name: 'x',
+          localUrl: 'http://192.168.1.10:5000',
+          authKind: AuthKindDto.none,
+          remoteHeaders: const [],
+        ),
+      ),
       throwsA(isA<CoreError>().having((e) => e.kind, 'kind', CoreErrorKind.invalid)),
     );
 
@@ -73,13 +81,22 @@ void main() {
     final initial = await listRules();
     expect(initial, hasLength(1), reason: 'règle par défaut');
     final id = await saveRule(
-      rule: const RuleDto(id: 0, labels: ['person'], severity: RuleSeverityDto.any, minScore: 0.5, quietFrom: '22:00', quietTo: '07:00', daysMask: 31),
+      rule: const RuleDto(
+        id: 0,
+        labels: ['person'],
+        severity: RuleSeverityDto.any,
+        minScore: 0.5,
+        quietFrom: '22:00',
+        quietTo: '07:00',
+        daysMask: 31,
+        enabled: true,
+      ),
     );
     final saved = (await listRules()).firstWhere((r) => r.id == id);
     expect(saved.labels, ['person']);
     expect(saved.severity, RuleSeverityDto.any);
     await expectLater(
-      saveRule(rule: const RuleDto(id: 0, severity: RuleSeverityDto.alert, minScore: 0, daysMask: 0)),
+      saveRule(rule: const RuleDto(id: 0, severity: RuleSeverityDto.alert, minScore: 0, daysMask: 0, enabled: true)),
       throwsA(isA<CoreError>()),
     );
     await deleteRule(id: id);

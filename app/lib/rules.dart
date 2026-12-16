@@ -12,7 +12,10 @@ String daysLabel(int mask) => switch (mask) {
   _allDays => 'tous les jours',
   0x1F => 'lun–ven',
   0x60 => 'week-end',
-  _ => [for (var i = 0; i < 7; i++) if (mask & (1 << i) != 0) _dayShort[i]].join(', '),
+  _ => [
+    for (var i = 0; i < 7; i++)
+      if (mask & (1 << i) != 0) _dayShort[i],
+  ].join(', '),
 };
 
 /// Résumé d'une règle en une ligne, pour la liste.
@@ -49,7 +52,9 @@ class _RulesScreenState extends State<RulesScreen> {
 
   Future<void> _edit(List<ServerView> servers, [RuleDto? rule]) async {
     final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => RuleForm(rule: rule, servers: servers)),
+      MaterialPageRoute(
+        builder: (_) => RuleForm(rule: rule, servers: servers),
+      ),
     );
     if (saved == true && mounted) setState(() => _data = _load());
   }
@@ -79,6 +84,30 @@ class _RulesScreenState extends State<RulesScreen> {
     );
   }
 
+  /// Active ou met en pause une règle sans la supprimer.
+  Future<void> _toggle(RuleDto r, bool enabled) async {
+    try {
+      await saveRule(
+        rule: RuleDto(
+          id: r.id,
+          serverId: r.serverId,
+          camera: r.camera,
+          labels: r.labels,
+          zones: r.zones,
+          severity: r.severity,
+          minScore: r.minScore,
+          quietFrom: r.quietFrom,
+          quietTo: r.quietTo,
+          daysMask: r.daysMask,
+          enabled: enabled,
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+    }
+    if (mounted) setState(() => _data = _load());
+  }
+
   Widget _list(List<RuleDto> rules, List<ServerView> servers) {
     final names = {for (final s in servers) s.id: s.name};
     final colors = Theme.of(context).colorScheme;
@@ -105,10 +134,11 @@ class _RulesScreenState extends State<RulesScreen> {
             margin: const EdgeInsets.only(bottom: 12),
             clipBehavior: Clip.antiAlias,
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              leading: const Icon(Icons.rule),
-              title: Text(ruleSummary(r, names)),
+              contentPadding: const EdgeInsets.only(left: 20, right: 8, top: 8, bottom: 8),
+              leading: Icon(r.enabled ? Icons.rule : Icons.notifications_paused_outlined),
+              title: Text(ruleSummary(r, names), style: r.enabled ? null : TextStyle(color: colors.onSurfaceVariant)),
               onTap: () => _edit(servers, r),
+              trailing: Switch(value: r.enabled, onChanged: (v) => _toggle(r, v)),
             ),
           ),
       ],
@@ -153,13 +183,15 @@ class _RuleFormState extends State<RuleForm> {
   }
 
   Future<void> _loadCameras() async {
-    final entries = await Future.wait(widget.servers.map((s) async {
-      try {
-        return MapEntry(s.id, await listCameras(serverId: s.id));
-      } catch (_) {
-        return MapEntry(s.id, <CameraView>[]); // serveur injoignable : pas de suggestions
-      }
-    }));
+    final entries = await Future.wait(
+      widget.servers.map((s) async {
+        try {
+          return MapEntry(s.id, await listCameras(serverId: s.id));
+        } catch (_) {
+          return MapEntry(s.id, <CameraView>[]); // serveur injoignable : pas de suggestions
+        }
+      }),
+    );
     if (mounted) setState(() => _cameras = Map.fromEntries(entries));
   }
 
@@ -185,6 +217,7 @@ class _RuleFormState extends State<RuleForm> {
           quietFrom: _quietFrom == null ? null : _fmt(_quietFrom!),
           quietTo: _quietTo == null ? null : _fmt(_quietTo!),
           daysMask: _days,
+          enabled: widget.rule?.enabled ?? true,
         ),
       );
       if (mounted) Navigator.pop(context, true);

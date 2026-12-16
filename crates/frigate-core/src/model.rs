@@ -237,6 +237,9 @@ pub struct Export {
     pub thumb_path: String,
     #[serde(default)]
     pub in_progress: bool,
+    /// Dossier (« case ») de l'export ; clé selon la sérialisation peewee (à vérifier).
+    #[serde(default, alias = "export_case_id")]
+    pub export_case: Option<String>,
 }
 
 /// `/api/<camera>/recordings/summary` : jours les plus récents d'abord.

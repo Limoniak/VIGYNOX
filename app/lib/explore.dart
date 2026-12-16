@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
+import 'chat.dart';
 import 'classification.dart';
 import 'faces.dart';
 import 'player.dart';
 import 'review.dart';
 import 'servers.dart' show describeError;
+import 'src/rust/api/admin.dart';
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -77,7 +79,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
               tooltip: 'Plus',
               onSelected: (i) => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => i == 0 ? FaceLibraryScreen(server: server) : ClassificationScreen(server: server),
+                  builder: (_) => switch (i) {
+                    0 => FaceLibraryScreen(server: server),
+                    1 => ClassificationScreen(server: server),
+                    _ => ChatScreen(server: server),
+                  },
                 ),
               ),
               itemBuilder: (_) => const [
@@ -88,6 +94,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 PopupMenuItem(
                   value: 1,
                   child: ListTile(leading: Icon(Icons.category_outlined), title: Text('Classification')),
+                ),
+                PopupMenuItem(
+                  value: 2,
+                  child: ListTile(leading: Icon(Icons.forum_outlined), title: Text('Chat IA')),
                 ),
               ],
             ),
@@ -310,22 +320,75 @@ class _EventTile extends StatelessWidget {
 }
 
 /// Un objet suivi : capture, score, zones, description GenAI, clip, objets semblables.
-class EventScreen extends StatelessWidget {
+class EventScreen extends StatefulWidget {
   const EventScreen({super.key, required this.server, required this.event});
   final ServerView server;
   final EventView event;
 
   @override
+  State<EventScreen> createState() => _EventScreenState();
+}
+
+class _EventScreenState extends State<EventScreen> {
+  late String? _description = widget.event.description;
+  late String? _subLabel = widget.event.subLabel;
+
+  ServerView get server => widget.server;
+
+  Future<void> _editDescription() async {
+    final d = await editText(context, 'Description', _description ?? '', maxLines: 8, maxLength: 10000);
+    if (d == null || !mounted) return;
+    final id = widget.event.id;
+    if (await runAction(
+      context,
+      () => setDescription(serverId: server.id, eventId: id, description: d),
+      'Description enregistrée',
+    )) {
+      setState(() => _description = d.isEmpty ? null : d);
+    }
+  }
+
+  Future<void> _regenerate(bool fromSnapshot) => runAction(
+    context,
+    () => regenerateDescription(serverId: server.id, eventId: widget.event.id, fromSnapshot: fromSnapshot),
+    'Nouvelle description demandée : rouvrez l\'objet dans quelques instants',
+  );
+
+  Future<void> _editSubLabel() async {
+    final s = await editText(
+      context,
+      'Sous-libellé',
+      _subLabel ?? '',
+      label: 'Nom, plaque… (vide : effacer)',
+      maxLength: 100,
+    );
+    if (s == null || !mounted) return;
+    if (await runAction(
+      context,
+      () => setSubLabel(serverId: server.id, eventId: widget.event.id, subLabel: s),
+      'Sous-libellé enregistré',
+    )) {
+      setState(() => _subLabel = s.isEmpty ? null : s);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final e = event;
+    final e = widget.event;
+    final title = _subLabel == null ? e.label : '${e.label} ($_subLabel)';
     final text = Theme.of(context).textTheme;
     final start = localTime(e.startTime);
     final end = e.endTime;
     final when = '${e.camera} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}';
     return Scaffold(
       appBar: AppBar(
-        title: Text(eventTitle(e)),
+        title: Text(title),
         actions: [
+          IconButton(
+            tooltip: 'Changer le sous-libellé',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: _editSubLabel,
+          ),
           IconButton(
             tooltip: 'Supprimer',
             icon: const Icon(Icons.delete_outline),
@@ -363,7 +426,45 @@ class EventScreen extends StatelessWidget {
           Text(when, style: text.titleMedium),
           if (end != null) Text('Durée : ${durationLabel(end - e.startTime)}'),
           if (eventMeta(e).isNotEmpty) Text(eventMeta(e)),
-          if (e.description != null) ...[const SizedBox(height: 12), Text(e.description!)],
+          const SizedBox(height: 12),
+          Card.outlined(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Description IA', style: text.titleSmall),
+                  const SizedBox(height: 4),
+                  SelectableText(_description ?? 'Aucune description.'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _editDescription,
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Modifier'),
+                      ),
+                      PopupMenuButton<bool>(
+                        tooltip: 'Régénérer',
+                        onSelected: _regenerate,
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: false, child: Text('Depuis les miniatures')),
+                          PopupMenuItem(value: true, child: Text('Depuis la capture')),
+                        ],
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [Icon(Icons.auto_awesome, size: 18), SizedBox(width: 6), Text('Régénérer')],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
@@ -376,7 +477,7 @@ class EventScreen extends StatelessWidget {
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => VodScreen(
-                        title: eventTitle(e),
+                        title: title,
                         subtitle: when,
                         startTime: e.startTime - clipPadding,
                         url: reviewClipUrl(
@@ -395,7 +496,7 @@ class EventScreen extends StatelessWidget {
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => Scaffold(
-                      appBar: AppBar(title: Text('Semblables à ${eventTitle(e)}')),
+                      appBar: AppBar(title: Text('Semblables à $title')),
                       body: EventGrid(
                         server: server,
                         load: (before) => before == null
@@ -414,7 +515,7 @@ class EventScreen extends StatelessWidget {
   }
 }
 
-/// Exports Frigate : lecture du MP4, renommage, suppression.
+/// Exports Frigate : lecture du MP4, renommage, suppression, dossiers.
 class ExportsScreen extends StatefulWidget {
   const ExportsScreen({super.key, required this.server});
   final ServerView server;
@@ -425,8 +526,130 @@ class ExportsScreen extends StatefulWidget {
 
 class _ExportsScreenState extends State<ExportsScreen> {
   late Future<List<ExportView>> _exports = listExports(serverId: widget.server.id);
+  // Dossiers : une erreur (Frigate sans dossiers) laisse la liste vide.
+  late Future<List<ExportCaseView>> _cases = _loadCases();
 
-  void _reload() => setState(() => _exports = listExports(serverId: widget.server.id));
+  /// Filtre : null = tous, '' = hors dossier, sinon identifiant du dossier.
+  String? _case;
+
+  Future<List<ExportCaseView>> _loadCases() =>
+      listExportCases(serverId: widget.server.id).catchError((_) => <ExportCaseView>[]);
+
+  void _reload() => setState(() {
+    _exports = listExports(serverId: widget.server.id);
+    _cases = _loadCases();
+  });
+
+  Future<void> _newCase() async {
+    final name = await editText(context, 'Nouveau dossier', '', label: 'Nom', maxLength: 100, action: 'Créer');
+    if (name == null || name.isEmpty || !mounted) return;
+    if (await runAction(
+      context,
+      () => createExportCase(serverId: widget.server.id, name: name, description: ''),
+      'Dossier créé',
+    )) {
+      _reload();
+    }
+  }
+
+  Future<void> _caseMenu(ExportCaseView c) async {
+    final act = await showModalBottomSheet<int>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(c.name), subtitle: c.description == null ? null : Text(c.description!)),
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Renommer'),
+              onTap: () => Navigator.pop(context, 0),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_off_outlined),
+              title: const Text('Supprimer le dossier, garder les exports'),
+              onTap: () => Navigator.pop(context, 1),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Supprimer le dossier et ses exports'),
+              onTap: () => Navigator.pop(context, 2),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    final id = widget.server.id;
+    if (act == 0) {
+      final name = await editText(context, 'Renommer le dossier', c.name, maxLength: 100);
+      if (name == null || name.isEmpty || !mounted) return;
+      if (await runAction(
+        context,
+        () => updateExportCase(serverId: id, id: c.id, name: name, description: c.description ?? ''),
+        'Dossier renommé',
+      )) {
+        _reload();
+      }
+      return;
+    }
+    final withExports = act == 2;
+    if (!await confirmAction(
+      context,
+      'Supprimer « ${c.name} » ?',
+      withExports ? 'Le dossier et toutes ses vidéos seront effacés de Frigate.' : 'Les exports restent, hors dossier.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    if (await runAction(
+      context,
+      () => deleteExportCase(serverId: id, id: c.id, deleteExports: withExports),
+      'Dossier supprimé',
+    )) {
+      if (_case == c.id) _case = null;
+      _reload();
+    }
+  }
+
+  Future<void> _move(ExportView x) async {
+    final cases = await _cases;
+    if (!mounted) return;
+    // '' : hors dossier.
+    final target = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Ranger dans…')),
+            ListTile(
+              leading: const Icon(Icons.folder_off_outlined),
+              title: const Text('Hors dossier'),
+              selected: x.caseId == null,
+              onTap: () => Navigator.pop(context, ''),
+            ),
+            for (final c in cases)
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(c.name),
+                selected: x.caseId == c.id,
+                onTap: () => Navigator.pop(context, c.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (target == null || target == (x.caseId ?? '') || !mounted) return;
+    if (await runAction(
+      context,
+      () => moveExports(serverId: widget.server.id, ids: [x.id], caseId: target.isEmpty ? null : target),
+      'Export rangé',
+    )) {
+      _reload();
+    }
+  }
 
   Future<void> _rename(ExportView x) async {
     final name = TextEditingController(text: x.name);
@@ -470,26 +693,74 @@ class _ExportsScreenState extends State<ExportsScreen> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Exports')),
+      appBar: AppBar(
+        title: const Text('Exports'),
+        actions: [
+          IconButton(
+            tooltip: 'Nouveau dossier',
+            icon: const Icon(Icons.create_new_folder_outlined),
+            onPressed: _newCase,
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () async => _reload(),
         child: FutureBuilder(
-          future: _exports,
+          future: Future.wait([_exports, _cases]),
           builder: (context, snap) {
             if (snap.hasError) {
               return ListView(
                 children: [Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!)))],
               );
             }
-            final list = snap.data;
-            if (list == null) return const Center(child: CircularProgressIndicator());
-            if (list.isEmpty) {
-              return ListView(
-                children: const [Padding(padding: EdgeInsets.all(24), child: Text('Aucun export.'))],
-              );
-            }
+            final data = snap.data;
+            if (data == null) return const Center(child: CircularProgressIndicator());
+            final cases = data[1] as List<ExportCaseView>;
+            final list = [
+              for (final x in data[0] as List<ExportView>)
+                if (_case == null || (x.caseId ?? '') == _case) x,
+            ];
             return ListView(
               children: [
+                if (cases.isNotEmpty)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Tous'),
+                          selected: _case == null,
+                          onSelected: (_) => setState(() => _case = null),
+                        ),
+                        ChoiceChip(
+                          label: const Text('Hors dossier'),
+                          selected: _case == '',
+                          onSelected: (_) => setState(() => _case = ''),
+                        ),
+                        for (final c in cases)
+                          GestureDetector(
+                            onLongPress: () => _caseMenu(c),
+                            child: ChoiceChip(
+                              avatar: const Icon(Icons.folder_outlined, size: 18),
+                              label: Text(c.name),
+                              selected: _case == c.id,
+                              onSelected: (_) => setState(() => _case = c.id),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (cases.isNotEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'Appui long sur un dossier pour le renommer ou le supprimer.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Aucun export.')),
                 for (final x in list)
                   ListTile(
                     leading: ClipRRect(
@@ -521,11 +792,22 @@ class _ExportsScreenState extends State<ExportsScreen> {
                         ? null
                         : PopupMenuButton<int>(
                             tooltip: 'Plus',
-                            onSelected: (i) => i == 0 ? _rename(x) : _delete(x),
+                            onSelected: (i) => switch (i) {
+                              0 => _rename(x),
+                              2 => _move(x),
+                              _ => _delete(x),
+                            },
                             itemBuilder: (_) => const [
                               PopupMenuItem(
                                 value: 0,
                                 child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer')),
+                              ),
+                              PopupMenuItem(
+                                value: 2,
+                                child: ListTile(
+                                  leading: Icon(Icons.drive_file_move_outlined),
+                                  title: Text('Ranger dans un dossier'),
+                                ),
                               ),
                               PopupMenuItem(
                                 value: 1,

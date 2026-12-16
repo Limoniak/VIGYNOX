@@ -138,10 +138,10 @@ impl Store {
         let json = |v: &Option<Vec<String>>| v.as_ref().map(|l| serde_json::to_string(l).unwrap());
         let row = sqlx::query(
             "INSERT INTO notification_rules
-               (id, server_id, camera, labels_json, zones_json, severity, min_score, quiet_from, quiet_to, days_mask)
-             VALUES (NULLIF(?1, 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+               (id, server_id, camera, labels_json, zones_json, severity, min_score, quiet_from, quiet_to, days_mask, enabled)
+             VALUES (NULLIF(?1, 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET server_id = ?2, camera = ?3, labels_json = ?4, zones_json = ?5,
-               severity = ?6, min_score = ?7, quiet_from = ?8, quiet_to = ?9, days_mask = ?10
+               severity = ?6, min_score = ?7, quiet_from = ?8, quiet_to = ?9, days_mask = ?10, enabled = ?11
              RETURNING id",
         )
         .bind(rule.id)
@@ -154,6 +154,7 @@ impl Store {
         .bind(&rule.quiet_from)
         .bind(&rule.quiet_to)
         .bind(rule.days_mask)
+        .bind(rule.enabled)
         .fetch_one(&self.pool)
         .await?;
         Ok(row.get(0))
@@ -245,5 +246,6 @@ fn rule_from_row(r: &sqlx::sqlite::SqliteRow) -> Rule {
         quiet_from: r.get("quiet_from"),
         quiet_to: r.get("quiet_to"),
         days_mask: r.get("days_mask"),
+        enabled: r.get::<i64, _>("enabled") != 0,
     }
 }

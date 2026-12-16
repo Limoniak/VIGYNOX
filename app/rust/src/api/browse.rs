@@ -178,6 +178,8 @@ pub struct ExportView {
     pub in_progress: bool,
     pub video_url: Option<String>,
     pub thumb_url: Option<String>,
+    /// Dossier d'exports, s'il est rangé.
+    pub case_id: Option<String>,
 }
 
 /// Exports Frigate, les plus récents d'abord.
@@ -197,6 +199,7 @@ pub async fn list_exports(server_id: i64) -> Result<Vec<ExportView>, CoreError> 
                 camera: e.camera,
                 name: e.name,
                 in_progress: e.in_progress,
+                case_id: e.export_case,
             })
             .collect())
     })
@@ -208,6 +211,7 @@ pub struct CameraGroupView {
     /// Nom d'icône Lucide de Frigate (« LuCar »…).
     pub icon: String,
     pub cameras: Vec<String>,
+    pub order: i64,
 }
 
 /// Groupes de caméras définis dans Frigate, dans leur ordre.
@@ -220,7 +224,7 @@ fn groups(config: &FrigateConfig) -> Vec<CameraGroupView> {
     let mut g: Vec<_> = config.camera_groups.iter().collect();
     g.sort_by_key(|(name, g)| (g.order, *name));
     g.into_iter()
-        .map(|(name, g)| CameraGroupView { name: name.clone(), icon: g.icon.clone(), cameras: g.camera_names() })
+        .map(|(name, g)| CameraGroupView { name: name.clone(), icon: g.icon.clone(), cameras: g.camera_names(), order: g.order })
         .collect()
 }
 

@@ -26,6 +26,8 @@ pub struct Rule {
     pub quiet_to: Option<String>,
     /// Bit 0 = lundi … bit 6 = dimanche.
     pub days_mask: i64,
+    /// Désactivée : gardée mais ignorée.
+    pub enabled: bool,
 }
 
 impl Default for Rule {
@@ -41,6 +43,7 @@ impl Default for Rule {
             quiet_from: None,
             quiet_to: None,
             days_mask: 127,
+            enabled: true,
         }
     }
 }

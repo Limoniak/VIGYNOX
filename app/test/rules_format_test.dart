@@ -11,7 +11,7 @@ void main() {
   });
 
   test('résumé d\'une règle', () {
-    const all = RuleDto(id: 1, severity: RuleSeverityDto.alert, minScore: 0, daysMask: 127);
+    const all = RuleDto(id: 1, severity: RuleSeverityDto.alert, minScore: 0, daysMask: 127, enabled: true);
     expect(ruleSummary(all, {}), 'Alertes · tous les serveurs · toutes les caméras · tous les jours');
     final r = RuleDto(
       id: 2,
@@ -24,6 +24,7 @@ void main() {
       quietFrom: '22:00',
       quietTo: '07:00',
       daysMask: 0x1F,
+      enabled: true,
     );
     expect(
       ruleSummary(r, {1: 'Maison'}),

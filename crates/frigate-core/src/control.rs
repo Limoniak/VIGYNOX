@@ -157,6 +157,18 @@ impl ServerConn {
         Ok(serde_json::from_slice(&raw).unwrap_or(serde_json::Value::Null))
     }
 
+    /// Enregistre le fichier de configuration YAML (Frigate le valide avant d'écrire), puis redémarre si demandé.
+    pub async fn save_config(&self, yaml: &str, restart: bool) -> Result<(), Error> {
+        let path = format!("/api/config/save?save_option={}", if restart { "restart" } else { "saveonly" });
+        let body = yaml.as_bytes().to_vec();
+        let resp = self
+            .send(Method::POST, &path, move |r| {
+                r.header(reqwest::header::CONTENT_TYPE, "text/plain").body(body.clone()).timeout(Duration::from_secs(30))
+            })
+            .await?;
+        crate::net::read_limited(resp, 1 << 20).await.map(drop)
+    }
+
     /// Envoi d'un fichier en `multipart/form-data` (champ `file`), ex. photo d'un visage.
     pub async fn upload(&self, path: &str, file_name: &str, mime: &str, data: Vec<u8>) -> Result<(), Error> {
         let (file_name, mime) = (file_name.to_owned(), mime.to_owned());

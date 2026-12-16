@@ -75,15 +75,18 @@ class CameraGroupView {
   /// Nom d'icône Lucide de Frigate (« LuCar »…).
   final String icon;
   final List<String> cameras;
+  final PlatformInt64 order;
 
   const CameraGroupView({
     required this.name,
     required this.icon,
     required this.cameras,
+    required this.order,
   });
 
   @override
-  int get hashCode => name.hashCode ^ icon.hashCode ^ cameras.hashCode;
+  int get hashCode =>
+      name.hashCode ^ icon.hashCode ^ cameras.hashCode ^ order.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -92,7 +95,8 @@ class CameraGroupView {
           runtimeType == other.runtimeType &&
           name == other.name &&
           icon == other.icon &&
-          cameras == other.cameras;
+          cameras == other.cameras &&
+          order == other.order;
 }
 
 class EventView {
@@ -171,6 +175,9 @@ class ExportView {
   final String? videoUrl;
   final String? thumbUrl;
 
+  /// Dossier d'exports, s'il est rangé.
+  final String? caseId;
+
   const ExportView({
     required this.id,
     required this.camera,
@@ -179,6 +186,7 @@ class ExportView {
     required this.inProgress,
     this.videoUrl,
     this.thumbUrl,
+    this.caseId,
   });
 
   @override
@@ -189,7 +197,8 @@ class ExportView {
       date.hashCode ^
       inProgress.hashCode ^
       videoUrl.hashCode ^
-      thumbUrl.hashCode;
+      thumbUrl.hashCode ^
+      caseId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -202,7 +211,8 @@ class ExportView {
           date == other.date &&
           inProgress == other.inProgress &&
           videoUrl == other.videoUrl &&
-          thumbUrl == other.thumbUrl;
+          thumbUrl == other.thumbUrl &&
+          caseId == other.caseId;
 }
 
 class RecordingDayView {

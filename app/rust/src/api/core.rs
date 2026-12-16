@@ -304,6 +304,15 @@ pub struct CameraView {
     /// Objets suivis et zones : choix possibles des règles de notification.
     pub labels: Vec<String>,
     pub zones: Vec<String>,
+    /// Flux proposés par Frigate (`live.streams`), le premier par défaut ; vide s'il n'y en a pas.
+    pub streams: Vec<LiveStream>,
+}
+
+pub struct LiveStream {
+    /// Libellé choisi dans Frigate (« Principal », « Secondaire »…).
+    pub label: String,
+    /// Flux go2rtc.
+    pub stream: String,
 }
 
 /// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
@@ -321,6 +330,12 @@ fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> Vec<CameraV
             stream: c.default_stream(name).to_owned(),
             labels: c.objects.track.clone(),
             zones: c.zones.keys().cloned().collect(),
+            streams: c
+                .live
+                .streams
+                .iter()
+                .filter_map(|(label, s)| Some(LiveStream { label: label.clone(), stream: s.as_str()?.to_owned() }))
+                .collect(),
         })
         .collect()
 }
@@ -420,6 +435,8 @@ pub struct RuleDto {
     pub quiet_to: Option<String>,
     /// Bit 0 = lundi … bit 6 = dimanche.
     pub days_mask: i64,
+    /// Désactivée : gardée mais ignorée.
+    pub enabled: bool,
 }
 
 pub async fn list_rules() -> Result<Vec<RuleDto>, CoreError> {
@@ -445,6 +462,7 @@ pub async fn list_rules() -> Result<Vec<RuleDto>, CoreError> {
                 quiet_from: r.quiet_from,
                 quiet_to: r.quiet_to,
                 days_mask: r.days_mask,
+                enabled: r.enabled,
             })
             .collect())
     })
@@ -472,6 +490,7 @@ pub async fn save_rule(rule: RuleDto) -> Result<i64, CoreError> {
         quiet_from: rule.quiet_from,
         quiet_to: rule.quiet_to,
         days_mask: rule.days_mask,
+        enabled: rule.enabled,
     };
     run(async move { core.store.save_rule(&rule).await }).await
 }
@@ -759,6 +778,9 @@ mod tests {
         }}))
         .unwrap();
         let got: Vec<_> = super::dashboard_cameras(&config).into_iter().map(|c| (c.name, c.stream)).collect();
+        let porte = super::dashboard_cameras(&config).remove(0);
+        let streams: Vec<_> = porte.streams.iter().map(|s| (s.label.as_str(), s.stream.as_str())).collect();
+        assert_eq!(streams, [("HD", "porte_hd"), ("Basse", "porte_sd")]);
         let want = [("b_porte", "porte_hd"), ("e_garage", "e_garage"), ("a_cour", "a_cour")];
         assert_eq!(got, want.map(|(a, b)| (a.to_owned(), b.to_owned())));
     }

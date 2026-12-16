@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/admin.dart';
 import 'api/browse.dart';
 import 'api/control.dart';
 import 'api/core.dart';
@@ -68,6 +69,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CameraView dco_decode_camera_view(dynamic raw);
 
   @protected
+  ChatReply dco_decode_chat_reply(dynamic raw);
+
+  @protected
   ClassCategory dco_decode_class_category(dynamic raw);
 
   @protected
@@ -84,6 +88,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EventView dco_decode_event_view(dynamic raw);
+
+  @protected
+  ExportCaseView dco_decode_export_case_view(dynamic raw);
 
   @protected
   ExportView dco_decode_export_view(dynamic raw);
@@ -140,6 +147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EventView> dco_decode_list_event_view(dynamic raw);
 
   @protected
+  List<ExportCaseView> dco_decode_list_export_case_view(dynamic raw);
+
+  @protected
   List<ExportView> dco_decode_list_export_view(dynamic raw);
 
   @protected
@@ -158,10 +168,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LiveObject> dco_decode_list_live_object(dynamic raw);
 
   @protected
+  List<LiveStream> dco_decode_list_live_stream(dynamic raw);
+
+  @protected
   List<MotionHit> dco_decode_list_motion_hit(dynamic raw);
 
   @protected
   List<MotionPoint> dco_decode_list_motion_point(dynamic raw);
+
+  @protected
+  List<PendingTool> dco_decode_list_pending_tool(dynamic raw);
 
   @protected
   List<double> dco_decode_list_prim_f_64_loose(dynamic raw);
@@ -200,10 +216,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SwitchView> dco_decode_list_switch_view(dynamic raw);
 
   @protected
+  List<ToolDecision> dco_decode_list_tool_decision(dynamic raw);
+
+  @protected
   List<WatchStatusView> dco_decode_list_watch_status_view(dynamic raw);
 
   @protected
   LiveObject dco_decode_live_object(dynamic raw);
+
+  @protected
+  LiveStream dco_decode_live_stream(dynamic raw);
 
   @protected
   ModelSpec dco_decode_model_spec(dynamic raw);
@@ -231,6 +253,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  PendingTool dco_decode_pending_tool(dynamic raw);
 
   @protected
   PtzInfo dco_decode_ptz_info(dynamic raw);
@@ -273,6 +298,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SwitchView dco_decode_switch_view(dynamic raw);
+
+  @protected
+  ToolDecision dco_decode_tool_decision(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -337,6 +365,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CameraView sse_decode_camera_view(SseDeserializer deserializer);
 
   @protected
+  ChatReply sse_decode_chat_reply(SseDeserializer deserializer);
+
+  @protected
   ClassCategory sse_decode_class_category(SseDeserializer deserializer);
 
   @protected
@@ -355,6 +386,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EventView sse_decode_event_view(SseDeserializer deserializer);
+
+  @protected
+  ExportCaseView sse_decode_export_case_view(SseDeserializer deserializer);
 
   @protected
   ExportView sse_decode_export_view(SseDeserializer deserializer);
@@ -419,6 +453,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<EventView> sse_decode_list_event_view(SseDeserializer deserializer);
 
   @protected
+  List<ExportCaseView> sse_decode_list_export_case_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<ExportView> sse_decode_list_export_view(SseDeserializer deserializer);
 
   @protected
@@ -439,10 +478,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<LiveObject> sse_decode_list_live_object(SseDeserializer deserializer);
 
   @protected
+  List<LiveStream> sse_decode_list_live_stream(SseDeserializer deserializer);
+
+  @protected
   List<MotionHit> sse_decode_list_motion_hit(SseDeserializer deserializer);
 
   @protected
   List<MotionPoint> sse_decode_list_motion_point(SseDeserializer deserializer);
+
+  @protected
+  List<PendingTool> sse_decode_list_pending_tool(SseDeserializer deserializer);
 
   @protected
   List<double> sse_decode_list_prim_f_64_loose(SseDeserializer deserializer);
@@ -487,12 +532,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SwitchView> sse_decode_list_switch_view(SseDeserializer deserializer);
 
   @protected
+  List<ToolDecision> sse_decode_list_tool_decision(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<WatchStatusView> sse_decode_list_watch_status_view(
     SseDeserializer deserializer,
   );
 
   @protected
   LiveObject sse_decode_live_object(SseDeserializer deserializer);
+
+  @protected
+  LiveStream sse_decode_live_stream(SseDeserializer deserializer);
 
   @protected
   ModelSpec sse_decode_model_spec(SseDeserializer deserializer);
@@ -520,6 +573,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  PendingTool sse_decode_pending_tool(SseDeserializer deserializer);
 
   @protected
   PtzInfo sse_decode_ptz_info(SseDeserializer deserializer);
@@ -564,6 +620,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SwitchView sse_decode_switch_view(SseDeserializer deserializer);
+
+  @protected
+  ToolDecision sse_decode_tool_decision(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -641,6 +700,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_camera_view(CameraView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chat_reply(ChatReply self, SseSerializer serializer);
+
+  @protected
   void sse_encode_class_category(ClassCategory self, SseSerializer serializer);
 
   @protected
@@ -663,6 +725,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_event_view(EventView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_export_case_view(
+    ExportCaseView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_export_view(ExportView self, SseSerializer serializer);
@@ -740,6 +808,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_export_case_view(
+    List<ExportCaseView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_export_view(
     List<ExportView> self,
     SseSerializer serializer,
@@ -776,6 +850,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_live_stream(
+    List<LiveStream> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_motion_hit(
     List<MotionHit> self,
     SseSerializer serializer,
@@ -784,6 +864,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_motion_point(
     List<MotionPoint> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pending_tool(
+    List<PendingTool> self,
     SseSerializer serializer,
   );
 
@@ -854,6 +940,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_tool_decision(
+    List<ToolDecision> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_watch_status_view(
     List<WatchStatusView> self,
     SseSerializer serializer,
@@ -861,6 +953,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_live_object(LiveObject self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_live_stream(LiveStream self, SseSerializer serializer);
 
   @protected
   void sse_encode_model_spec(ModelSpec self, SseSerializer serializer);
@@ -894,6 +989,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pending_tool(PendingTool self, SseSerializer serializer);
 
   @protected
   void sse_encode_ptz_info(PtzInfo self, SseSerializer serializer);
@@ -945,6 +1043,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_switch_view(SwitchView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tool_decision(ToolDecision self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

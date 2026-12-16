@@ -181,16 +181,24 @@ class CameraView {
   final List<String> labels;
   final List<String> zones;
 
+  /// Flux proposés par Frigate (`live.streams`), le premier par défaut ; vide s'il n'y en a pas.
+  final List<LiveStream> streams;
+
   const CameraView({
     required this.name,
     required this.stream,
     required this.labels,
     required this.zones,
+    required this.streams,
   });
 
   @override
   int get hashCode =>
-      name.hashCode ^ stream.hashCode ^ labels.hashCode ^ zones.hashCode;
+      name.hashCode ^
+      stream.hashCode ^
+      labels.hashCode ^
+      zones.hashCode ^
+      streams.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -200,7 +208,8 @@ class CameraView {
           name == other.name &&
           stream == other.stream &&
           labels == other.labels &&
-          zones == other.zones;
+          zones == other.zones &&
+          streams == other.streams;
 }
 
 /// Erreur présentée à l'interface.
@@ -320,6 +329,27 @@ class HealthView {
           storage == other.storage;
 }
 
+class LiveStream {
+  /// Libellé choisi dans Frigate (« Principal », « Secondaire »…).
+  final String label;
+
+  /// Flux go2rtc.
+  final String stream;
+
+  const LiveStream({required this.label, required this.stream});
+
+  @override
+  int get hashCode => label.hashCode ^ stream.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LiveStream &&
+          runtimeType == other.runtimeType &&
+          label == other.label &&
+          stream == other.stream;
+}
+
 class ReviewView {
   final String id;
   final String camera;
@@ -426,6 +456,9 @@ class RuleDto {
   /// Bit 0 = lundi … bit 6 = dimanche.
   final PlatformInt64 daysMask;
 
+  /// Désactivée : gardée mais ignorée.
+  final bool enabled;
+
   const RuleDto({
     required this.id,
     this.serverId,
@@ -437,6 +470,7 @@ class RuleDto {
     this.quietFrom,
     this.quietTo,
     required this.daysMask,
+    required this.enabled,
   });
 
   @override
@@ -450,7 +484,8 @@ class RuleDto {
       minScore.hashCode ^
       quietFrom.hashCode ^
       quietTo.hashCode ^
-      daysMask.hashCode;
+      daysMask.hashCode ^
+      enabled.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -466,7 +501,8 @@ class RuleDto {
           minScore == other.minScore &&
           quietFrom == other.quietFrom &&
           quietTo == other.quietTo &&
-          daysMask == other.daysMask;
+          daysMask == other.daysMask &&
+          enabled == other.enabled;
 }
 
 enum RuleSeverityDto { alert, detection, any }

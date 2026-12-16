@@ -38,6 +38,9 @@ pub enum Error {
     Offline,
     #[error("réponse HTTP {0}")]
     Http(u16),
+    /// Refus de Frigate avec son message.
+    #[error("{0}")]
+    Rejected(String),
     #[error("configuration invalide : {0}")]
     Config(String),
     #[error("TLS : {0}")]

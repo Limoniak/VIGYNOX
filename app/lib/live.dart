@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'camera_controls.dart';
+import 'camera_groups.dart';
 import 'debug.dart';
 import 'player.dart' show ZoomView;
 import 'recordings.dart';
@@ -74,7 +75,20 @@ class _LiveScreenState extends State<LiveScreen> {
   Widget build(BuildContext context) {
     final server = widget.server;
     return Scaffold(
-      appBar: AppBar(title: widget.title),
+      appBar: AppBar(
+        title: widget.title,
+        actions: [
+          if (server != null)
+            IconButton(
+              tooltip: 'Groupes de caméras',
+              icon: const Icon(Icons.dashboard_customize_outlined),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CameraGroupsScreen(server: server)));
+                if (mounted) setState(_load);
+              },
+            ),
+        ],
+      ),
       body: server == null
           ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
           : FutureBuilder(
@@ -124,7 +138,10 @@ class _LiveScreenState extends State<LiveScreen> {
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          children: [_groupChip('Toutes', null), for (final g in _groups) _groupChip(g.name, g.name)],
+                          children: [
+                            _groupChip('Toutes', null, null),
+                            for (final g in _groups) _groupChip(g.name, g.name, g.icon),
+                          ],
                         ),
                       ),
                     Expanded(
@@ -137,9 +154,14 @@ class _LiveScreenState extends State<LiveScreen> {
     );
   }
 
-  Widget _groupChip(String label, String? group) => Padding(
+  Widget _groupChip(String label, String? group, String? icon) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(label: Text(label), selected: _group == group, onSelected: (_) => setState(() => _group = group)),
+    child: ChoiceChip(
+      avatar: icon == null ? null : Icon(groupIcon(icon), size: 18),
+      label: Text(label),
+      selected: _group == group,
+      onSelected: (_) => setState(() => _group = group),
+    ),
   );
 }
 
@@ -242,6 +264,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   MediaStream? _mic;
   PtzInfo? _ptz; // capacités PTZ, si la caméra en a
   bool _showPtz = false;
+  late String _stream = widget.camera.stream; // flux go2rtc affiché (principal, secondaire…)
 
   @override
   void initState() {
@@ -253,14 +276,25 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     }, onError: (_) {}); // pas de PTZ : rien à afficher
   }
 
-  /// Relance le direct avec ou sans micro : go2rtc négocie le retour audio à la connexion.
-  Future<void> _toggleTalk() async {
-    setState(() => _talk = !_talk);
+  /// Ferme la connexion en cours et relance le direct (autre flux, micro…).
+  Future<void> _restart() async {
     await _closeWebRtc();
     final video = _video;
     _video = null;
     await video?.dispose();
     await _start();
+  }
+
+  Future<void> _switchStream(String stream) async {
+    if (stream == _stream) return;
+    setState(() => _stream = stream);
+    await _restart();
+  }
+
+  /// Relance le direct avec ou sans micro : go2rtc négocie le retour audio à la connexion.
+  Future<void> _toggleTalk() async {
+    setState(() => _talk = !_talk);
+    await _restart();
     if (_talk && _mode != _Mode.webrtc && mounted) {
       setState(() => _talk = false);
       ScaffoldMessenger.of(context)
@@ -283,7 +317,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     }
     if (_disposed) return;
     try {
-      final url = liveMp4Url(serverId: widget.server.id, stream: widget.camera.stream);
+      final url = liveMp4Url(serverId: widget.server.id, stream: _stream);
       final video = VideoPlayerController.networkUrl(Uri.parse(url));
       _video = video;
       await video.initialize();
@@ -343,7 +377,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     // go2rtc attend l'offre complète (pas de trickle ICE).
     await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
     final offer = (await pc.getLocalDescription())!.sdp!;
-    final answer = await webrtcAnswer(serverId: widget.server.id, stream: widget.camera.stream, offerSdp: offer);
+    final answer = await webrtcAnswer(serverId: widget.server.id, stream: _stream, offerSdp: offer);
     await pc.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
     await connected.future.timeout(_webrtcTimeout);
   }
@@ -423,6 +457,16 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               onPressed: _toggleTalk,
               icon: Icon(_talk ? Icons.mic : Icons.mic_none),
               color: _talk ? Colors.redAccent : null,
+            ),
+          if (widget.camera.streams.length > 1)
+            PopupMenuButton<String>(
+              tooltip: 'Flux',
+              icon: const Icon(Icons.hd_outlined),
+              onSelected: _switchStream,
+              itemBuilder: (_) => [
+                for (final s in widget.camera.streams)
+                  CheckedPopupMenuItem(value: s.stream, checked: s.stream == _stream, child: Text(s.label)),
+              ],
             ),
           if (_ptz != null)
             IconButton(
