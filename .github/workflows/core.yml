@@ -1,0 +1,13 @@
+name: frigate-core
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: clippy }
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      # Échoue si une dépendance a une faille connue (base RustSec).
+      - run: cargo install cargo-audit --locked && cargo audit

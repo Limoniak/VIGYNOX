@@ -1,0 +1,133 @@
+//! Surveillance en arrière-plan d'un serveur : WebSocket Frigate `/ws` (LAN, VPN ou
+//! Pangolin), rattrapage par `/api/review?after=` à chaque (re)connexion, et polling
+//! toutes les minutes au plus si le WebSocket est indisponible.
+
+use crate::model::{Review, ReviewMsg, ReviewMsgKind, WsEnvelope};
+use crate::net::ServerConn;
+use crate::notify::{self, NotificationRequest};
+use crate::store::Store;
+use crate::Error;
+use futures_util::StreamExt;
+use reqwest_websocket::Message;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::watch;
+
+/// Frigate publie au moins `stats` toutes les 60 s : au-delà, la connexion est morte.
+const WS_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
+const RETRY_MIN: Duration = Duration::from_secs(5);
+/// Intervalle maximal entre deux tentatives, donc période du polling de secours.
+const RETRY_MAX: Duration = Duration::from_secs(60);
+/// Attente quand une connexion SSO est requise (relancée plus tôt par un réveil).
+const AUTH_WAIT: Duration = Duration::from_secs(15 * 60);
+/// Au premier lancement ou après une longue coupure, on ne rattrape pas au-delà.
+const MAX_CATCH_UP_SECS: f64 = 6.0 * 3600.0;
+const CATCH_UP_OVERLAP_SECS: f64 = 60.0;
+
+/// Reçoit les résultats du moteur (implémenté côté Kotlin via JNI).
+pub trait Sink: Send + Sync + 'static {
+    fn notify(&self, n: NotificationRequest);
+    /// La session SSO a expiré : afficher « Reconnexion requise ».
+    fn auth_required(&self, server_id: i64);
+}
+
+/// Boucle de surveillance d'un serveur ; s'arrête quand la tâche est annulée.
+/// `wake` est incrémenté à chaque changement de réseau ou nouvelle session SSO.
+pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut wake: watch::Receiver<u64>) {
+    let mut delay = RETRY_MIN;
+    loop {
+        let wait = match run_once(&conn, &store, &*sink, &mut wake).await {
+            Ok(()) => {
+                delay = RETRY_MIN;
+                continue; // réveillé : on se reconnecte tout de suite
+            }
+            Err(Error::AuthRequired) => {
+                sink.auth_required(conn.id);
+                AUTH_WAIT
+            }
+            Err(e) => {
+                tracing::info!(server = conn.id, error = %e, "surveillance interrompue");
+                delay = (delay * 2).min(RETRY_MAX);
+                delay
+            }
+        };
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = wake.changed() => { delay = RETRY_MIN; }
+        }
+    }
+}
+
+/// `Ok(())` : réveil demandé. `Err` : à réessayer plus tard.
+async fn run_once(
+    conn: &ServerConn,
+    store: &Store,
+    sink: &dyn Sink,
+    wake: &mut watch::Receiver<u64>,
+) -> Result<(), Error> {
+    conn.ensure_session().await?;
+    catch_up(conn, store, sink).await?;
+    let mut ws = conn.websocket("/ws").await?;
+    let result = loop {
+        tokio::select! {
+            msg = tokio::time::timeout(WS_IDLE_TIMEOUT, ws.next()) => match msg {
+                Ok(Some(Ok(Message::Text(text)))) => on_text(conn, store, sink, &text).await,
+                Ok(Some(Ok(_))) => {}
+                Ok(Some(Err(e))) => break Err(e.into()),
+                Ok(None) | Err(_) => break Err(Error::Offline),
+            },
+            _ = wake.changed() => {
+                conn.forget_route();
+                break Ok(());
+            }
+        }
+    };
+    // Le rattrapage suivant reprendra d'ici.
+    store.set_poll_cursor(conn.id, now_ts()).await?;
+    result
+}
+
+pub(crate) async fn on_text(conn: &ServerConn, store: &Store, sink: &dyn Sink, text: &str) {
+    let Ok(env) = serde_json::from_str::<WsEnvelope>(text) else { return };
+    if env.topic != "reviews" {
+        return;
+    }
+    let Some(msg) = env.decode::<ReviewMsg>() else {
+        tracing::warn!("message reviews illisible");
+        return;
+    };
+    deliver(conn, store, sink, &msg).await;
+}
+
+async fn deliver(conn: &ServerConn, store: &Store, sink: &dyn Sink, msg: &ReviewMsg) {
+    let now_local = chrono::Local::now().naive_local();
+    match notify::handle(conn, store, msg, now_ts(), now_local).await {
+        Ok(Some(n)) => sink.notify(n),
+        Ok(None) => {}
+        Err(e) => tracing::warn!(error = %e, "notification non traitée"),
+    }
+}
+
+/// Repasse les reviews terminées ou en cours depuis la dernière connexion.
+pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink) -> Result<(), Error> {
+    let now = now_ts();
+    store.purge(now).await?;
+    let Some(cursor) = store.poll_cursor(conn.id).await? else {
+        // Premier lancement : pas de rafale de vieilles alertes.
+        return store.set_poll_cursor(conn.id, now).await;
+    };
+    let after = cursor.max(now - MAX_CATCH_UP_SECS) - CATCH_UP_OVERLAP_SECS;
+    let mut reviews: Vec<Review> = conn.get_json(&format!("/api/review?after={after:.3}&limit=100")).await?;
+    reviews.sort_by(|a, b| a.start_time.total_cmp(&b.start_time));
+    for review in reviews {
+        let kind = if review.data.metadata.is_some() { ReviewMsgKind::Genai } else { ReviewMsgKind::Update };
+        deliver(conn, store, sink, &ReviewMsg { kind, after: review }).await;
+    }
+    store.set_poll_cursor(conn.id, now).await
+}
+
+fn now_ts() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}

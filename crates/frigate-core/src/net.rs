@@ -1,0 +1,534 @@
+//! Client HTTP par serveur Frigate : bascule local/distant, authentification Frigate,
+//! en-têtes Pangolin, mTLS, cookies SSO, détection d'une page de connexion SSO.
+//!
+//! Règles de sécurité appliquées ici :
+//! - l'URL distante est obligatoirement en HTTPS ;
+//! - un mot de passe Frigate ne transite jamais en HTTP clair (URL locale https requise) ;
+//! - les en-têtes personnalisés et l'auth Basic ne partent que vers l'URL distante ;
+//! - aucune redirection n'est suivie : un jeton ne peut pas être renvoyé vers un autre hôte ;
+//! - les chemins demandés ne peuvent pas sortir de l'hôte ni du préfixe configurés.
+
+use crate::tls::{self, Pin};
+use crate::Error;
+use base64::Engine;
+use reqwest::cookie::Jar;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
+use reqwest_websocket::{Upgrade, WebSocket};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use url::Url;
+
+const LOCAL_PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
+const REMOTE_PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(10);
+/// En-têtes qu'un utilisateur ne peut pas surcharger.
+const RESERVED_HEADERS: &[&str] = &[
+    "host", "cookie", "content-length", "transfer-encoding", "connection", "upgrade", "origin",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    Local,
+    Remote,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthKind {
+    None,
+    /// Compte Frigate (port 8971) : login, puis cookie JWT renouvelé par Frigate.
+    Frigate,
+    /// Basic devant un reverse proxy : envoyé uniquement vers l'URL distante.
+    Basic,
+}
+
+/// Réglages non secrets d'un serveur (stockés en SQLite).
+#[derive(Debug, Clone)]
+pub struct ServerSettings {
+    pub id: i64,
+    pub name: String,
+    pub local_url: Option<String>,
+    pub remote_url: Option<String>,
+    pub auth_kind: AuthKind,
+    pub username: Option<String>,
+    /// Empreinte SHA-256 (hex) du certificat local, pour le certificat auto-signé de Frigate.
+    pub local_tls_pin: Option<String>,
+    pub remote_tls_pin: Option<String>,
+}
+
+/// Secrets d'un serveur : fournis par le SecretStore Android, jamais écrits par le core.
+#[derive(Clone, Default)]
+pub struct ServerSecrets {
+    pub password: Option<String>,
+    /// En-têtes ajoutés aux requêtes distantes (jeton d'accès Pangolin, Cloudflare Access…).
+    pub remote_headers: Vec<(String, String)>,
+    /// Certificat client + clé privée en PEM (mTLS).
+    pub client_identity_pem: Option<String>,
+    /// Cookies capturés après la connexion SSO, au format `a=b; c=d`.
+    pub sso_cookies: Option<String>,
+}
+
+impl std::fmt::Debug for ServerSecrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ServerSecrets { <masqué> }")
+    }
+}
+
+struct Endpoint {
+    base: Url,
+    http: Client,
+}
+
+pub struct ServerConn {
+    pub id: i64,
+    local: Option<Endpoint>,
+    remote: Option<Endpoint>,
+    login: Option<(String, String)>,
+    jar: Arc<Jar>,
+    route: Mutex<Option<Route>>,
+    login_lock: tokio::sync::Mutex<()>,
+}
+
+impl ServerConn {
+    pub fn new(settings: &ServerSettings, secrets: &ServerSecrets) -> Result<Self, Error> {
+        validate(settings, secrets)?;
+        Self::build(settings, secrets)
+    }
+
+    /// Construction sans les contrôles de schéma (tests contre un serveur HTTP local).
+    pub(crate) fn build(s: &ServerSettings, sec: &ServerSecrets) -> Result<Self, Error> {
+        let jar = Arc::new(Jar::default());
+        let identity = sec.client_identity_pem.as_deref();
+
+        let local = match &s.local_url {
+            Some(u) => {
+                let pin = s.local_tls_pin.as_deref().map(tls::parse_pin).transpose()?;
+                Some(endpoint(u, pin, identity, HeaderMap::new(), &jar)?)
+            }
+            None => None,
+        };
+        let remote = match &s.remote_url {
+            Some(u) => {
+                let pin = s.remote_tls_pin.as_deref().map(tls::parse_pin).transpose()?;
+                Some(endpoint(u, pin, identity, remote_headers(s, sec)?, &jar)?)
+            }
+            None => None,
+        };
+        let login = match s.auth_kind {
+            AuthKind::Frigate => Some((
+                s.username.clone().unwrap_or_default(),
+                sec.password.clone().unwrap_or_default(),
+            )),
+            _ => None,
+        };
+        let conn = Self {
+            id: s.id,
+            local,
+            remote,
+            login,
+            jar,
+            route: Mutex::new(None),
+            login_lock: tokio::sync::Mutex::new(()),
+        };
+        if let Some(c) = &sec.sso_cookies {
+            conn.set_sso_cookies(c);
+        }
+        Ok(conn)
+    }
+
+    /// Injecte les cookies capturés par la WebView SSO, pour l'hôte distant uniquement.
+    pub fn set_sso_cookies(&self, cookies: &str) {
+        let Some(remote) = &self.remote else { return };
+        for part in cookies.split(';').map(str::trim).filter(|p| p.contains('=')) {
+            self.jar.add_cookie_str(&format!("{part}; Secure; HttpOnly"), &remote.base);
+        }
+    }
+
+    /// URL distante à charger dans la WebView SSO (jamais une URL reçue du réseau).
+    pub fn sso_url(&self) -> Option<&str> {
+        self.remote.as_ref().map(|e| e.base.as_str())
+    }
+
+    pub fn current_route(&self) -> Option<Route> {
+        *self.route.lock().unwrap()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_route(&self, r: Route) {
+        *self.route.lock().unwrap() = Some(r);
+    }
+
+    /// Oublie la route : la prochaine requête refera la sonde (changement de réseau).
+    pub fn forget_route(&self) {
+        *self.route.lock().unwrap() = None;
+    }
+
+    /// Essaie l'URL locale (LAN/VPN), puis l'URL distante.
+    pub async fn probe(&self) -> Result<Route, Error> {
+        if let Some(ep) = &self.local
+            && reachable(ep, Route::Local, LOCAL_PROBE_TIMEOUT).await.is_ok()
+        {
+            *self.route.lock().unwrap() = Some(Route::Local);
+            return Ok(Route::Local);
+        }
+        if let Some(ep) = &self.remote {
+            reachable(ep, Route::Remote, REMOTE_PROBE_TIMEOUT).await?;
+            *self.route.lock().unwrap() = Some(Route::Remote);
+            return Ok(Route::Remote);
+        }
+        Err(Error::Offline)
+    }
+
+    async fn route(&self) -> Result<Route, Error> {
+        match self.current_route() {
+            Some(r) => Ok(r),
+            None => self.probe().await,
+        }
+    }
+
+    fn endpoint(&self, route: Route) -> &Endpoint {
+        match route {
+            Route::Local => self.local.as_ref(),
+            Route::Remote => self.remote.as_ref(),
+        }
+        .expect("une route n'est choisie que si son URL existe")
+    }
+
+    /// Envoie une requête sur la route active. Refait la sonde une fois si le réseau a
+    /// changé, et se reconnecte à Frigate une fois si la session a expiré.
+    /// `prep` est rappelée à chaque tentative pour ajouter corps, en-têtes ou délai.
+    pub async fn send<F>(&self, method: Method, path: &str, prep: F) -> Result<Response, Error>
+    where
+        F: Fn(RequestBuilder) -> RequestBuilder,
+    {
+        let (mut relogged, mut reprobed) = (false, false);
+        loop {
+            let route = self.route().await?;
+            let ep = self.endpoint(route);
+            let req = prep(ep.http.request(method.clone(), join(&ep.base, path)?));
+            match req.send().await {
+                Err(e) if !reprobed && (e.is_connect() || e.is_timeout()) => {
+                    self.forget_route();
+                    reprobed = true;
+                }
+                Err(e) => return Err(e.into()),
+                Ok(resp) => match classify(route, resp) {
+                    Err(Error::Unauthorized { .. }) if self.login.is_some() && !relogged => {
+                        self.login(route).await?;
+                        relogged = true;
+                    }
+                    // Toujours 401 après login, ou pas de compte Frigate : page HTML côté
+                    // distant = proxy SSO devant Frigate.
+                    Err(Error::Unauthorized { html: true }) if route == Route::Remote => {
+                        return Err(Error::AuthRequired);
+                    }
+                    other => return other,
+                },
+            }
+        }
+    }
+
+    pub async fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, Error> {
+        let resp = self.send(Method::GET, path, |r| r.timeout(Duration::from_secs(15))).await?;
+        Ok(serde_json::from_slice(&read_limited(resp, 16 << 20).await?)?)
+    }
+
+    /// Télécharge un média court (miniature) avec une taille maximale.
+    pub async fn get_bytes(&self, path: &str, max: usize) -> Result<Vec<u8>, Error> {
+        let resp = self.send(Method::GET, path, |r| r.timeout(Duration::from_secs(15))).await?;
+        read_limited(resp, max).await
+    }
+
+    /// Vérifie que la session est valide (login Frigate ou SSO si besoin).
+    pub async fn ensure_session(&self) -> Result<(), Error> {
+        self.send(Method::GET, "/api/version", |r| r.timeout(Duration::from_secs(10)))
+            .await
+            .map(drop)
+    }
+
+    /// Ouvre un WebSocket authentifié (mêmes TLS, en-têtes et cookies). Aucun en-tête
+    /// `Origin` n'est envoyé : Frigate traite alors la connexion comme un client natif.
+    pub async fn websocket(&self, path: &str) -> Result<WebSocket, Error> {
+        let route = self.route().await?;
+        let ep = self.endpoint(route);
+        let resp = ep.http.get(join(&ep.base, path)?).upgrade().send().await?;
+        if resp.status() != StatusCode::SWITCHING_PROTOCOLS {
+            return Err(match classify(route, resp.into_inner()) {
+                Err(Error::Unauthorized { html: true }) if route == Route::Remote => Error::AuthRequired,
+                Err(e) => e,
+                Ok(r) => Error::Http(r.status().as_u16()),
+            });
+        }
+        Ok(resp.into_websocket().await?)
+    }
+
+    async fn login(&self, route: Route) -> Result<(), Error> {
+        let _guard = self.login_lock.lock().await;
+        let (user, password) = self.login.as_ref().ok_or(Error::BadCredentials)?;
+        let ep = self.endpoint(route);
+        let resp = ep
+            .http
+            .post(join(&ep.base, "/api/login")?)
+            .json(&serde_json::json!({ "user": user, "password": password }))
+            .timeout(LOGIN_TIMEOUT)
+            .send()
+            .await?;
+        match classify(route, resp) {
+            Ok(_) => Ok(()), // cookie JWT enregistré dans le jar
+            Err(Error::Unauthorized { html: true }) if route == Route::Remote => Err(Error::AuthRequired),
+            Err(Error::Unauthorized { .. }) => Err(Error::BadCredentials),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// Récupère l'empreinte SHA-256 du certificat présenté par `url`, pour que l'utilisateur
+/// la compare puis l'épingle. Aucun identifiant n'est envoyé.
+pub async fn fetch_tls_fingerprint(url: &str) -> Result<String, Error> {
+    let base = Url::parse(url).map_err(|_| Error::Config("URL invalide".into()))?;
+    if base.scheme() != "https" {
+        return Err(Error::Config("l'URL doit être en https".into()));
+    }
+    let (cfg, seen) = tls::recording_config();
+    let client = Client::builder()
+        .tls_backend_preconfigured(cfg)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .timeout(Duration::from_secs(8))
+        .build()?;
+    let _ = client.get(base).send().await; // seule la poignée de main TLS compte
+    let pin = seen.lock().unwrap().ok_or(Error::Offline)?;
+    Ok(hex::encode(pin))
+}
+
+fn endpoint(
+    url: &str,
+    pin: Option<Pin>,
+    identity: Option<&str>,
+    headers: HeaderMap,
+    jar: &Arc<Jar>,
+) -> Result<Endpoint, Error> {
+    let base = Url::parse(url).map_err(|_| Error::Config(format!("URL invalide : {url}")))?;
+    let http = Client::builder()
+        .tls_backend_preconfigured(tls::client_config(pin, identity)?)
+        .cookie_provider(jar.clone())
+        .redirect(reqwest::redirect::Policy::none())
+        .default_headers(headers)
+        .connect_timeout(Duration::from_secs(5))
+        .user_agent(concat!("frigate-mobile/", env!("CARGO_PKG_VERSION")))
+        .no_proxy()
+        .build()?;
+    Ok(Endpoint { base, http })
+}
+
+fn remote_headers(s: &ServerSettings, sec: &ServerSecrets) -> Result<HeaderMap, Error> {
+    let mut map = HeaderMap::new();
+    for (k, v) in &sec.remote_headers {
+        let name = HeaderName::from_bytes(k.trim().as_bytes())
+            .map_err(|_| Error::Config(format!("nom d'en-tête invalide : {k}")))?;
+        if RESERVED_HEADERS.contains(&name.as_str()) {
+            return Err(Error::Config(format!("en-tête réservé : {name}")));
+        }
+        let mut value = HeaderValue::from_str(v.trim())
+            .map_err(|_| Error::Config(format!("valeur invalide pour l'en-tête {name}")))?;
+        value.set_sensitive(true);
+        map.insert(name, value);
+    }
+    if s.auth_kind == AuthKind::Basic {
+        let raw = format!(
+            "{}:{}",
+            s.username.as_deref().unwrap_or_default(),
+            sec.password.as_deref().unwrap_or_default()
+        );
+        let mut value = HeaderValue::from_str(&format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(raw)
+        ))
+        .map_err(|_| Error::Config("identifiants Basic invalides".into()))?;
+        value.set_sensitive(true);
+        map.insert(AUTHORIZATION, value);
+    }
+    Ok(map)
+}
+
+fn validate(s: &ServerSettings, sec: &ServerSecrets) -> Result<(), Error> {
+    if s.local_url.is_none() && s.remote_url.is_none() {
+        return Err(Error::Config("au moins une URL est requise".into()));
+    }
+    let check = |u: &str, https_only: bool| -> Result<Url, Error> {
+        let url = Url::parse(u).map_err(|_| Error::Config(format!("URL invalide : {u}")))?;
+        let ok_scheme = url.scheme() == "https" || (!https_only && url.scheme() == "http");
+        if !ok_scheme {
+            return Err(Error::Config(format!("{u} doit être en https")));
+        }
+        if !url.username().is_empty() || url.password().is_some() || url.query().is_some() || url.fragment().is_some() {
+            return Err(Error::Config("l'URL ne doit contenir ni identifiants, ni paramètres".into()));
+        }
+        Ok(url)
+    };
+    if let Some(u) = &s.remote_url {
+        check(u, true)?;
+    }
+    if let Some(u) = &s.local_url {
+        // Un compte Frigate en HTTP clair exposerait le mot de passe à tout le réseau local.
+        check(u, s.auth_kind == AuthKind::Frigate)?;
+    }
+    if s.auth_kind != AuthKind::None
+        && (s.username.as_deref().unwrap_or("").is_empty() || sec.password.as_deref().unwrap_or("").is_empty())
+    {
+        return Err(Error::Config("identifiant et mot de passe requis".into()));
+    }
+    if s.auth_kind == AuthKind::Basic && s.remote_url.is_none() {
+        return Err(Error::Config("l'auth Basic n'est envoyée qu'à l'URL distante".into()));
+    }
+    Ok(())
+}
+
+/// Concatène `base` et `path` en refusant tout ce qui sortirait de l'hôte ou du préfixe.
+pub(crate) fn join(base: &Url, path: &str) -> Result<Url, Error> {
+    let lower = path.to_ascii_lowercase();
+    if !path.starts_with('/')
+        || path.starts_with("//")
+        || lower.contains("..")
+        || lower.contains("%2e")
+        || lower.contains("%2f")
+        || path.contains('\\')
+        || path.contains('#')
+        || path.chars().any(char::is_control)
+    {
+        return Err(Error::BadPath);
+    }
+    let prefix = base.as_str().trim_end_matches('/');
+    let url = Url::parse(&format!("{prefix}{path}")).map_err(|_| Error::BadPath)?;
+    let same_origin = url.scheme() == base.scheme()
+        && url.host_str() == base.host_str()
+        && url.port_or_known_default() == base.port_or_known_default()
+        && url.username().is_empty()
+        && url.path().starts_with(base.path().trim_end_matches('/'));
+    if same_origin { Ok(url) } else { Err(Error::BadPath) }
+}
+
+async fn reachable(ep: &Endpoint, route: Route, timeout: Duration) -> Result<(), Error> {
+    let resp = ep.http.get(join(&ep.base, "/api/version")?).timeout(timeout).send().await?;
+    match classify(route, resp) {
+        // Frigate répond 401 sans session : le serveur est bien joignable.
+        Ok(_) | Err(Error::Unauthorized { .. }) => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Interprète une réponse. Une redirection, ou une page HTML à la place d'une réponse
+/// d'API, signifie qu'un proxy SSO (Pangolin) demande une connexion.
+fn classify(route: Route, resp: Response) -> Result<Response, Error> {
+    let status = resp.status();
+    let html = resp
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|ct| ct.trim_start().to_ascii_lowercase().starts_with("text/html"));
+    if status.is_redirection() || (status.is_success() && html) {
+        return Err(match route {
+            Route::Remote => Error::AuthRequired,
+            Route::Local => Error::Http(status.as_u16()),
+        });
+    }
+    if status == StatusCode::UNAUTHORIZED || (status == StatusCode::FORBIDDEN && html) {
+        return Err(Error::Unauthorized { html });
+    }
+    if !status.is_success() {
+        return Err(Error::Http(status.as_u16()));
+    }
+    Ok(resp)
+}
+
+async fn read_limited(mut resp: Response, max: usize) -> Result<Vec<u8>, Error> {
+    if resp.content_length().is_some_and(|l| l > max as u64) {
+        return Err(Error::TooLarge);
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if out.len() + chunk.len() > max {
+            return Err(Error::TooLarge);
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings() -> ServerSettings {
+        ServerSettings {
+            id: 1,
+            name: "maison".into(),
+            local_url: Some("https://192.168.1.10:8971".into()),
+            remote_url: Some("https://frigate.exemple.tld".into()),
+            auth_kind: AuthKind::Frigate,
+            username: Some("admin".into()),
+            local_tls_pin: None,
+            remote_tls_pin: None,
+        }
+    }
+
+    fn secrets() -> ServerSecrets {
+        ServerSecrets { password: Some("x".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn join_stays_on_host_and_prefix() {
+        let base = Url::parse("https://h.tld/frigate").unwrap();
+        assert_eq!(join(&base, "/api/review?after=1").unwrap().as_str(), "https://h.tld/frigate/api/review?after=1");
+        for bad in [
+            "api/x", "//evil.tld/x", "/../x", "/%2e%2e/x", "/a%2F..", "/x\\y", "/x#y", "@evil.tld", "/x\ny",
+        ] {
+            assert!(join(&base, bad).is_err(), "{bad} doit être refusé");
+        }
+        let root = Url::parse("https://h.tld:8971/").unwrap();
+        assert_eq!(join(&root, "/vod/a/master.m3u8").unwrap().as_str(), "https://h.tld:8971/vod/a/master.m3u8");
+        assert!(join(&root, "@evil.tld/").is_err());
+    }
+
+    #[test]
+    fn validation_rules() {
+        assert!(validate(&settings(), &secrets()).is_ok());
+
+        let mut s = settings();
+        s.remote_url = Some("http://frigate.exemple.tld".into());
+        assert!(validate(&s, &secrets()).is_err(), "distant en http refusé");
+
+        let mut s = settings();
+        s.local_url = Some("http://192.168.1.10:5000".into());
+        assert!(validate(&s, &secrets()).is_err(), "mot de passe Frigate en http refusé");
+        s.auth_kind = AuthKind::None;
+        assert!(validate(&s, &secrets()).is_ok(), "port 5000 sans compte accepté");
+
+        let mut s = settings();
+        s.remote_url = Some("https://user:pw@frigate.exemple.tld".into());
+        assert!(validate(&s, &secrets()).is_err(), "identifiants dans l'URL refusés");
+
+        assert!(validate(&settings(), &ServerSecrets::default()).is_err(), "mot de passe requis");
+    }
+
+    #[test]
+    fn reserved_and_invalid_headers_are_refused() {
+        let mut sec = secrets();
+        sec.remote_headers = vec![("Cookie".into(), "a=b".into())];
+        assert!(remote_headers(&settings(), &sec).is_err());
+        sec.remote_headers = vec![("bad header".into(), "x".into())];
+        assert!(remote_headers(&settings(), &sec).is_err());
+        sec.remote_headers = vec![("X-Token".into(), "a\nb".into())];
+        assert!(remote_headers(&settings(), &sec).is_err());
+        sec.remote_headers = vec![("P-Access-Token".into(), "abc".into())];
+        let map = remote_headers(&settings(), &sec).unwrap();
+        assert!(map.get("p-access-token").unwrap().is_sensitive());
+    }
+
+    #[test]
+    fn secrets_are_not_printed() {
+        let mut sec = secrets();
+        sec.password = Some("motdepasse".into());
+        assert!(!format!("{sec:?}").contains("motdepasse"));
+    }
+}

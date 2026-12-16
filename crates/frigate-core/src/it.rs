@@ -1,0 +1,323 @@
+//! Tests d'intégration contre un faux Frigate (wiremock, HTTP local).
+
+use crate::model::{ReviewMsg, ReviewMsgKind};
+use crate::net::{AuthKind, Route, ServerConn, ServerSecrets, ServerSettings};
+use crate::notify::{self, Rule};
+use crate::proxy::{MediaProxy, Servers};
+use crate::store::Store;
+use crate::Error;
+use reqwest::Method;
+use std::sync::Arc;
+use wiremock::matchers::{body_json, header, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+fn settings(local: Option<String>, remote: Option<String>, auth: AuthKind) -> ServerSettings {
+    ServerSettings {
+        id: 1,
+        name: "test".into(),
+        local_url: local,
+        remote_url: remote,
+        auth_kind: auth,
+        username: Some("admin".into()),
+        local_tls_pin: None,
+        remote_tls_pin: None,
+    }
+}
+
+fn secrets() -> ServerSecrets {
+    ServerSecrets {
+        password: Some("pw".into()),
+        remote_headers: vec![("X-Pangolin-Token".into(), "jeton".into())],
+        ..Default::default()
+    }
+}
+
+async fn version_ok(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/api/version"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("0.19.0"))
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn falls_back_to_remote_and_keeps_headers_off_lan() {
+    let local = MockServer::start().await;
+    let remote = MockServer::start().await;
+    version_ok(&local).await;
+    version_ok(&remote).await;
+
+    // Local joignable : en-tête Pangolin absent.
+    let conn = ServerConn::build(&settings(Some(local.uri()), Some(remote.uri()), AuthKind::None), &secrets()).unwrap();
+    assert_eq!(conn.probe().await.unwrap(), Route::Local);
+    conn.ensure_session().await.unwrap();
+    for req in local.received_requests().await.unwrap() {
+        assert!(req.headers.get("x-pangolin-token").is_none(), "jeton envoyé sur le LAN");
+    }
+
+    // Local injoignable : bascule sur le distant, avec l'en-tête.
+    let conn = ServerConn::build(
+        &settings(Some("http://127.0.0.1:1".into()), Some(remote.uri()), AuthKind::None),
+        &secrets(),
+    )
+    .unwrap();
+    assert_eq!(conn.probe().await.unwrap(), Route::Remote);
+    let reqs = remote.received_requests().await.unwrap();
+    assert_eq!(reqs.last().unwrap().headers.get("x-pangolin-token").unwrap(), "jeton");
+}
+
+#[tokio::test]
+async fn relogs_once_when_frigate_session_expires() {
+    let local = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/login"))
+        .and(body_json(serde_json::json!({"user": "admin", "password": "pw"})))
+        .respond_with(ResponseTemplate::new(200).insert_header("set-cookie", "frigate_token=jwt; Path=/; HttpOnly"))
+        .expect(1)
+        .mount(&local)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/stats"))
+        .and(header("cookie", "frigate_token=jwt"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"cameras": {}})))
+        .with_priority(1)
+        .mount(&local)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(401))
+        .with_priority(10)
+        .mount(&local)
+        .await;
+
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::Frigate), &secrets()).unwrap();
+    let stats: crate::model::Stats = conn.get_json("/api/stats").await.unwrap();
+    assert!(stats.cameras.is_empty());
+}
+
+#[tokio::test]
+async fn wrong_password_is_reported() {
+    let local = MockServer::start().await;
+    Mock::given(method("POST")).and(path("/api/login")).respond_with(ResponseTemplate::new(401)).mount(&local).await;
+    Mock::given(method("GET")).respond_with(ResponseTemplate::new(401)).mount(&local).await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::Frigate), &secrets()).unwrap();
+    assert!(matches!(conn.get_json::<serde_json::Value>("/api/stats").await, Err(Error::BadCredentials)));
+}
+
+#[tokio::test]
+async fn sso_redirect_is_detected_and_never_followed() {
+    let remote = MockServer::start().await;
+    let auth = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", format!("{}/auth/login", auth.uri())))
+        .mount(&remote)
+        .await;
+    let conn = ServerConn::build(&settings(None, Some(remote.uri()), AuthKind::None), &secrets()).unwrap();
+    assert!(matches!(conn.probe().await, Err(Error::AuthRequired)));
+    assert!(auth.received_requests().await.unwrap().is_empty(), "redirection suivie, jeton exposé");
+
+    // Page de login servie directement en 200 HTML.
+    let html = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).insert_header("content-type", "text/html; charset=utf-8"))
+        .mount(&html)
+        .await;
+    let conn = ServerConn::build(&settings(None, Some(html.uri()), AuthKind::None), &secrets()).unwrap();
+    assert!(matches!(conn.probe().await, Err(Error::AuthRequired)));
+}
+
+async fn store() -> (Store, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    (Store::open(&dir.path().join("t.db")).await.unwrap(), dir)
+}
+
+fn alert_msg(kind: ReviewMsgKind, with_summary: bool) -> ReviewMsg {
+    let meta = with_summary.then(|| serde_json::json!({"title": "Livreur au portail", "shortSummary": "Un livreur dépose un colis."}));
+    serde_json::from_value(serde_json::json!({
+        "type": match kind { ReviewMsgKind::Genai => "genai", ReviewMsgKind::New => "new", _ => "end" },
+        "before": {},
+        "after": {
+            "id": "1718000000.5-xyz", "camera": "portail", "start_time": 1718000000.5,
+            "severity": "alert", "thumb_path": "/media/frigate/clips/review/thumb-portail-xyz.webp",
+            "data": { "detections": ["ev1"], "objects": ["person"], "zones": ["entree"], "metadata": meta }
+        }
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn notifies_once_then_updates_with_genai() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    Mock::given(method("GET"))
+        .and(path("/clips/review/thumb-portail-xyz.webp"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![1u8, 2, 3]))
+        .mount(&local)
+        .await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    store.save_rule(&Rule::default()).await.unwrap();
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
+
+    let n = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 10.0, now).await.unwrap().unwrap();
+    assert!(!n.update_only);
+    assert_eq!(n.image.as_deref(), Some(&[1u8, 2, 3][..]));
+    assert_eq!(n.title, "portail : person");
+    assert_eq!(n.deep_link, "frigate://review/1/1718000000.5-xyz");
+
+    let again = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::End, false), 11.0, now).await.unwrap();
+    assert!(again.is_none(), "doublon");
+
+    let genai = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::Genai, true), 12.0, now).await.unwrap().unwrap();
+    assert!(genai.update_only);
+    assert_eq!(genai.android_id, n.android_id);
+    assert_eq!(genai.title, "Livreur au portail");
+
+    let genai_again = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::Genai, true), 13.0, now).await.unwrap();
+    assert!(genai_again.is_none());
+
+    // Snooze local : rien pour cette caméra.
+    store.snooze(1, "portail", 1000.0).await.unwrap();
+    let mut other = alert_msg(ReviewMsgKind::New, false);
+    other.after.id = "autre".into();
+    assert!(notify::handle(&conn, &store, &other, 14.0, now).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn min_score_queries_events() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    Mock::given(method("GET"))
+        .and(path("/api/events/ev1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(
+            serde_json::json!({"id": "ev1", "label": "person", "camera": "portail", "data": {"score": 0.62}}),
+        ))
+        .mount(&local)
+        .await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
+
+    store.save_rule(&Rule { min_score: 0.8, ..Rule::default() }).await.unwrap();
+    assert!(notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 1.0, now).await.unwrap().is_none());
+    store.save_rule(&Rule { min_score: 0.6, ..Rule::default() }).await.unwrap();
+    assert!(notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 2.0, now).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn proxy_enforces_token_method_and_paths() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    Mock::given(method("GET"))
+        .and(path("/vod/event/ev1/master.m3u8"))
+        .and(header("range", "bytes=0-9"))
+        .respond_with(
+            ResponseTemplate::new(206)
+                .insert_header("content-type", "application/vnd.apple.mpegurl")
+                .set_body_string("#EXTM3U"),
+        )
+        .mount(&local)
+        .await;
+    let conn = Arc::new(ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap());
+    let servers = Servers::default();
+    servers.write().unwrap().insert(1, conn);
+    let proxy = MediaProxy::start(servers).await.unwrap();
+    let tls = crate::tls::client_config(None, None).unwrap();
+    let http = reqwest::Client::builder().tls_backend_preconfigured(tls).no_proxy().build().unwrap();
+
+    let ok = http.get(proxy.url(1, "/vod/event/ev1/master.m3u8")).header("range", "bytes=0-9").send().await.unwrap();
+    assert_eq!(ok.status(), 206);
+    assert_eq!(ok.text().await.unwrap(), "#EXTM3U");
+
+    let bad_token = format!("http://127.0.0.1:{}/{}/1/vod/event/ev1/master.m3u8", proxy.port, "0".repeat(64));
+    assert_eq!(http.get(bad_token).send().await.unwrap().status(), 404);
+    assert_eq!(http.post(proxy.url(1, "/api/version")).send().await.unwrap().status(), 405);
+    assert_eq!(http.get(proxy.url(1, "/login")).send().await.unwrap().status(), 403);
+    assert_eq!(http.get(proxy.url(9, "/api/version")).send().await.unwrap().status(), 404);
+    // Requêtes brutes : un client HTTP normaliserait ces chemins avant l'envoi.
+    for evil in ["/api/%2e%2e/x", "/api/../login", "/api/%2E%2E/%2e%2e/etc"] {
+        assert_eq!(raw_get(proxy.port, &proxy.url(1, evil)).await, "400", "{evil}");
+    }
+}
+
+async fn raw_get(port: u16, url: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let path = url.splitn(4, '/').nth(3).unwrap();
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    s.write_all(format!("GET /{path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).await.unwrap();
+    out.split(' ').nth(1).unwrap_or_default().to_owned()
+}
+
+#[tokio::test]
+async fn first_catch_up_does_not_replay_history() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    struct Panic;
+    impl crate::realtime::Sink for Panic {
+        fn notify(&self, _: notify::NotificationRequest) {
+            panic!("aucune notification attendue")
+        }
+        fn auth_required(&self, _: i64) {}
+    }
+    crate::realtime::catch_up(&conn, &store, &Panic).await.unwrap();
+    assert!(store.poll_cursor(1).await.unwrap().is_some());
+    let _ = conn.send(Method::GET, "/api/version", |r| r).await.unwrap();
+}
+
+#[tokio::test]
+async fn websocket_frame_from_frigate_becomes_notification() {
+    use futures_util::{SinkExt, StreamExt};
+    use std::sync::Mutex;
+    use tokio_tungstenite::tungstenite::Message as WsMsg;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let seen_origin = Arc::new(Mutex::new(None::<bool>));
+    let seen = seen_origin.clone();
+    tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let cb = |req: &tokio_tungstenite::tungstenite::handshake::server::Request, resp| {
+            *seen.lock().unwrap() = Some(req.headers().contains_key("origin"));
+            Ok(resp)
+        };
+        let mut ws = tokio_tungstenite::accept_hdr_async(tcp, cb).await.unwrap();
+        // Trame au format exact de Frigate : payload JSON encodé dans une chaîne.
+        let review = serde_json::json!({
+            "type": "new", "before": {},
+            "after": { "id": "r1", "camera": "garage", "start_time": 1.0, "severity": "alert",
+                       "thumb_path": "", "data": { "objects": ["car"], "zones": [] } }
+        });
+        let frame = serde_json::json!({ "topic": "reviews", "payload": review.to_string() });
+        ws.send(WsMsg::Text(serde_json::json!({"topic": "stats", "payload": "{}"}).to_string().into())).await.unwrap();
+        ws.send(WsMsg::Text(frame.to_string().into())).await.unwrap();
+        let _ = ws.next().await;
+    });
+
+    let conn = ServerConn::build(&settings(Some(format!("http://127.0.0.1:{port}")), None, AuthKind::None), &secrets()).unwrap();
+    conn.set_route(Route::Local);
+    let (store, _dir) = store().await;
+    store.save_rule(&Rule::default()).await.unwrap();
+
+    struct Collect(Mutex<Vec<notify::NotificationRequest>>);
+    impl crate::realtime::Sink for Collect {
+        fn notify(&self, n: notify::NotificationRequest) {
+            self.0.lock().unwrap().push(n);
+        }
+        fn auth_required(&self, _: i64) {}
+    }
+    let sink = Collect(Mutex::new(Vec::new()));
+
+    let mut ws = conn.websocket("/ws").await.unwrap();
+    for _ in 0..2 {
+        if let Some(Ok(reqwest_websocket::Message::Text(t))) = ws.next().await {
+            crate::realtime::on_text(&conn, &store, &sink, &t).await;
+        }
+    }
+    assert_eq!(*seen_origin.lock().unwrap(), Some(false), "aucun en-tête Origin");
+    let got = sink.0.lock().unwrap();
+    assert_eq!(got.len(), 1, "seul le topic reviews notifie");
+    assert_eq!(got[0].title, "garage : car");
+}
