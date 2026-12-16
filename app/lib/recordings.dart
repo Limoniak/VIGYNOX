@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'actions.dart';
 import 'review.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/browse.dart';
@@ -101,6 +102,19 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
           builder: (_) => VodScreen(
             title: widget.camera.name,
             subtitle: '${dayLabel(start, now)} · $label',
+            actions: [
+              IconButton(
+                tooltip: 'Exporter cette heure vers Frigate',
+                icon: const Icon(Icons.save_alt),
+                onPressed: () => exportRange(
+                  context,
+                  widget.server,
+                  widget.camera.name,
+                  start.millisecondsSinceEpoch / 1000,
+                  until.millisecondsSinceEpoch / 1000,
+                ),
+              ),
+            ],
             // shortcut: une heure par lecture ; /vod refuse les plages trop longues (≈ 3 h, cf. Tender).
             url: reviewClipUrl(
               serverId: widget.server.id,

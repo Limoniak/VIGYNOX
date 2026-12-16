@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'actions.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/browse.dart';
+import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
 
 const _months = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
@@ -51,6 +53,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   DateTime? _day; // jour affiché, sinon tout l'historique
   List<CameraView> _cameras = [];
   final _items = <ReviewView>[];
+  final _reviewed = <String, bool>{}; // changements faits depuis l'app (ReviewView est immuable)
   bool _loading = false;
   bool _done = false;
   Object? _error;
@@ -129,12 +132,44 @@ class _ReviewScreenState extends State<ReviewScreen> {
     }
   }
 
+  bool _isReviewed(ReviewView r) => _reviewed[r.id] ?? r.reviewed;
+
+  void _changed(ReviewView r, {bool? reviewed, bool deleted = false}) {
+    if (!mounted) return;
+    setState(() {
+      if (deleted) _items.remove(r);
+      if (reviewed != null) _reviewed[r.id] = reviewed;
+    });
+  }
+
+  Future<void> _markAllReviewed(ServerView server) async {
+    final ids = [
+      for (final r in _items)
+        if (!_isReviewed(r)) r.id,
+    ];
+    if (ids.isEmpty) return;
+    final ok = await runAction(
+      context,
+      () => setReviewed(serverId: server.id, ids: ids, reviewed: true),
+      '${ids.length} marquée${ids.length > 1 ? 's' : ''} comme vue${ids.length > 1 ? 's' : ''}',
+    );
+    if (ok && mounted) setState(() => _reviewed.addAll({for (final id in ids) id: true}));
+  }
+
   @override
   Widget build(BuildContext context) {
     final server = widget.server;
     return Scaffold(
       appBar: AppBar(
         title: widget.title,
+        actions: [
+          if (server != null && _items.isNotEmpty)
+            IconButton(
+              tooltip: 'Tout marquer comme vu',
+              icon: const Icon(Icons.done_all),
+              onPressed: () => _markAllReviewed(server),
+            ),
+        ],
         bottom: server == null
             ? null
             : PreferredSize(
@@ -264,7 +299,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
         );
         lastDay = day;
       }
-      rows.add(_ReviewCard(server: server, review: r));
+      rows.add(
+        _ReviewCard(
+          server: server,
+          review: r,
+          reviewed: _isReviewed(r),
+          onChanged: ({reviewed, deleted = false}) => _changed(r, reviewed: reviewed, deleted: deleted),
+        ),
+      );
     }
     final Widget footer;
     if (_error != null) {
@@ -293,10 +335,15 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 }
 
+/// Prévient la liste d'un changement fait dans l'écran du clip.
+typedef ReviewChanged = void Function({bool? reviewed, bool deleted});
+
 class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.server, required this.review});
+  const _ReviewCard({required this.server, required this.review, required this.reviewed, required this.onChanged});
   final ServerView server;
   final ReviewView review;
+  final bool reviewed;
+  final ReviewChanged onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -314,7 +361,7 @@ class _ReviewCard extends StatelessWidget {
       child: InkWell(
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => ClipPlayerScreen(server: server, review: r),
+            builder: (_) => ClipPlayerScreen(server: server, review: r, reviewed: reviewed, onChanged: onChanged),
           ),
         ),
         child: Padding(
@@ -344,7 +391,7 @@ class _ReviewCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: r.reviewed ? text.titleSmall?.copyWith(color: colors.onSurfaceVariant) : text.titleSmall,
+                      style: reviewed ? text.titleSmall?.copyWith(color: colors.onSurfaceVariant) : text.titleSmall,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -528,11 +575,19 @@ String _clock(Duration d) {
 
 /// Écran noir plein écran avec un lecteur : enregistrements, clips d'objets, exports.
 class VodScreen extends StatelessWidget {
-  const VodScreen({super.key, required this.title, required this.subtitle, required this.url, this.hls = true});
+  const VodScreen({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.url,
+    this.hls = true,
+    this.actions = const [],
+  });
   final String title;
   final String subtitle;
   final String url;
   final bool hls;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -541,6 +596,7 @@ class VodScreen extends StatelessWidget {
       backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
       title: Text(title),
+      actions: actions,
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(20),
         child: Text(subtitle, style: const TextStyle(color: Colors.white70)),
@@ -554,9 +610,13 @@ class VodScreen extends StatelessWidget {
 
 /// Clip d'une review (HLS des enregistrements Frigate), avec son résumé et ses objets suivis.
 class ClipPlayerScreen extends StatefulWidget {
-  const ClipPlayerScreen({super.key, required this.server, required this.review});
+  const ClipPlayerScreen({super.key, required this.server, required this.review, this.reviewed, this.onChanged});
   final ServerView server;
   final ReviewView review;
+
+  /// État « vue » connu de la liste ; sinon celui de la review.
+  final bool? reviewed;
+  final ReviewChanged? onChanged;
 
   @override
   State<ClipPlayerScreen> createState() => _ClipPlayerScreenState();
@@ -570,6 +630,72 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
     endTime: widget.review.endTime,
   );
   late final Future<List<EventView>> _events = reviewEvents(serverId: widget.server.id, ids: widget.review.detections);
+  late bool _reviewed = widget.reviewed ?? widget.review.reviewed;
+
+  Future<void> _toggleReviewed() async {
+    final target = !_reviewed;
+    final ok = await runAction(
+      context,
+      () => setReviewed(serverId: widget.server.id, ids: [widget.review.id], reviewed: target),
+      target ? 'Marquée comme vue' : 'Marquée comme non vue',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _reviewed = target);
+    widget.onChanged?.call(reviewed: target);
+  }
+
+  Future<void> _delete() async {
+    if (!await confirmAction(
+      context,
+      'Supprimer cette review ?',
+      'Le clip et les images seront effacés de Frigate.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    final ok = await runAction(
+      context,
+      () => deleteReviews(serverId: widget.server.id, ids: [widget.review.id]),
+      'Review supprimée',
+    );
+    if (!ok || !mounted) return;
+    widget.onChanged?.call(deleted: true);
+    Navigator.of(context).pop();
+  }
+
+  List<Widget> _actions() {
+    final r = widget.review;
+    return [
+      IconButton(
+        tooltip: _reviewed ? 'Marquer comme non vue' : 'Marquer comme vue',
+        onPressed: _toggleReviewed,
+        icon: Icon(_reviewed ? Icons.mark_email_unread_outlined : Icons.done),
+      ),
+      PopupMenuButton<int>(
+        tooltip: 'Plus',
+        onSelected: (i) => i == 0
+            ? exportRange(
+                context,
+                widget.server,
+                r.camera,
+                r.startTime,
+                r.endTime ?? DateTime.now().millisecondsSinceEpoch / 1000,
+              )
+            : _delete(),
+        itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: 0,
+            child: ListTile(leading: Icon(Icons.save_alt), title: Text('Exporter vers Frigate')),
+          ),
+          PopupMenuItem(
+            value: 1,
+            child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Supprimer')),
+          ),
+        ],
+      ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -585,6 +711,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
               backgroundColor: Colors.transparent,
               foregroundColor: Colors.white,
               title: Text(r.title ?? r.camera),
+              actions: _actions(),
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(20),
                 child: Text(

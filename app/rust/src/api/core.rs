@@ -52,7 +52,11 @@ impl From<Error> for CoreError {
             Error::Config(_) | Error::Tls(_) => CoreErrorKind::Invalid,
             _ => CoreErrorKind::Other,
         };
-        Self { kind, message: e.to_string() }
+        let message = match e {
+            Error::Http(403) => "action refusée : réservée aux administrateurs Frigate".to_owned(),
+            e => e.to_string(),
+        };
+        Self { kind, message }
     }
 }
 

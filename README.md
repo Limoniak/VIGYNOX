@@ -14,9 +14,10 @@ Le téléphone n'envoie aucune commande à Frigate.
 
 | Onglet | Contenu |
 |---|---|
-| Live | Dernière image de chaque caméra, groupes de caméras Frigate ; direct en WebRTC, repli MP4, zoom au pincement ; enregistrements par jour et par heure |
-| Review | Alertes et détections par jour ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) |
-| Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip ; exports Frigate (lecture) |
+| Live | Dernière image de chaque caméra, groupes de caméras Frigate ; direct en WebRTC, repli MP4, zoom au pincement ; enregistrements par jour et par heure ; réglages de la caméra (détection, enregistrement, captures, audio, alertes, suivi PTZ), commandes PTZ et presets, interphone |
+| Review | Alertes et détections par jour ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) ; marquer vu / non vu, tout marquer vu, exporter, supprimer |
+| Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip, suppression ; exports Frigate (lecture, renommage, suppression) |
+| Santé | Redémarrage de Frigate (avec confirmation) |
 | Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible |
 | Serveurs | Serveurs, état de la surveillance, notifications et leurs règles |
 
@@ -68,6 +69,14 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Objets suivis : `/api/events`, `/api/event_ids?ids=`, `/api/events/search` (`search_type` thumbnail, description, similarity).
 - Enregistrements : `/api/<cam>/recordings/summary?timezone=<IANA>` → jours `AAAA-MM-JJ`, heures `HH`.
 - Exports : `/api/exports`, vidéo servie sous `/exports/`.
+- Pilotage (toujours à la demande, jamais automatique) :
+  - WebSocket `/ws`, `{"topic": "<cam>/<cmd>/set", "payload": "ON|OFF"}` (detect, recordings, snapshots, audio,
+    enabled, review_alerts, review_detections, ptz_autotracker) ; `<cam>/ptz` (`MOVE_*`, `ZOOM_*`, `STOP`,
+    `preset_<nom>`) ; `restart`. État lu dans `camera_activity` après `onConnect`.
+  - Une seule connexion de commande par serveur, sous verrou : l'ordre des commandes PTZ est garanti.
+  - REST : `POST /api/reviews/viewed`, `POST /api/reviews/delete`, `DELETE /api/events/<id>`,
+    `POST /api/export/<cam>/start/<t>/end/<t>`, `PATCH /api/export/<id>/rename`, `POST /api/exports/delete`.
+  - Frigate réserve la plupart de ces actions au rôle admin : un compte viewer reçoit un message clair (403).
 
 ## Validé sur un vrai serveur (déc. 2026, Pixel 9)
 
@@ -88,9 +97,10 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Certificat client (mTLS) derrière un proxy qui l'exige.
 - Écran Santé sur Frigate 0.18 et 0.19 (champs de `/api/stats`).
 - Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
-- Groupes de caméras : forme exacte de `camera_groups` dans `/api/config` (liste ou chaîne acceptées).
 - Champ `date` des exports : nombre attendu ; une date texte n'est pas affichée.
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.
+- Bascules, PTZ et redémarrage sur un vrai Frigate (compte admin), et refus propre avec un compte viewer.
+- Interphone : dépend du retour audio (backchannel) de la caméra dans go2rtc ; permission micro demandée à l'usage.
 
 - Comportement de Pangolin sur une requête non authentifiée (302 attendu).
 - Lecture du MP4 fragmenté continu par ExoPlayer, et latence réelle.

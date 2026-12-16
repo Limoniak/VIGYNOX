@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'actions.dart';
 import 'review.dart';
 import 'servers.dart' show describeError;
 import 'src/rust/api/browse.dart';
+import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
 
 /// Objets suivis : les plus récents, filtrés par objet ou caméra, ou recherche sémantique.
@@ -215,7 +217,11 @@ class _EventGridState extends State<EventGrid> {
               crossAxisSpacing: 8,
             ),
             itemCount: _items.length,
-            itemBuilder: (context, i) => _EventTile(server: widget.server, event: _items[i]),
+            itemBuilder: (context, i) => _EventTile(
+              server: widget.server,
+              event: _items[i],
+              onDeleted: () => setState(() => _items.removeAt(i)),
+            ),
           ),
         ),
         SliverToBoxAdapter(
@@ -227,9 +233,10 @@ class _EventGridState extends State<EventGrid> {
 }
 
 class _EventTile extends StatelessWidget {
-  const _EventTile({required this.server, required this.event});
+  const _EventTile({required this.server, required this.event, required this.onDeleted});
   final ServerView server;
   final EventView event;
+  final VoidCallback onDeleted;
 
   @override
   Widget build(BuildContext context) {
@@ -294,7 +301,28 @@ class EventScreen extends StatelessWidget {
     final end = e.endTime;
     final when = '${e.camera} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}';
     return Scaffold(
-      appBar: AppBar(title: Text(eventTitle(e))),
+      appBar: AppBar(
+        title: Text(eventTitle(e)),
+        actions: [
+          IconButton(
+            tooltip: 'Supprimer',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () async {
+              if (!await confirmAction(
+                context,
+                'Supprimer cet objet ?',
+                'La capture et le clip de cet objet seront effacés de Frigate.',
+                action: 'Supprimer',
+              )) {
+                return;
+              }
+              if (!context.mounted) return;
+              final ok = await runAction(context, () => deleteEvent(serverId: server.id, id: e.id), 'Objet supprimé');
+              if (ok && context.mounted) Navigator.of(context).pop(true);
+            },
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -363,7 +391,7 @@ class EventScreen extends StatelessWidget {
   }
 }
 
-/// Exports Frigate (lecture seule) : lecture du MP4.
+/// Exports Frigate : lecture du MP4, renommage, suppression.
 class ExportsScreen extends StatefulWidget {
   const ExportsScreen({super.key, required this.server});
   final ServerView server;
@@ -375,13 +403,53 @@ class ExportsScreen extends StatefulWidget {
 class _ExportsScreenState extends State<ExportsScreen> {
   late Future<List<ExportView>> _exports = listExports(serverId: widget.server.id);
 
+  void _reload() => setState(() => _exports = listExports(serverId: widget.server.id));
+
+  Future<void> _rename(ExportView x) async {
+    final name = TextEditingController(text: x.name);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Renommer l\'export'),
+        content: TextField(controller: name, autofocus: true, maxLength: 256),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Renommer')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (await runAction(
+      context,
+      () => renameExport(serverId: widget.server.id, id: x.id, name: name.text),
+      'Export renommé',
+    )) {
+      _reload();
+    }
+  }
+
+  Future<void> _delete(ExportView x) async {
+    if (!await confirmAction(
+      context,
+      'Supprimer cet export ?',
+      'La vidéo sera effacée de Frigate.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    if (await runAction(context, () => deleteExports(serverId: widget.server.id, ids: [x.id]), 'Export supprimé')) {
+      _reload();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Exports')),
       body: RefreshIndicator(
-        onRefresh: () async => setState(() => _exports = listExports(serverId: widget.server.id)),
+        onRefresh: () async => _reload(),
         child: FutureBuilder(
           future: _exports,
           builder: (context, snap) {
@@ -426,6 +494,22 @@ class _ExportsScreenState extends State<ExportsScreen> {
                       ].join(' · '),
                     ),
                     enabled: !x.inProgress && x.videoUrl != null,
+                    trailing: x.inProgress
+                        ? null
+                        : PopupMenuButton<int>(
+                            tooltip: 'Plus',
+                            onSelected: (i) => i == 0 ? _rename(x) : _delete(x),
+                            itemBuilder: (_) => const [
+                              PopupMenuItem(
+                                value: 0,
+                                child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer')),
+                              ),
+                              PopupMenuItem(
+                                value: 1,
+                                child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Supprimer')),
+                              ),
+                            ],
+                          ),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => VodScreen(

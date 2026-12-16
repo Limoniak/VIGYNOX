@@ -4,9 +4,11 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'camera_controls.dart';
 import 'recordings.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/browse.dart';
+import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
 
 /// Grille des caméras : une image fixe rafraîchie, le flux vidéo s'ouvre au toucher.
@@ -234,12 +236,34 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   String? _error;
   bool _muted = true;
   bool _disposed = false;
+  bool _talk = false; // interphone : micro envoyé à la caméra (WebRTC seulement)
+  MediaStream? _mic;
+  PtzInfo? _ptz; // capacités PTZ, si la caméra en a
+  bool _showPtz = false;
 
   @override
   void initState() {
     super.initState();
     platform.invokeMethod('keepScreenOn', true);
     _start();
+    ptzInfo(serverId: widget.server.id, camera: widget.camera.name).then((p) {
+      if (!_disposed && (p.features.isNotEmpty || p.presets.isNotEmpty)) setState(() => _ptz = p);
+    }, onError: (_) {}); // pas de PTZ : rien à afficher
+  }
+
+  /// Relance le direct avec ou sans micro : go2rtc négocie le retour audio à la connexion.
+  Future<void> _toggleTalk() async {
+    setState(() => _talk = !_talk);
+    await _closeWebRtc();
+    final video = _video;
+    _video = null;
+    await video?.dispose();
+    await _start();
+    if (_talk && _mode != _Mode.webrtc && mounted) {
+      setState(() => _talk = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Interphone indisponible : il faut une connexion WebRTC.')));
+    }
   }
 
   Future<void> _start() async {
@@ -279,9 +303,22 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     final pc = await createPeerConnection({'sdpSemantics': 'unified-plan'});
     _pc = pc;
     if (_disposed) throw StateError('écran fermé'); // dispose() fermera _pc
-    for (final kind in [RTCRtpMediaType.RTCRtpMediaTypeVideo, RTCRtpMediaType.RTCRtpMediaTypeAudio]) {
+    await pc.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+      init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+    );
+    if (_talk) {
+      // flutter_webrtc demande la permission micro à Android.
+      final mic = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': false});
+      _mic = mic;
       await pc.addTransceiver(
-        kind: kind,
+        track: mic.getAudioTracks().first,
+        kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv, streams: [mic]),
+      );
+    } else {
+      await pc.addTransceiver(
+        kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
         init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
       );
     }
@@ -314,6 +351,12 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _pc = null;
     _renderer.srcObject = null;
     await pc?.close();
+    final mic = _mic;
+    _mic = null;
+    for (final t in mic?.getTracks() ?? <MediaStreamTrack>[]) {
+      await t.stop(); // libère le micro
+    }
+    await mic?.dispose();
   }
 
   Future<void> _toggleMute() async {
@@ -373,19 +416,55 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             onPressed: _toggleMute,
             icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
           ),
-          IconButton(
-            tooltip: 'Enregistrements',
-            icon: const Icon(Icons.history),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => RecordingsScreen(server: widget.server, camera: widget.camera),
-              ),
+          if (_mode == _Mode.webrtc || _talk)
+            IconButton(
+              tooltip: _talk ? 'Couper l\'interphone' : 'Parler (interphone)',
+              onPressed: _toggleTalk,
+              icon: Icon(_talk ? Icons.mic : Icons.mic_none),
+              color: _talk ? Colors.redAccent : null,
             ),
+          if (_ptz != null)
+            IconButton(
+              tooltip: _showPtz ? 'Masquer les commandes PTZ' : 'Commandes PTZ',
+              onPressed: () => setState(() => _showPtz = !_showPtz),
+              icon: Icon(_showPtz ? Icons.control_camera : Icons.open_with),
+            ),
+          PopupMenuButton<int>(
+            tooltip: 'Plus',
+            onSelected: (i) => i == 0
+                ? showCameraSwitches(context, widget.server, widget.camera)
+                : Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => RecordingsScreen(server: widget.server, camera: widget.camera),
+                    ),
+                  ),
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 0,
+                child: ListTile(leading: Icon(Icons.tune), title: Text('Réglages caméra')),
+              ),
+              PopupMenuItem(
+                value: 1,
+                child: ListTile(leading: Icon(Icons.history), title: Text('Enregistrements')),
+              ),
+            ],
           ),
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: SafeArea(child: player),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Positioned.fill(child: player),
+            if (_showPtz && _ptz != null)
+              Positioned(
+                right: 16,
+                bottom: 16,
+                child: PtzPad(server: widget.server, camera: widget.camera, info: _ptz!),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

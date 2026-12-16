@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/browse.dart';
+import 'api/control.dart';
 import 'api/core.dart';
 
 import 'dart:async';
@@ -134,6 +135,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<StorageHealth> dco_decode_list_storage_health(dynamic raw);
 
   @protected
+  List<SwitchView> dco_decode_list_switch_view(dynamic raw);
+
+  @protected
   List<WatchStatusView> dco_decode_list_watch_status_view(dynamic raw);
 
   @protected
@@ -150,6 +154,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  PtzInfo dco_decode_ptz_info(dynamic raw);
 
   @protected
   RecordingDayView dco_decode_recording_day_view(dynamic raw);
@@ -183,6 +190,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StorageHealth dco_decode_storage_health(dynamic raw);
+
+  @protected
+  SwitchView dco_decode_switch_view(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -326,6 +336,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<SwitchView> sse_decode_list_switch_view(SseDeserializer deserializer);
+
+  @protected
   List<WatchStatusView> sse_decode_list_watch_status_view(
     SseDeserializer deserializer,
   );
@@ -344,6 +357,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  PtzInfo sse_decode_ptz_info(SseDeserializer deserializer);
 
   @protected
   RecordingDayView sse_decode_recording_day_view(SseDeserializer deserializer);
@@ -379,6 +395,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   StorageHealth sse_decode_storage_health(SseDeserializer deserializer);
+
+  @protected
+  SwitchView sse_decode_switch_view(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -561,6 +580,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_switch_view(
+    List<SwitchView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_watch_status_view(
     List<WatchStatusView> self,
     SseSerializer serializer,
@@ -583,6 +608,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ptz_info(PtzInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_recording_day_view(
@@ -625,6 +653,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_storage_health(StorageHealth self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_switch_view(SwitchView self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

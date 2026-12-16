@@ -2,6 +2,7 @@
 //! Réseau (local/distant, Pangolin, mTLS), notifications locales, proxy média.
 //! Doit tourner dans un runtime tokio (créé par la couche FFI).
 
+pub mod control;
 pub mod model;
 pub mod net;
 pub mod notify;

@@ -94,6 +94,8 @@ pub struct ServerConn {
     /// entre-temps réessaie sans se reconnecter.
     login_gen: AtomicU64,
     watch_status: Mutex<WatchStatus>,
+    /// Connexion WebSocket des commandes (voir `control.rs`), ouverte au premier usage.
+    pub(crate) control: tokio::sync::Mutex<Option<WebSocket>>,
 }
 
 impl ServerConn {
@@ -147,6 +149,7 @@ impl ServerConn {
             login_lock: tokio::sync::Mutex::new(()),
             login_gen: AtomicU64::new(0),
             watch_status: Mutex::new(WatchStatus { state: WatchState::Stopped, since: 0.0 }),
+            control: tokio::sync::Mutex::new(None),
         };
         if let Some(c) = &sec.sso_cookies {
             conn.set_sso_cookies(c);

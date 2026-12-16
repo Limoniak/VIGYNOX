@@ -728,3 +728,84 @@ async fn rules_round_trip_and_delete() {
     store.delete_rule(id).await.unwrap();
     assert_eq!(store.all_rules().await.unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn commands_keep_their_order_on_one_socket_and_reconnect() {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::Message as WsMsg;
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(usize, String)>();
+    tokio::spawn(async move {
+        for n in 0.. {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+            let tx = tx.clone();
+            tokio::spawn(async move {
+                // La première connexion se ferme après deux commandes : l'envoi suivant doit se reconnecter.
+                let mut count = 0;
+                while let Some(Ok(WsMsg::Text(t))) = ws.next().await {
+                    tx.send((n, t.to_string())).unwrap();
+                    count += 1;
+                    if n == 0 && count == 2 {
+                        let _ = ws.close(None).await;
+                        return;
+                    }
+                }
+            });
+        }
+    });
+
+    let conn = ServerConn::build(&settings(Some(format!("http://127.0.0.1:{port}")), None, AuthKind::None), &secrets()).unwrap();
+    conn.set_route(Route::Local);
+    conn.ws_send("porte/ptz", "MOVE_LEFT").await.unwrap();
+    conn.ws_send("porte/ptz", "STOP").await.unwrap();
+    let first: Vec<_> = vec![rx.recv().await.unwrap(), rx.recv().await.unwrap()];
+    assert!(first.iter().all(|(n, _)| *n == 0), "une seule connexion pour les commandes successives");
+    assert_eq!(first[0].1, r#"{"topic":"porte/ptz","payload":"MOVE_LEFT"}"#);
+    assert!(first[1].1.contains("STOP"));
+
+    // Laisse le temps à la fermeture d'arriver côté client.
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let mut sent = false;
+    for _ in 0..2 {
+        // Le premier envoi peut encore « réussir » dans le tampon avant de voir la fermeture.
+        if conn.ws_send("jardin/detect/set", "OFF").await.is_ok() {
+            sent = true;
+        }
+        if let Ok(Some((n, t))) = tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
+            assert_eq!(n, 1, "nouvelle connexion après fermeture");
+            assert!(t.contains("jardin/detect/set"));
+            return;
+        }
+    }
+    panic!("commande jamais reçue après reconnexion (envoyée : {sent})");
+}
+
+#[tokio::test]
+async fn write_json_posts_body_and_reports_forbidden() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/reviews/viewed"))
+        .and(body_json(serde_json::json!({ "ids": ["r1"], "reviewed": true })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "success": true })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/reviews/delete"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(serde_json::json!({ "success": false })))
+        .mount(&server)
+        .await;
+    let conn = ServerConn::build(&settings(Some(server.uri()), None, AuthKind::None), &secrets()).unwrap();
+    conn.set_route(Route::Local);
+    conn.write_json(reqwest::Method::POST, "/api/reviews/viewed", &serde_json::json!({ "ids": ["r1"], "reviewed": true }))
+        .await
+        .unwrap();
+    let err = conn
+        .write_json(reqwest::Method::POST, "/api/reviews/delete", &serde_json::json!({ "ids": ["r1"] }))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Http(403)), "{err:?}");
+}

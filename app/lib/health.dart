@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'actions.dart';
+import 'src/rust/api/control.dart';
+
 import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 
@@ -65,7 +68,29 @@ class _HealthScreenState extends State<HealthScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: widget.title),
+      appBar: AppBar(
+        title: widget.title,
+        actions: [
+          if (widget.server != null)
+            IconButton(
+              tooltip: 'Redémarrer Frigate',
+              icon: const Icon(Icons.restart_alt),
+              onPressed: () async {
+                final server = widget.server!;
+                if (!await confirmAction(
+                  context,
+                  'Redémarrer Frigate ?',
+                  'Les caméras et les enregistrements s\'arrêtent pendant le redémarrage (environ une minute).',
+                  action: 'Redémarrer',
+                )) {
+                  return;
+                }
+                if (!context.mounted) return;
+                await runAction(context, () => restartFrigate(serverId: server.id), 'Redémarrage demandé');
+              },
+            ),
+        ],
+      ),
       body: widget.server == null
           ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
           : FutureBuilder(
@@ -73,10 +98,12 @@ class _HealthScreenState extends State<HealthScreen> {
               builder: (context, snap) {
                 final Widget child;
                 if (snap.hasError) {
-                  child = ListView(children: [
-                    const SizedBox(height: 120),
-                    Center(child: Text(describeError(snap.error!))),
-                  ]);
+                  child = ListView(
+                    children: [
+                      const SizedBox(height: 120),
+                      Center(child: Text(describeError(snap.error!))),
+                    ],
+                  );
                 } else if (snap.data == null) {
                   child = const Center(child: CircularProgressIndicator());
                 } else {
@@ -98,7 +125,10 @@ class _HealthScreenState extends State<HealthScreen> {
     );
     Widget card(List<Widget> children) => Card(
       margin: EdgeInsets.zero,
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(children: children)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(children: children),
+      ),
     );
     Widget warning(IconData icon, String message) => Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -116,7 +146,10 @@ class _HealthScreenState extends State<HealthScreen> {
         if (offline.isNotEmpty)
           warning(Icons.videocam_off_outlined, 'Hors ligne : ${offline.map((c) => c.name).join(', ')}'),
         if (h.retentionUnmet)
-          warning(Icons.sd_card_alert_outlined, 'Le stockage ne permet pas de garder les enregistrements aussi longtemps que prévu.'),
+          warning(
+            Icons.sd_card_alert_outlined,
+            'Le stockage ne permet pas de garder les enregistrements aussi longtemps que prévu.',
+          ),
         card([
           ListTile(
             leading: const Icon(Icons.info_outline),
