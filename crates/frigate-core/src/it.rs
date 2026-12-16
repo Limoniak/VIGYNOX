@@ -177,6 +177,13 @@ async fn notifies_once_then_updates_with_genai() {
     let mut other = alert_msg(ReviewMsgKind::New, false);
     other.after.id = "autre".into();
     assert!(notify::handle(&conn, &store, &other, 14.0, now).await.unwrap().is_none());
+
+    // Silence listé tant qu'il court, puis levé : les alertes reviennent.
+    assert_eq!(store.snoozes(14.0).await.unwrap(), [(1, "portail".to_owned(), 1000.0)]);
+    assert!(store.snoozes(1000.0).await.unwrap().is_empty());
+    store.unsnooze(1, "portail").await.unwrap();
+    other.after.id = "encore".into();
+    assert!(notify::handle(&conn, &store, &other, 15.0, now).await.unwrap().is_some());
 }
 
 #[tokio::test]

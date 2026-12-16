@@ -4,6 +4,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'actions.dart';
 import 'camera_controls.dart';
 import 'camera_groups.dart';
 import 'debug.dart';
@@ -508,6 +509,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             onSelected: (i) => switch (i) {
               0 => showCameraSwitches(context, widget.server, widget.camera),
               3 => _pinWidget(),
+              4 => runAction(
+                context,
+                () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
+                'Pas d\'alerte de ${widget.camera.name} pendant 1 h (annulable dans Serveurs)',
+              ),
               _ => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => i == 1
@@ -520,6 +526,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               PopupMenuItem(
                 value: 2,
                 child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Vue debug')),
+              ),
+              PopupMenuItem(
+                value: 4,
+                child: ListTile(
+                  leading: Icon(Icons.notifications_paused_outlined),
+                  title: Text('Silence des alertes 1 h'),
+                ),
               ),
               PopupMenuItem(
                 value: 3,

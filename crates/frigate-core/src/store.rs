@@ -193,6 +193,24 @@ impl Store {
         Ok(())
     }
 
+    /// Silences en cours : (serveur, caméra, fin en secondes Unix).
+    pub async fn snoozes(&self, now: f64) -> Result<Vec<(i64, String, f64)>, Error> {
+        let rows = sqlx::query("SELECT server_id, camera, until FROM snoozes WHERE until > ? ORDER BY until")
+            .bind(now)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect())
+    }
+
+    pub async fn unsnooze(&self, server_id: i64, camera: &str) -> Result<(), Error> {
+        sqlx::query("DELETE FROM snoozes WHERE server_id = ? AND camera = ?")
+            .bind(server_id)
+            .bind(camera)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn is_snoozed(&self, server_id: i64, camera: &str, now: f64) -> Result<bool, Error> {
         let row = sqlx::query("SELECT 1 FROM snoozes WHERE server_id = ? AND camera = ? AND until > ?")
             .bind(server_id)

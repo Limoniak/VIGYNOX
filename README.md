@@ -24,6 +24,8 @@ Le téléphone n'envoie aucune commande à Frigate.
 Android :
 - **Verrou** : demandé au lancement et après une minute en arrière-plan ; aperçu masqué dans les apps récentes (Android 13+).
 - **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
+- **Silence d'une caméra** : bouton « Silence 1 h » dans la notification, ou depuis le direct ; silences en cours
+  listés (et annulables) dans Serveurs. Local au téléphone : Frigate continue d'enregistrer et de détecter.
 - **Tuile Réglages rapides** « Alertes Frigate » : pause ou reprise de la surveillance.
 - **Widget** : dernière image d'une caméra et alertes du jour ; toucher pour ouvrir le direct, bouton pour rafraîchir.
   Rafraîchi toutes les 30 min et à chaque alerte. Caméra choisie depuis le direct (⋮ › Ajouter à l'écran d'accueil).

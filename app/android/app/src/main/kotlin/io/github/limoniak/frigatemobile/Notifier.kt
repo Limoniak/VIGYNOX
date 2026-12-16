@@ -65,6 +65,12 @@ class Notifier(private val ctx: Context) {
             .setCategory(Notification.CATEGORY_EVENT)
             .setContentIntent(linkIntent(ctx, link, id))
             .addAction(Notification.Action.Builder(null as Icon?, "Ouvrir le clip", linkIntent(ctx, "$link?clip=1", id.inv())).build())
+        // Lien frigate://review/<serveur>/<review> : le serveur de la caméra à mettre en silence.
+        Uri.parse(link).pathSegments.firstOrNull()?.toLongOrNull()?.let { server ->
+            builder.addAction(
+                Notification.Action.Builder(null as Icon?, "Silence 1 h", SnoozeReceiver.intent(ctx, server, camera, id)).build(),
+            )
+        }
         if (threatLevel >= 2) builder.setColor(0xFFB3261E.toInt())
         if (bitmap != null) {
             builder.setLargeIcon(bitmap)

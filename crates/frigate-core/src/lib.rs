@@ -261,6 +261,14 @@ impl Core {
         let until = realtime::now_ts() + f64::from(minutes) * 60.0;
         self.store.snooze(server_id, camera, until).await
     }
+
+    pub async fn snoozes(&self) -> Result<Vec<(i64, String, f64)>, Error> {
+        self.store.snoozes(realtime::now_ts()).await
+    }
+
+    pub async fn unsnooze(&self, server_id: i64, camera: &str) -> Result<(), Error> {
+        self.store.unsnooze(server_id, camera).await
+    }
 }
 
 #[cfg(test)]

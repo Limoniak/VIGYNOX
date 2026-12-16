@@ -212,6 +212,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ServerView> dco_decode_list_server_view(dynamic raw);
 
   @protected
+  List<SilenceView> dco_decode_list_silence_view(dynamic raw);
+
+  @protected
   List<StorageHealth> dco_decode_list_storage_health(dynamic raw);
 
   @protected
@@ -294,6 +297,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SeverityDto dco_decode_severity_dto(dynamic raw);
+
+  @protected
+  SilenceView dco_decode_silence_view(dynamic raw);
 
   @protected
   StorageHealth dco_decode_storage_health(dynamic raw);
@@ -526,6 +532,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ServerView> sse_decode_list_server_view(SseDeserializer deserializer);
 
   @protected
+  List<SilenceView> sse_decode_list_silence_view(SseDeserializer deserializer);
+
+  @protected
   List<StorageHealth> sse_decode_list_storage_health(
     SseDeserializer deserializer,
   );
@@ -616,6 +625,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SeverityDto sse_decode_severity_dto(SseDeserializer deserializer);
+
+  @protected
+  SilenceView sse_decode_silence_view(SseDeserializer deserializer);
 
   @protected
   StorageHealth sse_decode_storage_health(SseDeserializer deserializer);
@@ -930,6 +942,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_silence_view(
+    List<SilenceView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_storage_health(
     List<StorageHealth> self,
     SseSerializer serializer,
@@ -1039,6 +1057,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_severity_dto(SeverityDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_silence_view(SilenceView self, SseSerializer serializer);
 
   @protected
   void sse_encode_storage_health(StorageHealth self, SseSerializer serializer);

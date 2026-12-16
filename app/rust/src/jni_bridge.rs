@@ -172,3 +172,31 @@ async fn widget_data(
     }
     Ok(serde_json::json!({ "server_id": server.id, "server": server.name, "camera": cam.name, "alerts": alerts }))
 }
+
+/// Action « Silence 1 h » d'une notification : plus d'alerte de cette caméra pendant `minutes`.
+/// Renvoie `null`, ou le message d'erreur.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_snooze<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    db_path: JString<'l>,
+    data_key: JByteArray<'l>,
+    server_id: jni::sys::jlong,
+    camera: JString<'l>,
+    minutes: jni::sys::jint,
+) -> jstring {
+    let result = (|| -> Result<(), String> {
+        let db_path: String = env.get_string(&db_path).map_err(|e| e.to_string())?.into();
+        let key = env.convert_byte_array(&data_key).map_err(|e| e.to_string())?;
+        let camera: String = env.get_string(&camera).map_err(|e| e.to_string())?.into();
+        RUNTIME.block_on(open_core(db_path, key)).map_err(|e| e.message)?;
+        let minutes = u32::try_from(minutes).map_err(|e| e.to_string())?;
+        RUNTIME
+            .block_on(crate::api::core::silence_camera(server_id, camera, minutes))
+            .map_err(|e| e.message)
+    })();
+    match result {
+        Ok(()) => std::ptr::null_mut(),
+        Err(msg) => env.new_string(msg).map_or(std::ptr::null_mut(), |s| s.into_raw()),
+    }
+}

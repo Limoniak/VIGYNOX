@@ -500,6 +500,36 @@ pub async fn delete_rule(id: i64) -> Result<(), CoreError> {
     run(async move { core.store.delete_rule(id).await }).await
 }
 
+/// Silence local d'une caméra : ses alertes ne sont plus notifiées jusqu'à `until`.
+pub struct SilenceView {
+    pub server_id: i64,
+    pub camera: String,
+    /// Secondes Unix.
+    pub until: f64,
+}
+
+pub async fn list_silences() -> Result<Vec<SilenceView>, CoreError> {
+    let core = core()?;
+    run(async move {
+        Ok(core.snoozes().await?.into_iter().map(|(server_id, camera, until)| SilenceView { server_id, camera, until }).collect())
+    })
+    .await
+}
+
+/// Plus de notification pour cette caméra pendant `minutes` (1 min à 7 jours).
+pub async fn silence_camera(server_id: i64, camera: String, minutes: u32) -> Result<(), CoreError> {
+    if !frigate_core::control::valid_camera(&camera) || !(1..=7 * 24 * 60).contains(&minutes) {
+        return Err(Error::Config("silence invalide".into()).into());
+    }
+    let core = core()?;
+    run(async move { core.snooze(server_id, &camera, minutes).await }).await
+}
+
+pub async fn cancel_silence(server_id: i64, camera: String) -> Result<(), CoreError> {
+    let core = core()?;
+    run(async move { core.unsnooze(server_id, &camera).await }).await
+}
+
 pub enum WatchStateDto {
     Stopped,
     Connecting,

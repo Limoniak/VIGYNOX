@@ -70,6 +70,28 @@ Future<PlatformInt64> saveRule({required RuleDto rule}) =>
 Future<void> deleteRule({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiCoreDeleteRule(id: id);
 
+Future<List<SilenceView>> listSilences() =>
+    RustLib.instance.api.crateApiCoreListSilences();
+
+/// Plus de notification pour cette caméra pendant `minutes` (1 min à 7 jours).
+Future<void> silenceCamera({
+  required PlatformInt64 serverId,
+  required String camera,
+  required int minutes,
+}) => RustLib.instance.api.crateApiCoreSilenceCamera(
+  serverId: serverId,
+  camera: camera,
+  minutes: minutes,
+);
+
+Future<void> cancelSilence({
+  required PlatformInt64 serverId,
+  required String camera,
+}) => RustLib.instance.api.crateApiCoreCancelSilence(
+  serverId: serverId,
+  camera: camera,
+);
+
 /// État de la connexion en direct de chaque serveur (service de notifications).
 List<WatchStatusView> watchStatuses() =>
     RustLib.instance.api.crateApiCoreWatchStatuses();
@@ -651,6 +673,33 @@ class ServerView {
 }
 
 enum SeverityDto { alert, detection }
+
+/// Silence local d'une caméra : ses alertes ne sont plus notifiées jusqu'à `until`.
+class SilenceView {
+  final PlatformInt64 serverId;
+  final String camera;
+
+  /// Secondes Unix.
+  final double until;
+
+  const SilenceView({
+    required this.serverId,
+    required this.camera,
+    required this.until,
+  });
+
+  @override
+  int get hashCode => serverId.hashCode ^ camera.hashCode ^ until.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SilenceView &&
+          runtimeType == other.runtimeType &&
+          serverId == other.serverId &&
+          camera == other.camera &&
+          until == other.until;
+}
 
 class StorageHealth {
   final String path;

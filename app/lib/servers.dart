@@ -135,6 +135,7 @@ class _WatchSwitch extends StatefulWidget {
 class _WatchSwitchState extends State<_WatchSwitch> {
   bool? _on;
   List<WatchStatusView> _statuses = [];
+  List<SilenceView> _silences = [];
   // L'état vient du service (même processus) : relu toutes les 3 s tant que l'écran est ouvert.
   late final Timer _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
 
@@ -159,6 +160,7 @@ class _WatchSwitchState extends State<_WatchSwitch> {
     try {
       setState(() => _statuses = watchStatuses());
     } catch (_) {} // core pas encore prêt
+    listSilences().then((s) => mounted ? setState(() => _silences = s) : null, onError: (_) {});
   }
 
   Future<void> _set(bool on) async {
@@ -200,6 +202,24 @@ class _WatchSwitchState extends State<_WatchSwitch> {
                 title: Text(widget.servers.where((s) => s.id == st.serverId).firstOrNull?.name ?? 'Serveur'),
                 subtitle: Text(watchLabel(st)),
               ),
+          for (final s in _silences)
+            ListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.only(left: 20, right: 8),
+              leading: const Icon(Icons.notifications_paused_outlined),
+              title: Text('${s.camera} en silence'),
+              subtitle: Text(
+                'Jusqu\'à ${hourMinute(DateTime.fromMillisecondsSinceEpoch((s.until * 1000).round()))}'
+                '${widget.servers.length > 1 ? ' · ${widget.servers.where((x) => x.id == s.serverId).firstOrNull?.name ?? ''}' : ''}',
+              ),
+              trailing: TextButton(
+                onPressed: () async {
+                  await cancelSilence(serverId: s.serverId, camera: s.camera);
+                  _refresh();
+                },
+                child: const Text('Annuler'),
+              ),
+            ),
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             leading: const Icon(Icons.rule),
