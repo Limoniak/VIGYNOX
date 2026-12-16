@@ -9,6 +9,7 @@ pub mod proxy;
 pub mod realtime;
 pub mod store;
 pub mod tls;
+pub mod vault;
 
 #[cfg(test)]
 mod it;
@@ -62,6 +63,7 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 
 pub struct Core {
     pub store: Store,
+    vault: vault::Vault,
     servers: Servers,
     pub proxy: MediaProxy,
     wake: watch::Sender<u64>,
@@ -77,16 +79,64 @@ impl Drop for Core {
 }
 
 impl Core {
-    pub async fn open(db_path: &std::path::Path) -> Result<Arc<Self>, Error> {
+    /// Ouvre la base et active les serveurs enregistrés. `data_key` : clé de 32 octets
+    /// protégée par le Keystore Android, qui chiffre les secrets des serveurs.
+    pub async fn open(db_path: &std::path::Path, data_key: &[u8]) -> Result<Arc<Self>, Error> {
         let servers = Servers::default();
-        Ok(Arc::new(Self {
+        let core = Arc::new(Self {
             store: Store::open(db_path).await?,
+            vault: vault::Vault::new(data_key)?,
             proxy: MediaProxy::start(servers.clone()).await?,
             servers,
             wake: watch::channel(0).0,
             watchers: Mutex::new(Vec::new()),
             sink: Mutex::new(None),
-        }))
+        });
+        for settings in core.store.servers().await? {
+            // Un serveur illisible (clé perdue après restauration…) reste à reconfigurer :
+            // `conn()` renverra UnknownServer et l'interface le signalera.
+            let activated = match core.secrets(settings.id).await {
+                Ok(sec) => core.register_server(&settings, &sec),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = activated {
+                tracing::warn!(server = settings.id, error = %e, "serveur non activé");
+            }
+        }
+        Ok(core)
+    }
+
+    async fn secrets(&self, server_id: i64) -> Result<ServerSecrets, Error> {
+        match self.store.load_secrets(server_id).await? {
+            Some((nonce, sealed)) => Ok(serde_json::from_slice(&self.vault.open(server_id, &nonce, &sealed)?)?),
+            None => Ok(ServerSecrets::default()),
+        }
+    }
+
+    /// Enregistre un serveur (id 0 = nouveau) et l'active. `secrets: None` garde ceux
+    /// déjà enregistrés. La configuration est validée avant toute écriture.
+    pub async fn save_server(&self, settings: &ServerSettings, secrets: Option<ServerSecrets>) -> Result<i64, Error> {
+        let secrets = match secrets {
+            Some(s) => s,
+            None if settings.id != 0 => self.secrets(settings.id).await?,
+            None => ServerSecrets::default(),
+        };
+        ServerConn::new(settings, &secrets)?;
+        let id = self.store.save_server(settings).await?;
+        let (nonce, sealed) = self.vault.seal(id, &serde_json::to_vec(&secrets)?)?;
+        self.store.save_secrets(id, &nonce, &sealed).await?;
+        self.register_server(&ServerSettings { id, ..settings.clone() }, &secrets)?;
+        Ok(id)
+    }
+
+    pub async fn delete_server(&self, id: i64) -> Result<(), Error> {
+        self.unregister_server(id);
+        self.store.delete_server(id).await
+    }
+
+    /// Serveurs enregistrés, actifs ou non (sans leurs secrets).
+    pub async fn servers(&self) -> Result<Vec<ServerSettings>, Error> {
+        self.store.servers().await
     }
 
     /// Active un serveur avec ses secrets (lus par la plateforme dans le Keystore).
@@ -139,8 +189,14 @@ impl Core {
     }
 
     /// Cookies capturés par la WebView SSO pour ce serveur.
-    pub fn set_sso_cookies(&self, server_id: i64, cookies: &str) -> Result<(), Error> {
-        self.conn(server_id)?.set_sso_cookies(cookies);
+    /// Conservés chiffrés avec les autres secrets : la session SSO survit au redémarrage.
+    pub async fn set_sso_cookies(&self, server_id: i64, cookies: &str) -> Result<(), Error> {
+        let conn = self.conn(server_id)?;
+        let mut secrets = self.secrets(server_id).await?;
+        secrets.sso_cookies = Some(cookies.to_owned());
+        let (nonce, sealed) = self.vault.seal(server_id, &serde_json::to_vec(&secrets)?)?;
+        self.store.save_secrets(server_id, &nonce, &sealed).await?;
+        conn.set_sso_cookies(cookies);
         self.wake.send_modify(|n| *n += 1);
         Ok(())
     }

@@ -548,6 +548,7 @@ dependencies = [
  "rcgen",
  "reqwest",
  "reqwest-websocket",
+ "ring",
  "rustls",
  "rustls-pki-types",
  "serde",

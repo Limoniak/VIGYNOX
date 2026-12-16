@@ -380,7 +380,7 @@ async fn silent_ws_death_resumes_from_last_message() {
 #[tokio::test]
 async fn removed_or_edited_server_is_no_longer_watched() {
     let dir = tempfile::tempdir().unwrap();
-    let core = crate::Core::open(&dir.path().join("c.db")).await.unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db"), &[0u8; 32]).await.unwrap();
     let server = |id| ServerSettings {
         id,
         remote_url: Some("https://127.0.0.1:1".into()),
@@ -489,7 +489,7 @@ async fn watcher_stops_when_core_is_gone() {
 #[tokio::test]
 async fn dropping_core_stops_its_watchers() {
     let dir = tempfile::tempdir().unwrap();
-    let core = crate::Core::open(&dir.path().join("c.db")).await.unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db"), &[0u8; 32]).await.unwrap();
     let server = ServerSettings { remote_url: Some("https://127.0.0.1:1".into()), ..settings(None, None, AuthKind::None) };
     core.register_server(&server, &ServerSecrets::default()).unwrap();
     let sink: Arc<dyn crate::realtime::Sink> = Arc::new(NoSink);
@@ -631,4 +631,48 @@ async fn local_tls_pin_accepts_only_the_pinned_certificate() {
     assert_eq!(conn_with(Some(fingerprint.clone())).probe().await.unwrap(), Route::Local, "bonne empreinte");
     assert!(conn_with(Some("00".repeat(32))).probe().await.is_err(), "mauvaise empreinte refusée");
     assert!(conn_with(None).probe().await.is_err(), "auto-signé refusé sans empreinte");
+}
+
+#[tokio::test]
+async fn saved_server_survives_restart_with_encrypted_secrets() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join("c.db");
+    let key = [9u8; 32];
+    let mut s = settings(None, Some("https://f.tld".into()), AuthKind::Frigate);
+    s.id = 0;
+    let sec = ServerSecrets { password: Some("secret-tres-long".into()), ..secrets() };
+
+    let id = {
+        let core = crate::Core::open(&db, &key).await.unwrap();
+        let mut bad = s.clone();
+        bad.remote_url = Some("http://f.tld".into());
+        assert!(core.save_server(&bad, Some(sec.clone())).await.is_err(), "validé avant écriture");
+        assert!(core.servers().await.unwrap().is_empty());
+        let id = core.save_server(&s, Some(sec.clone())).await.unwrap();
+        // Modifier le nom sans renvoyer les secrets les conserve.
+        let renamed = ServerSettings { id, name: "renommé".into(), ..s.clone() };
+        core.save_server(&renamed, None).await.unwrap();
+        core.set_sso_cookies(id, "p_session=abc").await.unwrap();
+        id
+    };
+    let raw = std::fs::read(&db).unwrap();
+    for plain in [&b"secret-tres-long"[..], b"jeton", b"p_session"] {
+        assert!(!raw.windows(plain.len()).any(|w| w == plain), "secret en clair dans la base");
+    }
+
+    let core = crate::Core::open(&db, &key).await.unwrap();
+    assert!(core.conn(id).is_ok(), "serveur réactivé au démarrage");
+    let back = core.secrets(id).await.unwrap();
+    assert_eq!(back.password.as_deref(), Some("secret-tres-long"));
+    assert_eq!(back.sso_cookies.as_deref(), Some("p_session=abc"));
+    assert_eq!(core.servers().await.unwrap()[0].name, "renommé");
+    drop(core);
+
+    // Clé perdue (restauration sur un autre téléphone) : serveur à reconfigurer, pas de crash.
+    let core = crate::Core::open(&db, &[1u8; 32]).await.unwrap();
+    assert!(core.conn(id).is_err());
+    assert_eq!(core.servers().await.unwrap().len(), 1);
+
+    core.delete_server(id).await.unwrap();
+    assert!(core.store.load_secrets(id).await.unwrap().is_none(), "secrets supprimés avec le serveur");
 }

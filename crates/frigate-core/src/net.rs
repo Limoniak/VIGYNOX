@@ -58,8 +58,8 @@ pub struct ServerSettings {
     pub local_tls_pin: Option<String>,
 }
 
-/// Secrets d'un serveur : fournis par le SecretStore Android, jamais écrits par le core.
-#[derive(Clone, Default)]
+/// Secrets d'un serveur. Stockés uniquement chiffrés (voir `vault.rs`).
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ServerSecrets {
     pub password: Option<String>,
     /// En-têtes ajoutés aux requêtes distantes (jeton d'accès Pangolin, Cloudflare Access…).

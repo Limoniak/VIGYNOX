@@ -93,6 +93,24 @@ impl Store {
         Ok(())
     }
 
+    pub async fn save_secrets(&self, server_id: i64, nonce: &[u8], sealed: &[u8]) -> Result<(), Error> {
+        sqlx::query("INSERT OR REPLACE INTO server_secrets (server_id, nonce, sealed) VALUES (?, ?, ?)")
+            .bind(server_id)
+            .bind(nonce)
+            .bind(sealed)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn load_secrets(&self, server_id: i64) -> Result<Option<(Vec<u8>, Vec<u8>)>, Error> {
+        let row = sqlx::query("SELECT nonce, sealed FROM server_secrets WHERE server_id = ?")
+            .bind(server_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|r| (r.get(0), r.get(1))))
+    }
+
     /// Règles actives qui concernent ce serveur.
     pub async fn rules_for(&self, server_id: i64) -> Result<Vec<Rule>, Error> {
         let rows = sqlx::query(
