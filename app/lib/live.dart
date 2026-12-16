@@ -287,6 +287,19 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     await _start();
   }
 
+  /// Widget d'écran d'accueil pour cette caméra (Android demande confirmation).
+  Future<void> _pinWidget() async {
+    final ok = await platform.invokeMethod<bool>('pinWidget', {
+      'server': widget.server.id.toInt(),
+      'camera': widget.camera.name,
+    });
+    if (ok != true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ajout impossible ici : appui long sur l\'écran d\'accueil › Widgets › Frigate.')),
+      );
+    }
+  }
+
   Future<void> _switchStream(String stream) async {
     if (stream == _stream) return;
     setState(() => _stream = stream);
@@ -492,19 +505,25 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             ),
           PopupMenuButton<int>(
             tooltip: 'Plus',
-            onSelected: (i) => i == 0
-                ? showCameraSwitches(context, widget.server, widget.camera)
-                : Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => i == 1
-                          ? RecordingsScreen(server: widget.server, camera: widget.camera)
-                          : DebugScreen(server: widget.server, camera: widget.camera),
-                    ),
-                  ),
+            onSelected: (i) => switch (i) {
+              0 => showCameraSwitches(context, widget.server, widget.camera),
+              3 => _pinWidget(),
+              _ => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => i == 1
+                      ? RecordingsScreen(server: widget.server, camera: widget.camera)
+                      : DebugScreen(server: widget.server, camera: widget.camera),
+                ),
+              ),
+            },
             itemBuilder: (_) => const [
               PopupMenuItem(
                 value: 2,
                 child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Vue debug')),
+              ),
+              PopupMenuItem(
+                value: 3,
+                child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Ajouter à l\'écran d\'accueil')),
               ),
               PopupMenuItem(
                 value: 0,

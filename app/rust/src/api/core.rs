@@ -321,7 +321,7 @@ pub async fn list_cameras(server_id: i64) -> Result<Vec<CameraView>, CoreError> 
     run(async move { Ok(dashboard_cameras(&core.config(server_id).await?)) }).await
 }
 
-fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> Vec<CameraView> {
+pub(crate) fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> Vec<CameraView> {
     let mut cams: Vec<_> = config.cameras.iter().filter(|(_, c)| c.enabled && c.ui.dashboard).collect();
     cams.sort_by_key(|(name, c)| (c.ui.order, *name));
     cams.into_iter()

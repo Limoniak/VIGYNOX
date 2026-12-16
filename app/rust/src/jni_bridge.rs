@@ -113,3 +113,62 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_networkC
         core.network_changed();
     }
 }
+
+/// Données d'un widget d'écran d'accueil : choisit le serveur et la caméra (ceux demandés s'ils
+/// existent encore, sinon les premiers), compte les alertes depuis `since` et écrit la dernière
+/// image dans `image_path`. Renvoie un JSON `{server_id, server, camera, alerts}` ou `{error}`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_widget<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    db_path: JString<'l>,
+    data_key: JByteArray<'l>,
+    server_id: jni::sys::jlong,
+    camera: JString<'l>,
+    since: jni::sys::jdouble,
+    image_path: JString<'l>,
+) -> jstring {
+    let out = (|| -> Result<serde_json::Value, String> {
+        let db_path: String = env.get_string(&db_path).map_err(|e| e.to_string())?.into();
+        let key = env.convert_byte_array(&data_key).map_err(|e| e.to_string())?;
+        let camera: String = env.get_string(&camera).map_err(|e| e.to_string())?.into();
+        let image_path: String = env.get_string(&image_path).map_err(|e| e.to_string())?.into();
+        let core = RUNTIME.block_on(open_core(db_path, key)).map_err(|e| e.message)?;
+        let fut = widget_data(core, server_id, camera, since, image_path);
+        RUNTIME
+            .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(8), RUNTIME.spawn(fut)).await })
+            .map_err(|_| "délai dépassé".to_owned())?
+            .map_err(|e| e.to_string())?
+    })();
+    let json = out.unwrap_or_else(|e| serde_json::json!({ "error": e }));
+    env.new_string(json.to_string()).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+async fn widget_data(
+    core: Arc<frigate_core::Core>,
+    server_id: i64,
+    camera: String,
+    since: f64,
+    image_path: String,
+) -> Result<serde_json::Value, String> {
+    let servers = core.servers().await.map_err(|e| e.to_string())?;
+    let active: Vec<_> = servers.into_iter().filter(|s| core.conn(s.id).is_ok()).collect();
+    let server = active.iter().find(|s| s.id == server_id).or(active.first()).ok_or("aucun serveur")?;
+    let config = core.config(server.id).await.map_err(|e| e.to_string())?;
+    let cams = crate::api::core::dashboard_cameras(&config);
+    let cam = cams.iter().find(|c| c.name == camera).or(cams.first()).ok_or("aucune caméra")?;
+    if !frigate_core::control::valid_camera(&cam.name) {
+        return Err("caméra invalide".into());
+    }
+    let conn = core.conn(server.id).map_err(|e| e.to_string())?;
+    let query = [("severity", "alert".to_owned()), ("after", format!("{since:.0}")), ("limit", "100".to_owned())];
+    let alerts = core.reviews(server.id, &query).await.map(|r| r.len()).unwrap_or(0);
+    let image = conn.get_bytes(&format!("/api/{}/latest.webp?height=270", cam.name), 2 << 20).await;
+    match image {
+        Ok(bytes) => std::fs::write(&image_path, bytes).map_err(|e| e.to_string())?,
+        Err(_) => {
+            let _ = std::fs::remove_file(&image_path); // pas d'image périmée affichée comme actuelle
+        }
+    }
+    Ok(serde_json::json!({ "server_id": server.id, "server": server.name, "camera": cam.name, "alerts": alerts }))
+}

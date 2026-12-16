@@ -94,7 +94,8 @@ class _ShellState extends State<Shell> {
     super.dispose();
   }
 
-  /// `frigate://review/<serveur>/<review>[?clip=1]`, `frigate://review`, `frigate://server/<id>`.
+  /// `frigate://review/<serveur>/<review>[?clip=1]`, `frigate://review`, `frigate://server/<id>`,
+  /// `frigate://live/<serveur>/<caméra>`.
   Future<void> _openLink() async {
     final link = pendingLink.value;
     if (link == null || !mounted) return;
@@ -109,6 +110,28 @@ class _ShellState extends State<Shell> {
       final server = all.where((s) => s.id.toString() == segs.firstOrNull && s.remoteUrl != null).firstOrNull;
       if (server != null && mounted) {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => SsoScreen(server: server)));
+      }
+      return;
+    }
+    if (uri.host == 'live') {
+      // Widget : `frigate://live/<serveur>/<caméra>`.
+      await _loadServers();
+      final server = _servers.where((s) => s.id.toString() == segs.firstOrNull).firstOrNull;
+      setState(() {
+        _tab = 0;
+        if (server != null) _server = server;
+      });
+      if (server == null || segs.length < 2) return;
+      try {
+        final camera = (await core.listCameras(serverId: server.id)).where((c) => c.name == segs[1]).firstOrNull;
+        if (camera == null || !mounted) return;
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => LivePlayerScreen(server: server, camera: camera),
+          ),
+        );
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
       }
       return;
     }

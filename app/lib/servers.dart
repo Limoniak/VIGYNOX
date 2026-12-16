@@ -154,6 +154,8 @@ class _WatchSwitchState extends State<_WatchSwitch> {
 
   void _refresh() {
     if (!mounted) return;
+    // La tuile des Réglages rapides a pu changer l'état.
+    platform.invokeMethod<bool>('watching').then((v) => mounted && v != _on ? setState(() => _on = v) : null);
     try {
       setState(() => _statuses = watchStatuses());
     } catch (_) {} // core pas encore prêt

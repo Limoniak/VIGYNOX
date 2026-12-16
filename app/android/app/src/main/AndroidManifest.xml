@@ -51,6 +51,24 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Connexion WebSocket permanente au NVR Frigate auto-hébergé de l'utilisateur, pour afficher ses alertes de vidéosurveillance sans service de push tiers." />
         </service>
+        <!-- Tuile des Réglages rapides : pause ou reprise des alertes. -->
+        <service
+            android:name=".WatchTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_camera"
+            android:label="Alertes Frigate"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <receiver android:name=".CameraWidget" android:exported="false" android:label="Caméra Frigate">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/camera_widget_info" />
+        </receiver>
         <receiver android:name=".BootReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

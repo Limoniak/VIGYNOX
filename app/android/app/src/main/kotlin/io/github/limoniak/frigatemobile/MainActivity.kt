@@ -86,8 +86,9 @@ class MainActivity : FlutterActivity() {
 
     private fun setLock(on: Boolean): Boolean {
         if (on && !canLock()) return false
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LOCK, on).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LOCK, on).commit()
         applyPrivacy()
+        CameraWidget.refreshAll(this) // image masquée ou réaffichée
         return true
     }
 
@@ -195,6 +196,9 @@ class MainActivity : FlutterActivity() {
                 "authenticate" -> authenticate(result)
                 "setPip" -> { setPip(call.arguments as Boolean); result.success(null) }
                 "enterPip" -> result.success(enterPip())
+                "pinWidget" -> result.success(
+                    CameraWidget.pin(this, (call.argument<Number>("server") ?: -1).toLong(), call.argument<String>("camera") ?: ""),
+                )
                 else -> result.notImplemented()
             }
         }

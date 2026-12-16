@@ -17,4 +17,7 @@ object NativeCore {
     external fun start(dbPath: String, dataKey: ByteArray, notifier: Notifier): String?
     external fun stop()
     external fun networkChanged()
+
+    /** Données d'un widget (JSON) ; l'image est écrite dans [imagePath]. */
+    external fun widget(dbPath: String, dataKey: ByteArray, serverId: Long, camera: String, since: Double, imagePath: String): String
 }

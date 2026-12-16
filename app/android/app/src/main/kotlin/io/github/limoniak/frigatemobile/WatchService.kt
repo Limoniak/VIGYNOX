@@ -30,6 +30,7 @@ class WatchService : Service() {
 
         fun setOn(ctx: Context, on: Boolean) {
             ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply()
+            WatchTile.refresh(ctx)
             sync(ctx)
         }
 

@@ -19,7 +19,15 @@ Le téléphone n'envoie aucune commande à Frigate.
 | Explore | Objets suivis par caméra et par objet, recherche sémantique, objets semblables, clip, suppression, description IA (modifier, régénérer), sous-libellé ; exports Frigate (lecture, renommage, suppression, dossiers) ; visages (récents à trier, personnes, photo depuis le téléphone, renommer, déplacer, supprimer) ; classification (assistant de création de modèle d'état ou d'objet, images récentes, catégories, entraînement) ; chat avec l'IA de Frigate (accord demandé avant toute action) |
 | Santé | Redémarrage de Frigate (avec confirmation) ; éditeur du fichier de configuration YAML (validé par Frigate, enregistrer ou enregistrer et redémarrer) |
 | Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible |
-| Serveurs | Serveurs, état de la surveillance, notifications et leurs règles (mise en pause d'une règle sans la supprimer) |
+| Serveurs | Serveurs, état de la surveillance, notifications et leurs règles (mise en pause d'une règle sans la supprimer) ; verrou de l'app (empreinte, visage ou code) |
+
+Android :
+- **Verrou** : demandé au lancement et après une minute en arrière-plan ; aperçu masqué dans les apps récentes (Android 13+).
+- **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
+- **Tuile Réglages rapides** « Alertes Frigate » : pause ou reprise de la surveillance.
+- **Widget** : dernière image d'une caméra et alertes du jour ; toucher pour ouvrir le direct, bouton pour rafraîchir.
+  Rafraîchi toutes les 30 min et à chaque alerte. Caméra choisie depuis le direct (⋮ › Ajouter à l'écran d'accueil).
+  Verrou actif : l'image n'est pas affichée.
 
 Accès distant : jeton Pangolin en en-têtes, ou connexion SSO dans une WebView (bouton
 « Connexion SSO Pangolin » du serveur, ou notification « Reconnexion requise »).
@@ -110,6 +118,8 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 
 ## À vérifier sur un vrai serveur
 
+- Widget, tuile et image dans l'image : non testés sur un téléphone (pas d'émulateur ici).
+- Tuile : Android peut refuser de lancer la surveillance depuis le volet ; l'app s'ouvre alors et la relance.
 - Dossiers d'exports : nom de la clé du dossier dans `/api/exports` (`export_case` ou `export_case_id`).
 - Groupes : suppression par valeur nulle dans `config_data`, renommage ; icônes Lucide proposées (`LuHouse`…).
 - Chat IA : réponses longues (délai de 3 min), demandes d'accord.
