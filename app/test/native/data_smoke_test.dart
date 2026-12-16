@@ -466,4 +466,28 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('Explore : changer le sous-libellé écrit dans Frigate', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('Explore').last);
+    await settle(tester);
+    await tester.tap(find.textContaining('porte · ').first);
+    await settle(tester);
+
+    await tester.tap(find.byTooltip('Changer le sous-libellé'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).last, 'Alice');
+    await tester.tap(find.text('Enregistrer'));
+    await settle(tester);
+    expect(find.text('Sous-libellé enregistré'), findsOneWidget);
+    final write = requests.lastWhere((r) => r.startsWith('POST /api/events/1718000000.5-e1/sub_label'));
+    expect(jsonDecode(write.split(' ').skip(2).join(' ')), {'subLabel': 'Alice'});
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

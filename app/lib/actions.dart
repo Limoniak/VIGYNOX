@@ -182,9 +182,8 @@ Future<String?> editText(
       ],
     ),
   );
-  final text = field.text.trim();
-  field.dispose();
-  return ok == true ? text : null;
+  // Pas de dispose : le dialogue relit le champ pendant son animation de fermeture.
+  return ok == true ? field.text.trim() : null;
 }
 
 /// Grille de petites images ; `onTap` reçoit l'index.
