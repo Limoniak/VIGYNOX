@@ -2,9 +2,13 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
+
 import 'live.dart';
+import 'review.dart';
 import 'servers.dart';
 import 'src/rust/api/core.dart' as core;
+import 'src/rust/api/core.dart' show ServerView;
 import 'src/rust/frb_generated.dart';
 
 const platform = MethodChannel('frigate/platform');
@@ -78,6 +82,36 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int _tab = 0;
+  // Serveur affiché, partagé par Live et Review.
+  List<ServerView> _servers = [];
+  ServerView? _server;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadServers();
+  }
+
+  Future<void> _loadServers() async {
+    final all = (await core.listServers()).where((s) => s.active).toList();
+    if (!mounted) return;
+    setState(() {
+      _servers = all;
+      _server = all.where((s) => s.id == _server?.id).firstOrNull ?? all.firstOrNull;
+    });
+  }
+
+  Widget _title(String fallback) {
+    if (_servers.length < 2) return Text(_server?.name ?? fallback);
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<PlatformInt64>(
+        value: _server?.id,
+        borderRadius: BorderRadius.circular(16),
+        items: [for (final s in _servers) DropdownMenuItem(value: s.id, child: Text(s.name))],
+        onChanged: (id) => setState(() => _server = _servers.firstWhere((s) => s.id == id)),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,14 +119,17 @@ class _ShellState extends State<Shell> {
       body: IndexedStack(
         index: _tab,
         children: [
-          LiveScreen(visible: _tab == 0),
-          const _Placeholder(icon: Icons.history, text: 'Review : à venir'),
+          LiveScreen(visible: _tab == 0, server: _server, title: _title('Live')),
+          ReviewScreen(server: _server, title: _title('Review')),
           const ServersScreen(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) {
+          setState(() => _tab = i);
+          if (i != 2) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs
+        },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.videocam_outlined), selectedIcon: Icon(Icons.videocam), label: 'Live'),
           NavigationDestination(icon: Icon(Icons.history), label: 'Review'),
@@ -101,24 +138,4 @@ class _ShellState extends State<Shell> {
       ),
     );
   }
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder({required this.icon, required this.text});
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => SafeArea(
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
-          const SizedBox(height: 12),
-          Text(text, style: Theme.of(context).textTheme.bodyLarge),
-        ],
-      ),
-    ),
-  );
 }

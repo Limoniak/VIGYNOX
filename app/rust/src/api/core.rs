@@ -2,6 +2,7 @@
 //! types simples, erreurs lisibles, et un runtime tokio unique pour tout le core.
 
 use frigate_core::net::{AuthKind, Route, ServerSecrets, ServerSettings};
+use frigate_core::model::Severity;
 use frigate_core::{Core, Error};
 use std::future::Future;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -250,8 +251,107 @@ fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> Vec<CameraV
         .collect()
 }
 
+pub enum SeverityDto {
+    Alert,
+    Detection,
+}
+
+pub struct ReviewView {
+    pub id: String,
+    pub camera: String,
+    /// Secondes Unix.
+    pub start_time: f64,
+    /// Absent tant que la review est en cours.
+    pub end_time: Option<f64>,
+    pub alert: bool,
+    pub labels: Vec<String>,
+    pub zones: Vec<String>,
+    /// Résumé GenAI, s'il existe.
+    pub title: Option<String>,
+    pub summary: Option<String>,
+    /// 0 normal, 1 suspect, 2 menace.
+    pub threat_level: Option<u8>,
+    /// URL locale (proxy) de la miniature.
+    pub thumb_url: Option<String>,
+}
+
+/// Reviews les plus récentes d'abord. `before` : `start_time` de la dernière reçue, pour la page suivante.
+pub async fn list_reviews(
+    server_id: i64,
+    severity: SeverityDto,
+    camera: Option<String>,
+    before: Option<f64>,
+    limit: u32,
+) -> Result<Vec<ReviewView>, CoreError> {
+    let core = core()?;
+    run(async move {
+        let mut query = vec![
+            ("severity", match severity {
+                SeverityDto::Alert => "alert",
+                SeverityDto::Detection => "detection",
+            }
+            .to_owned()),
+            ("limit", limit.to_string()),
+        ];
+        if let Some(c) = camera {
+            query.push(("cameras", c));
+        }
+        if let Some(b) = before {
+            query.push(("before", b.to_string()));
+        }
+        let reviews = core.reviews(server_id, &query).await?;
+        Ok(reviews
+            .into_iter()
+            .map(|r| {
+                let meta = r.data.metadata.clone().unwrap_or_default();
+                ReviewView {
+                    thumb_url: r.thumb_url_path().map(|p| core.proxy.url(server_id, p)),
+                    labels: r.labels().into_iter().map(str::to_owned).collect(),
+                    alert: r.severity == Severity::Alert,
+                    id: r.id,
+                    camera: r.camera,
+                    start_time: r.start_time,
+                    end_time: r.end_time,
+                    zones: r.data.zones,
+                    title: meta.title,
+                    summary: meta.short_summary,
+                    threat_level: meta.potential_threat_level,
+                }
+            })
+            .collect())
+    })
+    .await
+}
+
+/// URL locale du clip HLS d'une review, avec quelques secondes avant et après.
+#[flutter_rust_bridge::frb(sync)]
+pub fn review_clip_url(server_id: i64, camera: String, start_time: f64, end_time: Option<f64>) -> Result<String, CoreError> {
+    Ok(core()?.proxy.url(server_id, &clip_path(&camera, start_time, end_time, unix_now())))
+}
+
+const CLIP_PADDING: f64 = 4.0;
+
+fn clip_path(camera: &str, start: f64, end: Option<f64>, now: f64) -> String {
+    // Review en cours : jusqu'à maintenant.
+    let end = end.unwrap_or(now) + CLIP_PADDING;
+    let start = start - CLIP_PADDING;
+    format!("/vod/{camera}/start/{start:.0}/end/{end:.0}/master.m3u8")
+}
+
+fn unix_now() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64())
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clip_path_pads_and_handles_ongoing() {
+        assert_eq!(super::clip_path("cour", 1000.4, Some(1010.0), 5000.0), "/vod/cour/start/996/end/1014/master.m3u8");
+        assert_eq!(super::clip_path("cour", 1000.0, None, 1030.0), "/vod/cour/start/996/end/1034/master.m3u8");
+    }
+
     #[test]
     fn dashboard_cameras_filters_and_orders() {
         let config = serde_json::from_value(serde_json::json!({"cameras": {

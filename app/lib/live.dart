@@ -5,15 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import 'servers.dart' show describeError;
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'src/rust/api/core.dart';
 
 /// Grille des caméras : une image fixe rafraîchie, le flux vidéo s'ouvre au toucher.
 class LiveScreen extends StatefulWidget {
-  const LiveScreen({super.key, required this.visible});
+  const LiveScreen({super.key, required this.visible, required this.server, required this.title});
 
   /// Faux quand un autre onglet est affiché : on arrête de rafraîchir.
   final bool visible;
+  final ServerView? server;
+  final Widget title;
 
   @override
   State<LiveScreen> createState() => _LiveScreenState();
@@ -21,8 +22,6 @@ class LiveScreen extends StatefulWidget {
 
 class _LiveScreenState extends State<LiveScreen> {
   static const _refresh = Duration(seconds: 10);
-  List<ServerView> _servers = [];
-  ServerView? _server;
   Future<List<CameraView>>? _cameras;
   int _tick = 0;
   late final Timer _timer = Timer.periodic(_refresh, (_) {
@@ -34,14 +33,13 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     _timer; // démarre le rafraîchissement
-    _loadServers();
+    _load();
   }
 
   @override
   void didUpdateWidget(LiveScreen old) {
     super.didUpdateWidget(old);
-    // Retour sur l'onglet : la liste des serveurs a pu changer.
-    if (widget.visible && !old.visible) _loadServers();
+    if (widget.server?.id != old.server?.id) _load();
   }
 
   @override
@@ -50,37 +48,16 @@ class _LiveScreenState extends State<LiveScreen> {
     super.dispose();
   }
 
-  Future<void> _loadServers() async {
-    final all = (await listServers()).where((s) => s.active).toList();
-    if (!mounted) return;
-    final keep = all.where((s) => s.id == _server?.id).firstOrNull ?? all.firstOrNull;
-    setState(() {
-      _servers = all;
-      if (keep?.id != _server?.id || _cameras == null) _select(keep);
-    });
-  }
-
-  void _select(ServerView? s) {
-    _server = s;
+  void _load() {
+    final s = widget.server;
     _cameras = s == null ? null : listCameras(serverId: s.id);
   }
 
   @override
   Widget build(BuildContext context) {
-    final server = _server;
+    final server = widget.server;
     return Scaffold(
-      appBar: AppBar(
-        title: _servers.length > 1
-            ? DropdownButtonHideUnderline(
-                child: DropdownButton<PlatformInt64>(
-                  value: server?.id,
-                  borderRadius: BorderRadius.circular(16),
-                  items: [for (final s in _servers) DropdownMenuItem(value: s.id, child: Text(s.name))],
-                  onChanged: (id) => setState(() => _select(_servers.firstWhere((s) => s.id == id))),
-                ),
-              )
-            : Text(server?.name ?? 'Live'),
-      ),
+      appBar: AppBar(title: widget.title),
       body: server == null
           ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
           : FutureBuilder(
@@ -94,7 +71,7 @@ class _LiveScreenState extends State<LiveScreen> {
                         Text(describeError(snap.error!)),
                         const SizedBox(height: 12),
                         FilledButton.tonal(
-                          onPressed: () => setState(() => _select(server)),
+                          onPressed: () => setState(_load),
                           child: const Text('Réessayer'),
                         ),
                       ],
@@ -105,7 +82,7 @@ class _LiveScreenState extends State<LiveScreen> {
                 if (cams == null) return const Center(child: CircularProgressIndicator());
                 if (cams.isEmpty) return const Center(child: Text('Aucune caméra active.'));
                 return RefreshIndicator(
-                  onRefresh: () async => setState(() => _select(server)),
+                  onRefresh: () async => setState(_load),
                   child: GridView.builder(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(

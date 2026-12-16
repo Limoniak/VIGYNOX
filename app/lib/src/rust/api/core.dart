@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `core`, `other`, `run`
+// These functions are ignored because they are not marked as `pub`: `clip_path`, `core`, `dashboard_cameras`, `other`, `run`, `unix_now`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
@@ -38,6 +38,34 @@ void networkChanged() => RustLib.instance.api.crateApiCoreNetworkChanged();
 /// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
 Future<List<CameraView>> listCameras({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiCoreListCameras(serverId: serverId);
+
+/// Reviews les plus récentes d'abord. `before` : `start_time` de la dernière reçue, pour la page suivante.
+Future<List<ReviewView>> listReviews({
+  required PlatformInt64 serverId,
+  required SeverityDto severity,
+  String? camera,
+  double? before,
+  required int limit,
+}) => RustLib.instance.api.crateApiCoreListReviews(
+  serverId: serverId,
+  severity: severity,
+  camera: camera,
+  before: before,
+  limit: limit,
+);
+
+/// URL locale du clip HLS d'une review, avec quelques secondes avant et après.
+String reviewClipUrl({
+  required PlatformInt64 serverId,
+  required String camera,
+  required double startTime,
+  double? endTime,
+}) => RustLib.instance.api.crateApiCoreReviewClipUrl(
+  serverId: serverId,
+  camera: camera,
+  startTime: startTime,
+  endTime: endTime,
+);
 
 /// URL locale (proxy authentifié) de la dernière image d'une caméra.
 String snapshotUrl({
@@ -138,6 +166,75 @@ class HeaderEntry {
           runtimeType == other.runtimeType &&
           name == other.name &&
           value == other.value;
+}
+
+class ReviewView {
+  final String id;
+  final String camera;
+
+  /// Secondes Unix.
+  final double startTime;
+
+  /// Absent tant que la review est en cours.
+  final double? endTime;
+  final bool alert;
+  final List<String> labels;
+  final List<String> zones;
+
+  /// Résumé GenAI, s'il existe.
+  final String? title;
+  final String? summary;
+
+  /// 0 normal, 1 suspect, 2 menace.
+  final int? threatLevel;
+
+  /// URL locale (proxy) de la miniature.
+  final String? thumbUrl;
+
+  const ReviewView({
+    required this.id,
+    required this.camera,
+    required this.startTime,
+    this.endTime,
+    required this.alert,
+    required this.labels,
+    required this.zones,
+    this.title,
+    this.summary,
+    this.threatLevel,
+    this.thumbUrl,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      camera.hashCode ^
+      startTime.hashCode ^
+      endTime.hashCode ^
+      alert.hashCode ^
+      labels.hashCode ^
+      zones.hashCode ^
+      title.hashCode ^
+      summary.hashCode ^
+      threatLevel.hashCode ^
+      thumbUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ReviewView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          camera == other.camera &&
+          startTime == other.startTime &&
+          endTime == other.endTime &&
+          alert == other.alert &&
+          labels == other.labels &&
+          zones == other.zones &&
+          title == other.title &&
+          summary == other.summary &&
+          threatLevel == other.threatLevel &&
+          thumbUrl == other.thumbUrl;
 }
 
 enum RouteDto { local, remote }
@@ -284,3 +381,5 @@ class ServerView {
           localTlsPin == other.localTlsPin &&
           active == other.active;
 }
+
+enum SeverityDto { alert, detection }
