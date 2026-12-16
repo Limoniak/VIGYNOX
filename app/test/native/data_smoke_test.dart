@@ -428,8 +428,6 @@ void main() {
 
     await tester.enterText(field('Mot de passe'), 'bon');
     await save();
-    await tester.pump(const Duration(seconds: 5)); // le message précédent laisse sa place
-    await tester.pump(const Duration(milliseconds: 500));
     expect(find.textContaining('Connecté à Frigate 0.19.0'), findsOneWidget);
     expect(find.text('Bureau'), findsWidgets, reason: 'nouvelle fiche dans la liste');
     expect(tester.takeException(), isNull);

@@ -25,9 +25,11 @@ Future<bool> runAction(BuildContext context, Future<void> Function() action, Str
   final messenger = ScaffoldMessenger.of(context);
   try {
     await action();
+    messenger.hideCurrentSnackBar(); // le dernier résultat remplace le précédent au lieu d'attendre
     messenger.showSnackBar(SnackBar(content: Text(done)));
     return true;
   } catch (e) {
+    messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(content: Text(describeError(e))));
     return false;
   }

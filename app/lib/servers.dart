@@ -377,7 +377,9 @@ class _ServerFormState extends State<ServerForm> {
     super.dispose();
   }
 
-  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  void _snack(String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar() // le dernier résultat remplace le précédent
+    ..showSnackBar(SnackBar(content: Text(text)));
 
   /// Confiance au premier usage : on montre l'empreinte, l'utilisateur la compare.
   Future<void> _trustLocal() async {
