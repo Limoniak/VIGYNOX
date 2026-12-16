@@ -48,6 +48,10 @@ Map<String, Object> frigateApi(double now) {
         },
         'garage': {'enabled': false},
       },
+      'face_recognition': {'enabled': true},
+      'classification': {
+        'custom': {'portail': {}},
+      },
       'camera_groups': {
         'exterieur': {
           'cameras': ['porte', 'cour'],
@@ -124,6 +128,20 @@ Map<String, Object> frigateApi(double now) {
         'class_type': 'gone',
         'data': {'label': 'person'},
       },
+    ],
+    '/api/faces': {
+      'Alice': ['alice-1.webp'],
+      'train': ['1718000000.5-person-0.91.webp'],
+    },
+    '/api/classification/portail/dataset': {
+      'categories': {
+        'ouvert': ['o-1.webp'],
+        'ferme': <String>[],
+      },
+    },
+    '/api/classification/portail/train': ['p-1718000000.5-ouvert-0.8.webp'],
+    '/api/review/activity/motion': [
+      for (var i = 0; i < 20; i++) {'start_time': now - 1200 + i * 60, 'motion': (i * 7) % 50, 'camera': 'porte,cour'},
     ],
     '/api/exports': [
       {
@@ -286,6 +304,27 @@ void main() {
     await settle(tester);
     expect(find.text('Livraisons'), findsWidgets, reason: 'dossier');
     expect(find.textContaining('cour'), findsWidgets, reason: 'export hors dossier');
+    await back();
+
+    for (final (item, expected) in [('Visages', 'Alice'), ('Classification', 'portail')]) {
+      await tester.tap(find.byTooltip('Plus').last);
+      await settle(tester);
+      await tester.tap(find.text(item).last);
+      await settle(tester);
+      expect(find.text(expected), findsWidgets, reason: item);
+      if (item == 'Classification') {
+        await tester.tap(find.text('portail').last);
+        await settle(tester);
+        expect(find.textContaining('ouvert'), findsWidgets, reason: 'catégorie du modèle');
+        await back();
+      }
+      await back();
+    }
+
+    await tester.tap(find.text('Review').last);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Mouvement'));
+    await settle(tester);
     await back();
 
     await tester.tap(find.text('Santé').last);

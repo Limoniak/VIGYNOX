@@ -110,8 +110,7 @@ class _FaceLibraryScreenState extends State<FaceLibraryScreen> {
                   ),
                 Row(
                   children: [
-                    Text('Récents (${lib.recent.length})', style: text.titleMedium),
-                    const Spacer(),
+                    Expanded(child: Text('Récents (${lib.recent.length})', style: text.titleMedium)),
                     if (lib.recent.isNotEmpty)
                       TextButton(onPressed: () => _clearRecent(lib), child: const Text('Tout supprimer')),
                   ],
@@ -129,6 +128,7 @@ class _FaceLibraryScreenState extends State<FaceLibraryScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: CircleAvatar(
                       backgroundImage: face.images.isEmpty ? null : NetworkImage(face.images.first.url),
+                      onBackgroundImageError: face.images.isEmpty ? null : (_, _) {}, // initiale vide, pas d'erreur
                       child: face.images.isEmpty ? const Icon(Icons.person) : null,
                     ),
                     title: Text(face.name),

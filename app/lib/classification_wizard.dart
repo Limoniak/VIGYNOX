@@ -267,10 +267,10 @@ class _WizardState extends State<ClassificationWizard> {
             ),
         ],
         const SizedBox(height: 24),
-        Row(
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
           children: [
             TextButton(onPressed: () => setState(() => _step = 0), child: const Text('Retour')),
-            const Spacer(),
             FilledButton(
               onPressed: _crops.isEmpty ? null : () => setState(() => _step = 2),
               child: const Text('Suivant'),
@@ -300,10 +300,10 @@ class _WizardState extends State<ClassificationWizard> {
             const SizedBox(height: 8),
             const Text('Génération en cours… cela peut prendre une minute.'),
           ] else
-            Row(
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
               children: [
                 TextButton(onPressed: () => setState(() => _step = _object ? 0 : 1), child: const Text('Retour')),
-                const Spacer(),
                 FilledButton.icon(
                   onPressed: _generate,
                   icon: const Icon(Icons.auto_awesome),
