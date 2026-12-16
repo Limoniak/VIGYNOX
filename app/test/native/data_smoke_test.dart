@@ -1,0 +1,248 @@
+// Test de fumée avec données : un faux Frigate en HTTPS local (certificat auto-signé, épinglé
+// comme le ferait l'utilisateur), puis l'app entière contre le vrai cœur Rust.
+// Lancer : cargo build -p rust_lib_frigate_mobile && flutter test test/native
+@TestOn('linux')
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:frigate_mobile/main.dart';
+import 'package:frigate_mobile/src/rust/api/core.dart';
+import 'package:frigate_mobile/src/rust/frb_generated.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Réponses du faux Frigate, par chemin (la requête est ignorée).
+Map<String, Object> frigateApi(double now) {
+  final event = {
+    'id': '1718000000.5-e1',
+    'label': 'person',
+    'camera': 'porte',
+    'start_time': now - 600,
+    'end_time': now - 580,
+    'zones': ['allee'],
+    'has_snapshot': true,
+    'has_clip': true,
+    'data': {'top_score': 0.82},
+  };
+  return {
+    '/api/version': '0.19.0-abc',
+    '/api/config': {
+      'cameras': {
+        'porte': {
+          'live': {
+            'streams': {'HD': 'porte'},
+          },
+          'zones': {'allee': {}},
+          'objects': {
+            'track': ['person', 'car'],
+          },
+        },
+        'cour': {
+          'objects': {
+            'track': ['person'],
+          },
+        },
+        'garage': {'enabled': false},
+      },
+      'camera_groups': {
+        'exterieur': {
+          'cameras': ['porte', 'cour'],
+          'icon': 'LuTrees',
+          'order': 1,
+        },
+      },
+    },
+    '/api/stats': {
+      'cameras': {
+        'porte': {'camera_fps': 5.0, 'detection_fps': 1.2},
+        'cour': {'camera_fps': 0.0},
+        'garage': {'camera_fps': 0.0},
+      },
+      'detectors': {
+        'coral': {'inference_speed': 8.5},
+      },
+      'service': {
+        'version': '0.19.0-abc',
+        'uptime': 3600,
+        'storage': {
+          '/media/frigate/recordings': {'total': 1000.0, 'used': 250.0},
+        },
+      },
+    },
+    '/api/stats/history': [
+      for (var i = 0; i < 10; i++)
+        {
+          'cpu_usages': {
+            'frigate.full_system': {'cpu': '${10 + i}', 'mem': '40'},
+          },
+          'detectors': {
+            'coral': {'inference_speed': 8.0 + i / 10},
+          },
+          'service': {'last_updated': now - 150 + i * 15},
+        },
+    ],
+    '/api/review': [
+      {
+        'id': '1718000000.5-r1',
+        'camera': 'porte',
+        'start_time': now - 600,
+        'end_time': now - 580,
+        'severity': 'alert',
+        'has_been_reviewed': false,
+        'data': {
+          'detections': ['1718000000.5-e1'],
+          'objects': ['person'],
+          'zones': ['allee'],
+        },
+      },
+    ],
+    '/api/review/summary': {
+      'last24Hours': {'total_alert': 3, 'reviewed_alert': 1},
+    },
+    '/api/events': [event],
+    '/api/event_ids': [event],
+    '/api/timeline': [
+      {
+        'timestamp': now - 600,
+        'class_type': 'visible',
+        'data': {'label': 'person'},
+      },
+      {
+        'timestamp': now - 595,
+        'class_type': 'entered_zone',
+        'data': {
+          'label': 'person',
+          'zones': ['allee'],
+        },
+      },
+      {
+        'timestamp': now - 580,
+        'class_type': 'gone',
+        'data': {'label': 'person'},
+      },
+    ],
+    '/api/exports': <Object>[],
+    '/api/cases': <Object>[],
+  };
+}
+
+void main() {
+  final lib = File('../target/debug/librust_lib_frigate_mobile.so');
+  final openssl = Process.runSync('which', ['openssl']).exitCode == 0;
+  if (!lib.existsSync() || !openssl) {
+    test('app avec données', () {}, skip: 'il faut la bibliothèque native et openssl');
+    return;
+  }
+
+  late HttpServer frigate;
+  final requests = <String>[];
+
+  setUpAll(() async {
+    final dir = await Directory.systemTemp.createTemp('frigate');
+    final gen = await Process.run('openssl', [
+      'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=127.0.0.1', //
+      '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', '${dir.path}/key.pem', '-out', '${dir.path}/cert.pem',
+    ]);
+    expect(gen.exitCode, 0, reason: '${gen.stderr}');
+    final ctx = SecurityContext()
+      ..useCertificateChain('${dir.path}/cert.pem')
+      ..usePrivateKey('${dir.path}/key.pem');
+    final api = frigateApi(DateTime.now().millisecondsSinceEpoch / 1000);
+    frigate = await HttpServer.bindSecure('127.0.0.1', 0, ctx);
+    frigate.listen((req) async {
+      requests.add(req.uri.path);
+      final body = api[req.uri.path];
+      req.response.statusCode = body == null ? 404 : 200;
+      if (body is String) {
+        req.response.write(body);
+      } else {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(body ?? {'message': 'inconnu'}));
+      }
+      await req.response.close();
+    });
+
+    await RustLib.init(externalLibrary: ExternalLibrary.open(lib.absolute.path));
+    await initCore(dbPath: '${dir.path}/t.db', dataKey: List.filled(32, 7));
+    final url = 'https://127.0.0.1:${frigate.port}';
+    // Comme l'utilisateur : empreinte lue, puis épinglée.
+    final pin = await tlsFingerprint(url: url);
+    await saveServer(
+      input: ServerInput(
+        id: 0,
+        name: 'Maison',
+        localUrl: url,
+        localTlsPin: pin,
+        authKind: AuthKindDto.none,
+        remoteHeaders: const [],
+      ),
+    );
+  });
+
+  tearDownAll(() => frigate.close(force: true));
+
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async => switch (call.method) {
+        'watching' || 'metered' => false,
+        'batteryFree' => true,
+        'timezone' => 'Europe/Paris',
+        _ => null,
+      },
+    );
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    }
+    await tester.pump();
+  }
+
+  testWidgets('les écrans affichent les données de Frigate', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+
+    // Live : caméras du tableau de bord (pas la désactivée) et groupe Frigate.
+    expect(find.text('porte'), findsWidgets);
+    expect(find.text('cour'), findsWidgets);
+    expect(find.text('garage'), findsNothing);
+    expect(find.text('exterieur'), findsOneWidget);
+    // Badge : 3 alertes dont 1 vue.
+    expect(find.text('2'), findsOneWidget);
+
+    await tester.tap(find.text('Review').last);
+    await settle(tester);
+    expect(find.textContaining('person'), findsWidgets, reason: 'carte de la review');
+
+    await tester.tap(find.text('Explore').last);
+    await settle(tester);
+    await tester.tap(find.textContaining('porte · ').first); // vignette, pas la puce de filtre
+    await settle(tester);
+    expect(find.text('Parcours'), findsOneWidget);
+    expect(find.text('Entre dans allee'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+
+    await tester.tap(find.text('Santé').last);
+    await settle(tester);
+    expect(find.text('Frigate 0.19.0-abc'), findsOneWidget);
+    expect(find.text('Hors ligne : cour'), findsOneWidget, reason: 'garage est désactivée, pas en panne');
+    expect(find.text('désactivée'), findsOneWidget);
+    expect(find.textContaining('Historique'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    expect(requests, containsAll(['/api/config', '/api/stats', '/api/review', '/api/timeline']));
+  });
+}
