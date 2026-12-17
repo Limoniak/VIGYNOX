@@ -44,11 +44,15 @@ class _LiveScreenState extends State<LiveScreen> {
   Map<String, List<String>> _active = {}; // objets en mouvement par caméra
   Map<String, CameraHealth> _health = {}; // état de chaque caméra (désactivée, sans image)
   bool _unreachable = false; // serveur injoignable : la grille garde les dernières images
+  bool _metered = false; // données mobiles : images espacées, pas de vidéo dans la grille
+  // Vidéo de la grille arrêtée dès que l'app passe en arrière-plan.
+  late final _lifecycle = AppLifecycleListener(onStateChange: (_) => mounted ? setState(() {}) : null);
   late final Timer _timer = Timer.periodic(_refresh, (_) async {
     final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!widget.visible || !foreground || !mounted) return;
     // Réseau facturé à l'usage : une image toutes les 30 s au lieu de 10.
     final metered = await platform.invokeMethod<bool>('metered') ?? false;
+    if (mounted && metered != _metered) setState(() => _metered = metered);
     if (mounted && (!metered || ++_beats % 3 == 0)) {
       setState(() => _tick++);
       _loadActivity();
@@ -82,6 +86,10 @@ class _LiveScreenState extends State<LiveScreen> {
   void initState() {
     super.initState();
     _timer; // démarre le rafraîchissement
+    _lifecycle;
+    platform.invokeMethod<bool>('metered').then((m) {
+      if (mounted && m == true) setState(() => _metered = true);
+    }, onError: (_) {});
     _load();
   }
 
@@ -94,6 +102,7 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   void dispose() {
     _timer.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -122,6 +131,13 @@ class _LiveScreenState extends State<LiveScreen> {
     // Téléphone : une ou deux caméras par ligne au choix ; tablette : autant que la largeur le permet.
     final narrow = MediaQuery.sizeOf(context).width < 600;
     final twoColumns = uiPrefs['gridColumns'] == '2';
+    // Vidéo en direct dans la grille : préférence, onglet visible, app au premier plan, écran non recouvert, hors données mobiles.
+    final liveVideo =
+        uiPrefs['gridVideo'] != '0' &&
+        widget.visible &&
+        !_metered &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     return Scaffold(
       appBar: AppBar(
         title: widget.title,
@@ -200,6 +216,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           health: _health[cams[i].name],
                           compact: narrow && twoColumns,
                           onLongPress: () => _quickActions(server, cams[i], all),
+                          liveVideo: liveVideo,
                         ),
                       );
                 return Column(
@@ -334,6 +351,7 @@ class _CameraTile extends StatefulWidget {
     this.health,
     this.compact = false,
     this.onLongPress,
+    this.liveVideo = false,
   });
   final ServerView server;
   final CameraView camera;
@@ -343,6 +361,7 @@ class _CameraTile extends StatefulWidget {
   final CameraHealth? health;
   final bool compact; // deux colonnes sur téléphone : textes plus petits
   final VoidCallback? onLongPress;
+  final bool liveVideo; // flux vidéo à la place de l'image rafraîchie
 
   @override
   State<_CameraTile> createState() => _CameraTileState();
@@ -351,9 +370,55 @@ class _CameraTile extends StatefulWidget {
 class _CameraTileState extends State<_CameraTile> {
   NetworkImage? _image;
   NetworkImage? _good; // dernière image affichée : reste visible si la suivante échoue
+  VideoPlayerController? _video;
+  bool _videoReady = false;
+  bool _videoFailed = false; // pas de nouvel essai avant que la vidéo soit coupée puis remise
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.liveVideo) _startVideo();
+  }
+
+  @override
+  void didUpdateWidget(_CameraTile old) {
+    super.didUpdateWidget(old);
+    if (widget.liveVideo && _video == null && !_videoFailed) _startVideo();
+    if (!widget.liveVideo) {
+      _videoFailed = false;
+      if (_video != null) _stopVideo();
+    }
+  }
+
+  /// Flux MP4 muet ; s'il échoue, l'image rafraîchie reste affichée dessous.
+  Future<void> _startVideo() async {
+    final streams = widget.camera.streams;
+    // shortcut: le dernier flux déclaré dans Frigate est pris comme flux léger (souvent le secondaire) ; à rendre réglable si besoin.
+    final stream = streams.length > 1 ? streams.last.stream : widget.camera.stream;
+    final video = VideoPlayerController.networkUrl(Uri.parse(liveMp4Url(serverId: widget.server.id, stream: stream)));
+    _video = video;
+    try {
+      await video.initialize();
+      await video.setVolume(0);
+      await video.play();
+      if (mounted && identical(_video, video)) setState(() => _videoReady = true);
+    } catch (_) {
+      if (identical(_video, video)) {
+        _videoFailed = true;
+        _stopVideo();
+      }
+    }
+  }
+
+  void _stopVideo() {
+    _video?.dispose();
+    _video = null;
+    if (mounted && _videoReady) setState(() => _videoReady = false);
+  }
 
   @override
   void dispose() {
+    _video?.dispose();
     _image?.evict();
     if (_good != _image) _good?.evict();
     super.dispose();
@@ -413,6 +478,16 @@ class _CameraTileState extends State<_CameraTile> {
                     ? Icon(Icons.videocam_off_outlined, color: colors.outline, size: 40)
                     : Image(image: _good!, fit: BoxFit.cover),
               ),
+              if (_videoReady && _video != null)
+                FittedBox(
+                  fit: BoxFit.cover,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox(
+                    width: _video!.value.size.width,
+                    height: _video!.value.size.height,
+                    child: VideoPlayer(_video!),
+                  ),
+                ),
               if (status != null)
                 Positioned(
                   left: 8,

@@ -61,7 +61,7 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 - [x] Réglages de l'app : thème clair, sombre ou système ; onglet ouvert au démarrage ; son du direct activé par défaut ou non ; colonnes de la grille.
 - [ ] Décision de l'utilisateur : Birdseye (vue combinée de Frigate). L'accès au flux et à l'image n'est pas documenté de façon sûre ; à faire seulement si Birdseye est utilisé, en vérifiant sur son serveur.
 - [x] Noms d'affichage des caméras (`friendly_name` de Frigate, versions récentes) : grille, direct, filtres, Review, Explore. Sans nom d'affichage, le nom de la caméra.
-- [ ] Décision de l'utilisateur : vidéo en direct dans la grille au lieu d'images rafraîchies toutes les 10 s (consomme beaucoup plus de données).
+- [x] Vidéo en direct dans la grille (choix de l'utilisateur) : flux MP4 muet par vignette, le flux secondaire s'il existe. Coupée sur données mobiles, en arrière-plan, sur un autre onglet ou quand un écran la recouvre ; image rafraîchie dessous en secours ; interrupteur dans les préférences.
 
 ## c) Ergonomie et flux utilisateur
 

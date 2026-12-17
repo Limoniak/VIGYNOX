@@ -247,6 +247,14 @@ class _AppPrefsState extends State<_AppPrefs> {
             ),
             SwitchListTile(
               contentPadding: pad,
+              secondary: const Icon(Icons.smart_display_outlined),
+              title: const Text('Vidéo en direct dans la grille'),
+              subtitle: const Text('Sur données mobiles, des images rafraîchies à la place.'),
+              value: uiPrefs['gridVideo'] != '0',
+              onChanged: (v) => setState(() => savePref('gridVideo', v ? null : '0')),
+            ),
+            SwitchListTile(
+              contentPadding: pad,
               secondary: const Icon(Icons.volume_up_outlined),
               title: const Text('Son du direct activé'),
               subtitle: const Text('Sinon, le son est coupé à l\'ouverture du direct.'),
