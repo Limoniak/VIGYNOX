@@ -801,6 +801,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                 ),
               ),
         actions: [
+          if (_replayAt != null)
+            IconButton(
+              tooltip: 'Retour au direct',
+              onPressed: _backToLive,
+              icon: const Icon(Icons.sensors),
+              color: Colors.redAccent,
+            ),
           IconButton(tooltip: 'Choisir le jour', icon: const Icon(Icons.calendar_month_outlined), onPressed: _pickDay),
           IconButton(
             tooltip: _recording == null ? 'Enregistrer' : 'Arrêter l\'enregistrement',
@@ -1039,43 +1046,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                 ),
               ),
             );
-      if (at == null) return rec == null ? stamp : Row(mainAxisSize: MainAxisSize.min, children: [stamp, rec]);
-      // En revue : petite pastille pour revenir au direct, à côté de l'heure (sans masquer la vidéo).
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          stamp,
-          ?rec,
-          // Zone de toucher plus grande que la pastille (48 px environ), sans agrandir ce qu'on voit.
-          Tooltip(
-            message: 'Retour au direct',
-            child: Semantics(
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _backToLive,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(8)),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.sensors, size: 14, color: Colors.white),
-                          SizedBox(width: 4),
-                          Text('Direct', style: TextStyle(color: Colors.white, fontSize: 12)),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
+      // Retour au direct : dans la barre du haut, pour ne rien poser de plus sur la vidéo.
+      return rec == null ? stamp : Row(mainAxisSize: MainAxisSize.min, children: [stamp, rec]);
     },
   );
 

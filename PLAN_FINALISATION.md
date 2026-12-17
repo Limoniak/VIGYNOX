@@ -19,6 +19,8 @@ ne sont vérifiables que sur un vrai appareil.
 
 - [x] Pas de son sur le direct : la caméra en AAC n'a pas d'audio en WebRTC (go2rtc n'y transmet que l'Opus et le G.711) ; activer le son passe alors en MP4. Son WebRTC au volume média au lieu du mode « appel ».
 
+- [x] Badge rouge « Direct » gênant sur la vidéo pendant la revue : remplacé par une icône dans la barre du haut.
+
 ## b) Fonctionnalités incomplètes ou manquantes
 
 - [x] Bouton « Enregistrer » du direct, comme Tender : créer un événement manuel dans Frigate (`POST /api/events/<caméra>/<objet>/create`), puis l'arrêter (`PUT /api/events/<id>/end`). Durée plafonnée par sécurité.
