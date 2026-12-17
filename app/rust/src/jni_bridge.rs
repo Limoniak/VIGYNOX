@@ -230,8 +230,12 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_markRevi
         let key = env.convert_byte_array(&data_key).map_err(|e| e.to_string())?;
         let review_id: String = env.get_string(&review_id).map_err(|e| e.to_string())?.into();
         RUNTIME.block_on(open_core(db_path, key)).map_err(|e| e.message)?;
+        // Android coupe un récepteur de notification vers 10 s : on rend la main avant.
+        // La notification reste alors affichée, l'utilisateur peut réessayer (marquer vue est idempotent).
+        let write = crate::api::control::set_reviewed(server_id, vec![review_id], true);
         RUNTIME
-            .block_on(crate::api::control::set_reviewed(server_id, vec![review_id], true))
+            .block_on(tokio::time::timeout(std::time::Duration::from_secs(8), write))
+            .map_err(|_| "délai dépassé".to_owned())?
             .map_err(|e| e.message)
     })();
     match result {
