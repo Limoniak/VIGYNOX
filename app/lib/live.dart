@@ -15,7 +15,7 @@ import 'recordings.dart';
 import 'live_panel.dart';
 import 'review.dart' show dayLabel, localTime;
 import 'timeline.dart' show labelIcon;
-import 'servers.dart' show describeError, platform, savePref, uiPrefs;
+import 'servers.dart' show describeError, platform, savePref, uiPrefs, NoServer;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -119,7 +119,7 @@ class _LiveScreenState extends State<LiveScreen> {
         ],
       ),
       body: server == null
-          ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
+          ? const NoServer()
           : FutureBuilder(
               future: _cameras,
               builder: (context, snap) {

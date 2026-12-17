@@ -148,11 +148,12 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
       child: Row(
         spacing: 8,
         children: [
-          menu<bool?>('Type', _alerts != null, [
-            (null, 'Toutes', _alerts == null),
-            (true, 'Alertes', _alerts == true),
-            (false, 'Détections', _alerts == false),
-          ], (v) => _alerts = v),
+          // Valeurs non nulles : un menu qui rend null est traité comme annulé (« Toutes » serait sans effet).
+          menu<int>('Type', _alerts != null, [
+            (0, 'Toutes', _alerts == null),
+            (1, 'Alertes', _alerts == true),
+            (2, 'Détections', _alerts == false),
+          ], (v) => _alerts = v == 0 ? null : v == 1),
           menu<String>('Objets', _labels.isNotEmpty, [
             for (final l in labels) (l, labelName(label: l), _labels.contains(l)),
           ], (v) => toggle(_labels, v)),
@@ -224,12 +225,40 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
     final t = widget.now;
     final r = t == null ? null : reviewAt(shown, t, widget.to);
     if (r == null) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Aucun événement à cet instant.\nPlace le curseur sur un événement de la chronologie.',
-            textAlign: TextAlign.center,
+      // Les plus proches de part et d'autre du curseur (liste du plus récent au plus ancien).
+      final before = t == null ? shown.firstOrNull : shown.where((e) => e.startTime < t).firstOrNull;
+      final after = t == null ? null : shown.where((e) => e.startTime > t).lastOrNull;
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                shown.isEmpty ? 'Aucun événement sur la période.' : 'Aucun événement à cet instant.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (before != null)
+                    OutlinedButton.icon(
+                      onPressed: () => widget.onSeek(before.startTime),
+                      icon: const Icon(Icons.skip_previous),
+                      label: Text('Précédent · ${hourMinute(localTime(before.startTime))}'),
+                    ),
+                  if (after != null)
+                    OutlinedButton.icon(
+                      onPressed: () => widget.onSeek(after.startTime),
+                      icon: const Icon(Icons.skip_next),
+                      label: Text('Suivant · ${hourMinute(localTime(after.startTime))}'),
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
       );

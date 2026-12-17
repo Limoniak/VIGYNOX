@@ -644,13 +644,19 @@ void main() {
     expect(find.widgetWithText(ListTile, 'personne'), findsWidgets);
     await tester.tap(find.byTooltip('Filtre Type'));
     await settle(tester);
-    await tester.tap(find.text('Détections').last);
+    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<int>, 'Détections'));
     await settle(tester);
     expect(find.text('Aucun événement sur la période'), findsOneWidget, reason: 'que des alertes');
     await tester.tap(find.byTooltip('Filtre Type'));
     await settle(tester);
-    await tester.tap(find.text('Toutes').last);
+    await tester.tap(find.widgetWithText(CheckedPopupMenuItem<int>, 'Toutes'));
     await settle(tester);
+    // Détail en direct : pas d'événement à l'instant, le précédent est proposé.
+    await tester.tap(find.text('Détail'));
+    await settle(tester);
+    expect(find.text('Aucun événement à cet instant.'), findsOneWidget);
+    expect(find.textContaining('Précédent · '), findsOneWidget);
+    expect(find.textContaining('Suivant · '), findsNothing, reason: 'rien après le direct');
     await tester.tap(find.text('Chronologie'));
     await settle(tester);
     // Zoom : deux fois plus de pixels par minute.

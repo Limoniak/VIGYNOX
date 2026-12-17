@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'actions.dart';
 import 'motion.dart';
 import 'player.dart';
-import 'servers.dart' show describeError;
+import 'servers.dart' show describeError, NoServer;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -310,9 +310,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                         ),
                       ),
               ),
-        body: server == null
-            ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
-            : RefreshIndicator(onRefresh: _reset, child: _list(server)),
+        body: server == null ? const NoServer() : RefreshIndicator(onRefresh: _reset, child: _list(server)),
       ),
     );
   }

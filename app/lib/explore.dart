@@ -8,7 +8,7 @@ import 'classification.dart';
 import 'faces.dart';
 import 'player.dart';
 import 'review.dart';
-import 'servers.dart' show describeError;
+import 'servers.dart' show describeError, NoServer;
 import 'src/rust/api/admin.dart';
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
@@ -110,7 +110,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ],
       ),
       body: server == null
-          ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
+          ? const NoServer()
           : Column(
               children: [
                 Padding(

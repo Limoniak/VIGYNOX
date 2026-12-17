@@ -25,7 +25,11 @@ void main() {
     await RustLib.init(externalLibrary: ExternalLibrary.open(lib.absolute.path));
     final dir = await Directory.systemTemp.createTemp('frigate');
     await initCore(dbPath: '${dir.path}/t.db', dataKey: List.filled(32, 7));
-    // Port fermé : chaque appel réseau échoue vite.
+  });
+
+  // Port fermé : chaque appel réseau échoue vite.
+  Future<void> addServer() async {
+    if ((await listServers()).isNotEmpty) return;
     await saveServer(
       input: const ServerInput(
         id: 0,
@@ -35,7 +39,7 @@ void main() {
         remoteHeaders: [],
       ),
     );
-  });
+  }
 
   setUp(() {
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -59,6 +63,25 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('premier lancement : accueil, ajout du serveur, puis ses caméras', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    expect(find.text('Bienvenue'), findsOneWidget);
+    await tester.tap(find.text('Ajouter un serveur'));
+    await settle(tester);
+    expect(find.text('Nouveau serveur'), findsOneWidget);
+    await tester.runAsync(addServer); // comme si le formulaire avait enregistré
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('Bienvenue'), findsNothing, reason: 'liste des serveurs relue au retour');
+    expect(find.text('Maison'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final (name, size) in [('téléphone', const Size(412, 915)), ('tablette', const Size(1280, 800))]) {
     testWidgets('tous les onglets s\'affichent ($name)', (tester) async {
       tester.view.physicalSize = size;
@@ -66,6 +89,7 @@ void main() {
       addTearDown(tester.view.reset);
       tester.platformDispatcher.textScaleFactorTestValue = 1.3; // police agrandie
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.runAsync(addServer);
 
       await tester.pumpWidget(const FrigateApp());
       await settle(tester);
@@ -90,6 +114,7 @@ void main() {
     addTearDown(tester.view.reset);
     tester.platformDispatcher.textScaleFactorTestValue = 1.3; // police agrandie
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.runAsync(addServer);
     await tester.pumpWidget(const FrigateApp());
     await settle(tester);
 

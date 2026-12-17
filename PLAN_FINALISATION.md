@@ -13,6 +13,7 @@ ne sont vérifiables que sur un vrai appareil.
 - [x] Icône de l'app : c'est encore le logo Flutter par défaut. Il faut une icône adaptative (caméra), avec une version monochrome pour Android 13+.
 - [x] Texte presque illisible dans le panneau du direct : texte gris foncé sur fond noir (état vide de « Détail », liste). Le style de texte hérité vient du thème clair.
 - [x] Une même review renvoyée deux fois (alertes et détections) apparaît en double dans la liste et sur la frise : dédoublonner par identifiant.
+- [x] Filtre Type du direct : « Toutes » restait sans effet (un menu qui rend `null` est traité comme annulé), donc impossible de revenir à tout après avoir choisi Alertes ou Détections.
 
 ## b) Fonctionnalités incomplètes ou manquantes
 
@@ -23,8 +24,8 @@ ne sont vérifiables que sur un vrai appareil.
 
 ## c) Ergonomie et flux utilisateur
 
-- [ ] Premier lancement sans serveur : simple texte « Ajoutez un serveur dans l'onglet Serveurs ». Il faut un état vide avec une icône et un bouton qui ouvre l'ajout de serveur.
-- [ ] Panneau du direct, onglet Détail sans événement sous le curseur : proposer d'aller à l'événement précédent ou suivant plutôt qu'un texte seul.
+- [x] Premier lancement sans serveur : simple texte « Ajoutez un serveur dans l'onglet Serveurs ». Il faut un état vide avec une icône et un bouton qui ouvre l'ajout de serveur.
+- [x] Panneau du direct, onglet Détail sans événement sous le curseur : proposer d'aller à l'événement précédent ou suivant plutôt qu'un texte seul.
 - [x] Bouton « Enregistrer » : retour visible pendant l'enregistrement (pastille rouge, durée), et arrêt automatique en quittant l'écran.
 
 ## d) Design et cohérence visuelle

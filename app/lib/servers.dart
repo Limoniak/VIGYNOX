@@ -34,6 +34,46 @@ String describeError(Object e) {
   };
 }
 
+/// Les serveurs ont changé (ajout, modification) : le shell relit la liste.
+final serversChanged = ValueNotifier<int>(0);
+
+/// Aucun serveur encore : accueil du premier lancement, avec l'ajout à portée de main.
+class NoServer extends StatelessWidget {
+  const NoServer({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.videocam_outlined, size: 64, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: 16),
+            Text('Bienvenue', style: text.headlineSmall),
+            const SizedBox(height: 8),
+            const Text(
+              'Ajoutez votre serveur Frigate pour voir vos caméras, vos alertes et vos enregistrements.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServerForm()));
+                serversChanged.value++;
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('Ajouter un serveur'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class ServersScreen extends StatefulWidget {
   const ServersScreen({super.key});
 
@@ -51,6 +91,7 @@ class _ServersScreenState extends State<ServersScreen> {
   Future<void> _edit([ServerView? server]) async {
     await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ServerForm(server: server)));
     if (mounted) _reload(); // même sans succès : le serveur a pu être enregistré avant l'échec du test
+    serversChanged.value++;
   }
 
   @override

@@ -8,7 +8,7 @@ import 'logs.dart';
 import 'review.dart' show decimal;
 import 'src/rust/api/control.dart';
 
-import 'servers.dart' show describeError;
+import 'servers.dart' show describeError, NoServer;
 import 'src/rust/api/core.dart';
 
 /// « 3 j 4 h », « 5 h 12 min », « 8 min ».
@@ -131,7 +131,7 @@ class _HealthScreenState extends State<HealthScreen> {
         ],
       ),
       body: widget.server == null
-          ? const Center(child: Text('Ajoutez un serveur dans l\'onglet Serveurs.'))
+          ? const NoServer()
           : FutureBuilder(
               future: _health,
               builder: (context, snap) {
