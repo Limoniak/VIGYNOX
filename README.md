@@ -60,6 +60,36 @@ APK (Flutter, SDK et NDK Android installés) :
 cd app && flutter build apk --release --split-per-abi   # un APK par architecture ; téléphone : arm64-v8a
 ```
 
+## Publier un APK signé
+
+Pousser un tag `v…` lance `.github/workflows/release.yml` : l'APK arm64 et son empreinte SHA-256 sont
+publiés dans les releases du dépôt. Sans clé, l'APK est signé avec la clé de debug (avertissement dans la CI).
+
+Clé de signature, une seule fois, sur ton ordinateur :
+
+- [ ] Créer la clé (garde le fichier et ses mots de passe dans ton gestionnaire de mots de passe : perdue, plus de mise à jour possible) :
+
+```bash
+keytool -genkeypair -keystore frigate-mobile.jks -alias frigate -keyalg RSA -keysize 4096 -validity 10000
+```
+
+- [ ] L'encoder pour GitHub :
+
+```bash
+base64 -w0 frigate-mobile.jks > frigate-mobile.jks.b64
+```
+
+- [ ] Dans GitHub, Settings → Secrets and variables → Actions, créer `ANDROID_KEYSTORE_BASE64` (contenu du `.b64`),
+  `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`frigate`) et `ANDROID_KEY_PASSWORD`, puis effacer le `.b64`.
+- [ ] Publier :
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+Passer de la clé de debug à la tienne demande de désinstaller l'app une fois (serveurs à ressaisir).
+En local, `app/android/key.properties` (ignoré par git) active la même clé.
+
 ## Secrets
 
 Mots de passe, en-têtes Pangolin et cookies SSO sont chiffrés (AES-256-GCM) dans la base SQLite par le core.

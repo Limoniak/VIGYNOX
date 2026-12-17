@@ -1,0 +1,39 @@
+name: release
+# Pousser un tag « v1.2.3 » construit l'APK et le publie dans les releases GitHub du dépôt.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-linux-android }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.50.3, channel: stable, cache: true }
+      # Clé de signature depuis les secrets du dépôt ; sans eux, APK signé avec la clé de debug.
+      - name: Clé de signature
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then echo "::warning::Pas de clé : APK signé avec la clé de debug"; exit 0; fi
+          echo "$KEYSTORE" | base64 -d > app/android/release.jks
+          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > app/android/key.properties
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64
+        working-directory: app
+      - name: Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          apk=frigate-mobile-${GITHUB_REF_NAME}-arm64.apk
+          cp app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$apk"
+          sha256sum "$apk" > "$apk.sha256"
+          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --generate-notes
