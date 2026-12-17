@@ -352,6 +352,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   static const _history = 12 * 3600.0; // durée de la chronologie sous le direct
   static double _nowSecs() => DateTime.now().millisecondsSinceEpoch / 1000;
   double _historyTo = _nowSecs();
+  double _aspect = 16 / 9; // proportions du flux, connues une fois la vidéo reçue
   double? _replayAt; // revoit l'enregistrement depuis cet instant, à la place du direct
   final _replayTime = ValueNotifier<double?>(null); // heure lue pendant la revue
   // Avance la chronologie chaque minute (et la recharge).
@@ -365,11 +366,17 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _open++;
     platform.invokeMethod('keepScreenOn', true);
     platform.invokeMethod('setPip', true); // en quittant l'app, le direct continue en petite fenêtre
+    _renderer.onResize = () => _setAspect(_renderer.videoWidth / _renderer.videoHeight);
     _start();
     _historyTimer;
     ptzInfo(serverId: widget.server.id, camera: widget.camera.name).then((p) {
       if (!_disposed && (p.features.isNotEmpty || p.presets.isNotEmpty)) setState(() => _ptz = p);
     }, onError: (_) {}); // pas de PTZ : rien à afficher
+  }
+
+  void _setAspect(double a) {
+    // Caméra très large (fisheye) ou verticale : bornée pour laisser de la place à la chronologie.
+    if (a.isFinite && a > 0 && !_disposed) setState(() => _aspect = a.clamp(1.0, 3.6));
   }
 
   /// Revoit l'enregistrement depuis l'instant touché sur la chronologie (un peu avant), à la place du direct.
@@ -459,6 +466,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       await video.initialize();
       await video.setVolume(_muted ? 0 : 1);
       await video.play();
+      _setAspect(video.value.aspectRatio);
       if (_replayAt != null && identical(_video, video)) {
         _video = null;
         return await video.dispose();
@@ -616,13 +624,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     );
   }
 
-  /// En portrait, la vidéo prend une hauteur 16:9 et la chronologie le reste ; sinon tout l'écran.
+  /// En portrait, la vidéo prend la hauteur de ses proportions et la chronologie le reste ; sinon tout l'écran.
   /// Commandes PTZ ouvertes : la vidéo garde toute la place (la croix ne tiendrait pas en 16:9).
   bool _withTimeline(BuildContext context) =>
       MediaQuery.orientationOf(context) == Orientation.portrait && !(_showPtz && _ptz != null);
 
   Widget _portrait(BuildContext context, Widget video) =>
-      _withTimeline(context) ? AspectRatio(aspectRatio: 16 / 9, child: video) : Expanded(child: video);
+      _withTimeline(context) ? AspectRatio(aspectRatio: _aspect, child: video) : Expanded(child: video);
 
   Widget _full(Widget player) {
     return Scaffold(
