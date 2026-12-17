@@ -909,7 +909,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         to: _to,
         now: _replayAt == null ? (_day == null ? _historyTo : null) : (played ?? _replayAt),
         onSeek: _replay,
-        onScrub: _replayAt == null ? null : (t) => _replay(t, lead: 0),
+        // Frise ramenée en haut (à la minute près, l'heure de fin avance chaque minute) : le direct.
+        onScrub: (t) => t >= _historyTo - 30 ? _backToLive() : _replay(t, lead: 0),
         onReviews: (r) {
           if (!_disposed) setState(() => _reviews = r);
         },

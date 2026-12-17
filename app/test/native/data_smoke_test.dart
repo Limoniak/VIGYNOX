@@ -639,10 +639,12 @@ void main() {
     await settle(tester);
     // Zoom : deux fois plus de pixels par minute.
     final chrono = find.bySemanticsLabel(RegExp('Chronologie : toucher un instant'));
-    final before = tester.getSize(chrono).height;
+    // Hauteur utile : la frise a une marge d'une hauteur visible (moitié en haut, moitié en bas).
+    final view = tester.getSize(find.byType(SingleChildScrollView).last).height;
+    final before = tester.getSize(chrono).height - view;
     await tester.tap(find.byTooltip('Zoomer la chronologie'));
     await tester.pump();
-    expect(tester.getSize(chrono).height, closeTo(before * 2, 1));
+    expect(tester.getSize(chrono).height - view, closeTo(before * 2, 1));
     await tester.tap(find.byTooltip('Dézoomer la chronologie'));
     await tester.pump();
     // Paysage : la chronologie passe à droite de la vidéo.
@@ -670,14 +672,23 @@ void main() {
     await settle(tester);
 
     // Toucher la frise (une heure plus tôt) revoit l'enregistrement à la place du direct, sur place.
-    final strip = tester.getRect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')));
-    await tester.tapAt(Offset(strip.right - 40, strip.top + 240));
+    // Curseur au milieu de la partie visible, sur l'heure actuelle : 100 px plus bas, 25 min plus tôt.
+    final strip = tester.getRect(find.byType(SingleChildScrollView).last);
+    await tester.tapAt(Offset(strip.center.dx, strip.center.dy + 100));
     await settle(tester);
     expect(find.text('Retour au direct'), findsOneWidget);
     expect(find.text('Réglages · porte'), findsNothing);
     await tester.tap(find.text('Retour au direct'));
     await settle(tester);
     expect(find.text('Retour au direct'), findsNothing, reason: 'direct relancé');
+    // Comme Tender : depuis le direct, faire défiler la frise sous le curseur fixe revoit l'instant atteint,
+    // la remonter tout en haut revient au direct.
+    await tester.dragFrom(strip.center, const Offset(0, -200));
+    await settle(tester);
+    expect(find.text('Retour au direct'), findsOneWidget, reason: 'revue à l\'instant sous le curseur');
+    await tester.dragFrom(strip.center, const Offset(0, 3000));
+    await settle(tester);
+    expect(find.text('Retour au direct'), findsNothing, reason: 'remontée en haut : direct');
     // Toucher un événement de la liste le revoit, avec le jour et l'heure sur la vidéo.
     await tester.tap(find.text('Événements'));
     await settle(tester);

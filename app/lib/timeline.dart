@@ -70,8 +70,8 @@ class ActivityTimeline extends StatefulWidget {
   /// Reviews lues, à chaque chargement (le plus récent en premier).
   final void Function(List<ReviewView> reviews)? onReviews;
 
-  /// Frise verticale : en revue (non null), la frise suit la lecture et la faire défiler
-  /// déplace la lecture à l'instant placé au milieu.
+  /// Frise verticale, comme Tender : le curseur reste au milieu, la frise défile dessous et suit la lecture ;
+  /// la faire défiler appelle [onScrub] avec l'instant arrivé sous le curseur.
   final void Function(double at)? onScrub;
 
   @override
@@ -94,7 +94,7 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
     super.dispose();
   }
 
-  /// Zoom d'un cran ; l'instant en haut de l'écran reste en haut.
+  /// Zoom d'un cran ; l'instant sous le curseur y reste.
   void _zoom(int dir) {
     final i = _zooms.indexOf(_px!) + dir;
     if (i < 0 || i >= _zooms.length) return;
@@ -121,21 +121,22 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
     }
   }
 
-  /// Revue : place l'instant lu au milieu de la frise.
+  // La frise a une marge d'une demi-hauteur visible en haut et en bas : le décalage du défilement vaut
+  // la position, dans la frise, de l'instant placé sous le curseur ; sa longueur utile, l'étendue maximale.
+
+  /// Place l'instant lu sous le curseur.
   void _follow() {
     final now = widget.now;
     if (now == null || !_scroll.hasClients || _userScroll) return;
     final pos = _scroll.position;
-    final height = pos.maxScrollExtent + pos.viewportDimension;
-    final y = (widget.to - now) / (widget.to - widget.from) * height;
-    _scroll.jumpTo((y - pos.viewportDimension / 2).clamp(0, pos.maxScrollExtent));
+    _scroll.jumpTo(((widget.to - now) / (widget.to - widget.from) * pos.maxScrollExtent).clamp(0, pos.maxScrollExtent));
   }
 
-  /// Instant au milieu de la partie visible de la frise.
+  /// Instant sous le curseur.
   double _center() {
     final pos = _scroll.position;
-    final height = pos.maxScrollExtent + pos.viewportDimension;
-    return widget.to - (pos.pixels + pos.viewportDimension / 2) / height * (widget.to - widget.from);
+    if (pos.maxScrollExtent <= 0) return widget.to;
+    return widget.to - pos.pixels / pos.maxScrollExtent * (widget.to - widget.from);
   }
 
   bool _onScroll(ScrollNotification n) {
@@ -200,10 +201,10 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
     final span = widget.to - widget.from;
     final t = _drag ?? widget.now;
     final scrolls = widget.minutePx != null;
-    Widget strip(Size size) {
+    Widget strip(Size size, [double pad = 0]) {
       // Verticale : le haut est la fin de la période (le plus récent).
       double at(Offset p) => scrolls
-          ? widget.to - (p.dy / size.height).clamp(0, 1) * span
+          ? widget.to - ((p.dy - pad) / (size.height - 2 * pad)).clamp(0, 1) * span
           : widget.from + (p.dx / size.width).clamp(0, 1) * span;
       return Semantics(
         slider: !scrolls,
@@ -224,6 +225,7 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
             size: size,
             painter: _TimelinePainter(
               vertical: scrolls,
+              pad: pad,
               from: widget.from,
               to: widget.to,
               t: t,
@@ -257,7 +259,10 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
                     child: LayoutBuilder(
                       builder: (context, box) => SingleChildScrollView(
                         controller: _scroll,
-                        child: strip(Size(box.maxWidth, math.max(box.maxHeight, span / 60 * _px!))),
+                        child: strip(
+                          Size(box.maxWidth, math.max(box.maxHeight, span / 60 * _px!) + box.maxHeight),
+                          box.maxHeight / 2,
+                        ),
                       ),
                     ),
                   ),
@@ -299,6 +304,7 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
 class _TimelinePainter extends CustomPainter {
   _TimelinePainter({
     required this.vertical,
+    this.pad = 0,
     required this.from,
     required this.to,
     required this.t,
@@ -313,6 +319,9 @@ class _TimelinePainter extends CustomPainter {
     required this.label,
   });
   final bool vertical;
+
+  /// Frise verticale : marge vide en haut et en bas.
+  final double pad;
   final double from, to;
   final double? t;
   final MotionTrack motion;
@@ -346,11 +355,12 @@ class _TimelinePainter extends CustomPainter {
   void _paintVertical(Canvas canvas, Size size) {
     final span = to - from;
     const left = 48.0, rail = left + 18.0, badge = 22.0;
-    final area = Rect.fromLTWH(left, 0, size.width - left, size.height);
+    final h = size.height - 2 * pad;
+    final area = Rect.fromLTWH(left, pad, size.width - left, h);
     canvas.drawRRect(RRect.fromRectAndRadius(area, const Radius.circular(12)), Paint()..color = background);
-    double y(double time) => ((to - time) / span * size.height).clamp(0, size.height);
+    double y(double time) => pad + ((to - time) / span * h).clamp(0, h);
 
-    final pxPerMin = size.height / (span / 60);
+    final pxPerMin = h / (span / 60);
     final step = _step(pxPerMin, 28);
     final minor = step ~/ (step >= 3600 ? 4 : 3);
     final tick = Paint()..color = label.withValues(alpha: 0.35);
@@ -376,13 +386,13 @@ class _TimelinePainter extends CustomPainter {
       );
     }
     canvas.drawRect(
-      Rect.fromLTWH(rail - 1, 0, 2, size.height),
+      Rect.fromLTWH(rail - 1, pad, 2, size.height - 2 * pad),
       Paint()..color = const Color(0xFF7C8AA5).withValues(alpha: 0.6),
     );
 
     // Mouvement : barres centrées, du jaune (faible) à l'orange (fort).
     final barsLeft = rail + badge / 2 + 8, room = area.right - 8 - barsLeft, mid = barsLeft + room / 2;
-    final thick = math.max(1.5, scale / span * size.height * 0.7); // un vide entre deux barres
+    final thick = math.max(1.5, scale / span * h * 0.7); // un vide entre deux barres
     for (var i = 0; i < motion.times.length; i++) {
       final level = (motion.levels[i] / 100).clamp(0.0, 1.0);
       if (level <= 0) continue;
@@ -503,5 +513,10 @@ class _TimelinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TimelinePainter old) =>
-      old.t != t || old.motion != motion || old.reviews != reviews || old.from != from || old.to != to;
+      old.t != t ||
+      old.pad != pad ||
+      old.motion != motion ||
+      old.reviews != reviews ||
+      old.from != from ||
+      old.to != to;
 }
