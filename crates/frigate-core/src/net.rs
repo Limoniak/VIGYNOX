@@ -229,7 +229,8 @@ impl ServerConn {
             let req = prep(ep.http.request(method.clone(), join(&ep.base, path)?));
             let gen_before = self.login_gen.load(Ordering::Acquire);
             match req.send().await {
-                Err(e) if !reprobed && (e.is_connect() || e.is_timeout()) => {
+                // Une écriture expirée a pu arriver à Frigate : la renvoyer la ferait deux fois.
+                Err(e) if !reprobed && (e.is_connect() || (e.is_timeout() && method == Method::GET)) => {
                     self.forget_route();
                     reprobed = true;
                 }

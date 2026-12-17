@@ -211,9 +211,13 @@ Future<HttpServer> serve(
     }
     if (req.method != 'GET') {
       // Écritures : enregistrées avec leur corps, toujours acceptées.
-      requests.add('${req.method} ${req.uri.path} ${await utf8.decoder.bind(req).join()}');
+      final text = await utf8.decoder.bind(req).join();
+      requests.add('${req.method} ${req.uri.path} $text');
+      // Comme Frigate quand la configuration ne se valide pas.
+      final refused = text.contains('erreur:');
+      res.statusCode = refused ? 400 : 200;
       res.headers.contentType = ContentType.json;
-      res.write(jsonEncode({'success': true, 'message': 'ok'}));
+      res.write(jsonEncode({'success': !refused, 'message': refused ? 'Line 1: erreur -> champ inconnu' : 'ok'}));
       return res.close();
     }
     final body = api[req.uri.path];
@@ -575,6 +579,41 @@ void main() {
     await settle(tester);
     expect(find.text('Détection : désactivé'), findsOneWidget);
     expect(requests, contains('WS porte/detect/set OFF'));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Configuration : refus de Frigate affiché, puis enregistrement', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('Santé').last);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Configuration de Frigate'));
+    await settle(tester);
+    final field = find.byType(TextField).last;
+
+    await tester.enterText(field, 'erreur: 1\n');
+    await tester.pump();
+    expect(find.text('Configuration •'), findsOneWidget);
+    await tester.tap(find.byTooltip('Enregistrer'));
+    await settle(tester);
+    expect(find.text('Configuration refusée'), findsOneWidget);
+    expect(find.textContaining('champ inconnu'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    expect(find.text('Configuration •'), findsOneWidget, reason: 'le texte refusé reste à corriger');
+
+    await tester.enterText(field, 'mqtt:\n  enabled: true\n');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Enregistrer'));
+    await settle(tester);
+    expect(find.text('Enregistré : effet au prochain redémarrage'), findsOneWidget);
+    expect(find.text('Configuration'), findsOneWidget, reason: 'plus de modification en attente');
+    expect(requests, contains('POST /api/config/save mqtt:\n  enabled: true\n'));
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

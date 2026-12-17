@@ -943,3 +943,22 @@ async fn offline_alert_skips_disabled_cameras() {
     }
     assert_eq!(*sink.0.lock().unwrap(), ["cour"]);
 }
+
+#[tokio::test]
+async fn slow_write_is_not_sent_twice() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    Mock::given(method("POST"))
+        .and(path("/api/config/save"))
+        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(2)))
+        .mount(&local)
+        .await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let body = serde_json::json!({});
+    let r = conn
+        .write_json_within(reqwest::Method::POST, "/api/config/save", &body, std::time::Duration::from_millis(300))
+        .await;
+    assert!(r.is_err());
+    let posts = local.received_requests().await.unwrap().iter().filter(|r| r.method.as_str() == "POST").count();
+    assert_eq!(posts, 1, "écriture expirée renvoyée");
+}
