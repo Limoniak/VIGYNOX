@@ -254,6 +254,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   LiveStream dco_decode_live_stream(dynamic raw);
 
   @protected
+  LogTail dco_decode_log_tail(dynamic raw);
+
+  @protected
   ModelSpec dco_decode_model_spec(dynamic raw);
 
   @protected
@@ -613,6 +616,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   LiveStream sse_decode_live_stream(SseDeserializer deserializer);
+
+  @protected
+  LogTail sse_decode_log_tail(SseDeserializer deserializer);
 
   @protected
   ModelSpec sse_decode_model_spec(SseDeserializer deserializer);
@@ -1077,6 +1083,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_live_stream(LiveStream self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_log_tail(LogTail self, SseSerializer serializer);
 
   @protected
   void sse_encode_model_spec(ModelSpec self, SseSerializer serializer);

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
 import 'config_editor.dart';
+import 'logs.dart';
 import 'src/rust/api/control.dart';
 
 import 'servers.dart' show describeError;
@@ -100,6 +101,13 @@ class _HealthScreenState extends State<HealthScreen> {
               onPressed: () =>
                   Navigator.of(context)
                       .push(MaterialPageRoute(builder: (_) => ConfigEditorScreen(server: widget.server!))),
+            ),
+          if (widget.server != null)
+            IconButton(
+              tooltip: 'Journaux',
+              icon: const Icon(Icons.receipt_long_outlined),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => LogsScreen(server: widget.server!))),
             ),
           if (widget.server != null)
             IconButton(

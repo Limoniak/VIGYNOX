@@ -245,6 +245,41 @@ pub async fn delete_camera_group(server_id: i64, name: String) -> Result<(), Cor
     write(server_id, Method::PUT, "/api/config/set".into(), body).await
 }
 
+// --- Journaux -------------------------------------------------------------------------------------
+
+/// Fin d'un journal de Frigate.
+pub struct LogTail {
+    /// Lignes dans le journal (après regroupement des répétitions par Frigate).
+    pub total: u32,
+    /// Dernières lignes, la plus récente à la fin.
+    pub lines: Vec<String>,
+}
+
+/// Dernières lignes du journal d'un service : `frigate`, `go2rtc` ou `nginx` (administrateurs).
+pub async fn service_logs(server_id: i64, service: String, lines: u32) -> Result<LogTail, CoreError> {
+    if !["frigate", "go2rtc", "nginx"].contains(&service.as_str()) {
+        return Err(invalid("service"));
+    }
+    // Frigate découpe la liste en Python : `start` négatif = les N dernières.
+    let path = format!("/api/logs/{service}?start=-{}", lines.clamp(1, 5000));
+    let core = core()?;
+    run(async move {
+        let v: Value = core.conn(server_id)?.get_json(&path).await?;
+        Ok(log_tail(&v))
+    })
+    .await
+}
+
+fn log_tail(v: &Value) -> LogTail {
+    let lines: Vec<String> = v
+        .get("lines")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|l| l.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    let total = v.get("totalLines").and_then(Value::as_u64).map_or(lines.len() as u32, |t| t as u32);
+    LogTail { total, lines }
+}
+
 // --- Fichier de configuration ---------------------------------------------------------------------
 
 /// Fichier de configuration YAML de Frigate (administrateurs).
@@ -433,5 +468,14 @@ mod tests {
         assert_eq!(r.pending.len(), 1);
         assert_eq!(r.pending[0].arguments, r#"{"camera":"cour"}"#);
         assert_eq!(r.chain, r#"[{"role":"user","content":"x"}]"#);
+    }
+
+    #[test]
+    fn log_tail_reads_frigate_response() {
+        let t = log_tail(&json!({"totalLines": 1200, "lines": ["a", "b", 3]}));
+        assert_eq!(t.total, 1200);
+        assert_eq!(t.lines, ["a", "b"]);
+        let empty = log_tail(&json!({"success": false}));
+        assert_eq!((empty.total, empty.lines.len()), (0, 0));
     }
 }

@@ -8,7 +8,7 @@ import 'core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `case_name`, `chat_body`, `chat_reply`, `check_id`, `clean`, `group_name`, `group_update`, `invalid`
+// These functions are ignored because they are not marked as `pub`: `case_name`, `chat_body`, `chat_reply`, `check_id`, `clean`, `group_name`, `group_update`, `invalid`, `log_tail`
 
 /// Remplace la description IA d'un objet suivi (vide : l'efface).
 Future<void> setDescription({
@@ -118,6 +118,17 @@ Future<void> deleteCameraGroup({
   name: name,
 );
 
+/// Dernières lignes du journal d'un service : `frigate`, `go2rtc` ou `nginx` (administrateurs).
+Future<LogTail> serviceLogs({
+  required PlatformInt64 serverId,
+  required String service,
+  required int lines,
+}) => RustLib.instance.api.crateApiAdminServiceLogs(
+  serverId: serverId,
+  service: service,
+  lines: lines,
+);
+
 /// Fichier de configuration YAML de Frigate (administrateurs).
 Future<String> configRaw({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiAdminConfigRaw(serverId: serverId);
@@ -191,6 +202,28 @@ class ExportCaseView {
           id == other.id &&
           name == other.name &&
           description == other.description;
+}
+
+/// Fin d'un journal de Frigate.
+class LogTail {
+  /// Lignes dans le journal (après regroupement des répétitions par Frigate).
+  final int total;
+
+  /// Dernières lignes, la plus récente à la fin.
+  final List<String> lines;
+
+  const LogTail({required this.total, required this.lines});
+
+  @override
+  int get hashCode => total.hashCode ^ lines.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LogTail &&
+          runtimeType == other.runtimeType &&
+          total == other.total &&
+          lines == other.lines;
 }
 
 /// Action d'écriture que l'IA veut faire : Frigate attend l'accord de l'utilisateur.

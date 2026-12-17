@@ -185,6 +185,13 @@ Map<String, Object> frigateApi(double now) {
     '/api/cases': [
       {'id': 'c1', 'name': 'Livraisons', 'description': 'Colis'},
     ],
+    '/api/logs/frigate': {
+      'totalLines': 900,
+      'lines': [
+        '2026-12-17 07:00:00.000000000  [2026-12-17 07:00:00] frigate.app INFO    : Starting Frigate',
+        '2026-12-17 07:00:05.000000000  [2026-12-17 07:00:05] watchdog.cour ERROR   : No frames received from cour',
+      ],
+    },
     '/api/config/raw': jsonEncode('mqtt:\n  enabled: false\ncameras:\n  porte: {}\n'),
   };
 }
@@ -423,6 +430,17 @@ void main() {
     await tester.tap(find.byTooltip('Configuration de Frigate'));
     await settle(tester);
     expect(find.textContaining('mqtt:'), findsOneWidget);
+    await back();
+    await tester.tap(find.byTooltip('Journaux'));
+    await settle(tester);
+    expect(find.text('2 dernières lignes sur 900'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'error');
+    await tester.pump();
+    expect(find.textContaining('No frames received'), findsOneWidget);
+    expect(find.textContaining('Starting Frigate'), findsNothing, reason: 'filtrée');
+    await tester.tap(find.text('nginx'));
+    await settle(tester);
+    expect(find.textContaining('404'), findsWidgets, reason: 'journal absent du faux Frigate : erreur affichée');
     await back();
 
     await tester.tap(find.text('Serveurs').last);
