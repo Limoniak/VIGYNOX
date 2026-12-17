@@ -99,7 +99,7 @@ class MainActivity : FlutterActivity() {
         pendingUnlock = result
         if (Build.VERSION.SDK_INT >= 30) {
             val prompt = BiometricPrompt.Builder(this)
-                .setTitle("Frigate Mobile")
+                .setTitle("VIGYNOX")
                 .setSubtitle("Déverrouiller l'application")
                 .setAllowedAuthenticators(AUTHENTICATORS)
                 .build()
@@ -111,7 +111,7 @@ class MainActivity : FlutterActivity() {
         } else {
             val km = getSystemService(KeyguardManager::class.java)
             @Suppress("DEPRECATION")
-            val intent = km.createConfirmDeviceCredentialIntent("Frigate Mobile", "Déverrouiller l'application")
+            val intent = km.createConfirmDeviceCredentialIntent("VIGYNOX", "Déverrouiller l'application")
                 ?: return unlocked(true) // aucun verrou sur le téléphone
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQ_UNLOCK)

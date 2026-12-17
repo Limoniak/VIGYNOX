@@ -1,8 +1,11 @@
-# frigate-mobile
+# VIGYNOX
 
-Client mobile pour Frigate NVR (0.18 / 0.19) : live, review, explore, notifications locales, santé.
+VIGYNOX (dépôt frigate-mobile) : client mobile pour Frigate NVR (0.18 / 0.19) : live, review, explore, notifications locales, santé.
 Les écritures dans Frigate (marquer vu, bascules, exports, configuration…) passent par les droits du compte
 utilisé ; un compte viewer reste en lecture.
+
+Identité visuelle : logo, symbole et icône vectorisés depuis la charte dans `branding/` (SVG couleur, clair et monochrome) ;
+palette Deep Navy #101827, Electric Blue #3185F5, Soft White #F4F6FA appliquée au thème de l'app.
 
 ## Contenu
 

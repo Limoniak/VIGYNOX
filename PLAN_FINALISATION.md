@@ -30,6 +30,7 @@ ne sont vérifiables que sur un vrai appareil.
 
 ## d) Design et cohérence visuelle
 
+- [x] Charte VIGYNOX : nom de l'app, icône adaptative et icône de notification tracées depuis le logo fourni, logo sur l'accueil, le verrou et « À propos », palette de la charte à la place des couleurs du fond d'écran, déclinaisons SVG dans `branding/`.
 - [x] Onglets du direct en paysage et sur tablette : les libellés se coupent en deux (« Événement / s »). Passer en icônes avec info-bulle quand la colonne est étroite, et élargir la colonne sur tablette.
 - [x] Écran de démarrage : fond blanc fixe, donc un flash blanc en thème sombre. Suivre le thème.
 - [x] Nettoyer le commentaire « TODO » du gabarit Flutter dans `build.gradle.kts` (l'identifiant de l'app est déjà le bon).

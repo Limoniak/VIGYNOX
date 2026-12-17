@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <application
-        android:label="Frigate Mobile"
+        android:label="VIGYNOX"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -58,7 +58,7 @@
         <service
             android:name=".WatchTile"
             android:exported="true"
-            android:icon="@drawable/ic_stat_camera"
+            android:icon="@drawable/ic_stat_vigynox"
             android:label="Alertes Frigate"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
+import 'brand.dart';
 import 'lock.dart';
 import 'review.dart' show hourMinute;
 import 'rules.dart';
@@ -50,9 +51,9 @@ class NoServer extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.videocam_outlined, size: 64, color: Theme.of(context).colorScheme.primary),
+            const VigynoxLogo(),
             const SizedBox(height: 16),
-            Text('Bienvenue', style: text.headlineSmall),
+            Text('Bienvenue', style: text.titleLarge),
             const SizedBox(height: 8),
             const Text(
               'Ajoutez votre serveur Frigate pour voir vos caméras, vos alertes et vos enregistrements.',
@@ -105,7 +106,8 @@ class _ServersScreenState extends State<ServersScreen> {
             icon: const Icon(Icons.info_outline),
             onPressed: () => showAboutDialog(
               context: context,
-              applicationName: 'Frigate Mobile',
+              applicationName: 'VIGYNOX',
+              applicationIcon: const VigynoxMark(size: 48),
               applicationVersion: appVersion,
               applicationLegalese: 'Client libre pour Frigate NVR. Sans lien avec l\'équipe de Frigate.',
             ),

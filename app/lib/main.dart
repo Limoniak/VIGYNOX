@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:dynamic_color/dynamic_color.dart';
+import 'brand.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,21 +57,25 @@ class FrigateApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Material You : couleurs du fond d'écran, sinon un bleu par défaut.
-    return DynamicColorBuilder(
-      builder: (light, dark) {
-        const seed = Color(0xFF3B6FB6);
-        return MaterialApp(
-          title: 'Frigate Mobile',
-          // Textes système (calendrier, copier/coller…) en français, sinon dans la langue du téléphone si fournie.
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
-          supportedLocales: const [Locale('fr'), Locale('en')],
-          theme: _theme(light ?? ColorScheme.fromSeed(seedColor: seed)),
-          darkTheme: _theme(dark ?? ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark)),
-          home: const Shell(),
-          builder: (context, child) => LockGate(child: child!),
+    // Palette de la charte VIGYNOX : accent Electric Blue, textes Deep Navy, fonds Soft White ou Deep Navy.
+    ColorScheme scheme(Brightness b) =>
+        ColorScheme.fromSeed(
+          seedColor: electricBlue,
+          brightness: b,
+          dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+        ).copyWith(
+          surface: b == Brightness.light ? softWhite : deepNavy,
+          onSurface: b == Brightness.light ? deepNavy : softWhite,
         );
-      },
+    return MaterialApp(
+      title: 'VIGYNOX',
+      // Textes système (calendrier, copier/coller…) en français, sinon dans la langue du téléphone si fournie.
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('fr'), Locale('en')],
+      theme: _theme(scheme(Brightness.light)),
+      darkTheme: _theme(scheme(Brightness.dark)),
+      home: const Shell(),
+      builder: (context, child) => LockGate(child: child!),
     );
   }
 }

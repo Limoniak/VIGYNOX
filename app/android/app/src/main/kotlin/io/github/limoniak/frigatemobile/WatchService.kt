@@ -47,7 +47,7 @@ class WatchService : Service() {
         super.onCreate()
         Notifier.createChannels(this)
         val ongoing = Notification.Builder(this, Notifier.CH_SERVICE)
-            .setSmallIcon(R.drawable.ic_stat_camera)
+            .setSmallIcon(R.drawable.ic_stat_vigynox)
             .setContentTitle("Surveillance active")
             .setContentText("Les alertes Frigate arrivent en direct.")
             .setContentIntent(Notifier.linkIntent(this, "frigate://review", 0))

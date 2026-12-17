@@ -57,7 +57,7 @@ class Notifier(private val ctx: Context) {
         if (updateOnly && nm.activeNotifications.none { it.id == id }) return
         val bitmap = image?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         val builder = Notification.Builder(ctx, CH_ALERTS)
-            .setSmallIcon(R.drawable.ic_stat_camera)
+            .setSmallIcon(R.drawable.ic_stat_vigynox)
             .setContentTitle(title)
             .setContentText(body)
             .setSubText(camera)
@@ -93,7 +93,7 @@ class Notifier(private val ctx: Context) {
     @Keep
     fun authRequired(serverId: Long) {
         val n = Notification.Builder(ctx, CH_AUTH)
-            .setSmallIcon(R.drawable.ic_stat_camera)
+            .setSmallIcon(R.drawable.ic_stat_vigynox)
             .setContentTitle("Reconnexion requise")
             .setContentText("La session d'accès distant a expiré. Touchez pour vous reconnecter.")
             .setAutoCancel(true)
@@ -108,7 +108,7 @@ class Notifier(private val ctx: Context) {
         // Identifiants négatifs sous ceux de « Reconnexion requise » (-1 - serverId).
         val id = Int.MIN_VALUE / 2 - ("$serverId/$camera".hashCode() and 0x3FFFFFFF)
         val n = Notification.Builder(ctx, CH_OFFLINE)
-            .setSmallIcon(R.drawable.ic_stat_camera)
+            .setSmallIcon(R.drawable.ic_stat_vigynox)
             .setContentTitle("$camera hors ligne")
             .setContentText("Frigate ne reçoit plus d'image de cette caméra.")
             .setShowWhen(true)

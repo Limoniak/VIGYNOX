@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'brand.dart';
+
 import 'servers.dart' show platform;
 
 /// Verrou de l'application activé (réglage Android, lu au démarrage).
@@ -98,9 +100,9 @@ class _LockGateState extends State<LockGate> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.lock_outline, size: 64),
+                    const VigynoxMark(size: 64),
                     const SizedBox(height: 16),
-                    const Text('Frigate Mobile est verrouillée'),
+                    const Text('VIGYNOX est verrouillée'),
                     const SizedBox(height: 24),
                     FilledButton.icon(
                       onPressed: _unlock,
