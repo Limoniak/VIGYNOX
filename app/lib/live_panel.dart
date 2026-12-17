@@ -148,14 +148,14 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
     );
   }
 
-  Widget _badge(ReviewView r) => Container(
-    width: 40,
-    height: 40,
+  Widget _badge(ReviewView r, {double size = 40}) => Container(
+    width: size,
+    height: size,
     decoration: BoxDecoration(
       color: r.alert ? Theme.of(context).colorScheme.error : Colors.amber,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(size / 4),
     ),
-    child: Icon(labelIcon(r.labels.firstOrNull ?? ''), color: Colors.black87),
+    child: Icon(labelIcon(r.labels.firstOrNull ?? ''), color: Colors.black87, size: size * 0.6),
   );
 
   String _when(ReviewView r) {
@@ -169,8 +169,32 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
       itemCount: shown.length,
       itemBuilder: (context, i) {
         final r = shown[i];
+        final thumb = r.thumbUrl;
+        final t = widget.now;
         return ListTile(
-          leading: _badge(r),
+          // Événement en cours de lecture en surbrillance.
+          selected: t != null && reviewAt([r], t, widget.to) != null,
+          leading: SizedBox(
+            width: 96,
+            height: 54,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: thumb == null
+                      ? const ColoredBox(color: Colors.white10)
+                      : Image.network(
+                          thumb,
+                          fit: BoxFit.cover,
+                          cacheWidth: 192, // miniature : pas besoin de la pleine résolution en mémoire
+                          errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white10),
+                        ),
+                ),
+                Positioned(left: 4, top: 4, child: _badge(r, size: 20)),
+              ],
+            ),
+          ),
           title: Text(reviewName(r)),
           subtitle: Text([_when(r), ...r.zones].join(' · ')),
           trailing: r.alert ? const Text('Alerte') : null,

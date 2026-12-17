@@ -706,6 +706,15 @@ void main() {
     await settle(tester);
     expect(stamp(), isNot(played));
     expect(find.byTooltip('Retour au direct'), findsOneWidget);
+    // Bandeau des caméras sous la vidéo : toucher une autre caméra l'ouvre à la place.
+    await tester.tap(find.bySemanticsLabel('Caméra cour'));
+    await settle(tester);
+    expect(find.bySemanticsLabel('Caméra cour'), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Caméra cour')),
+      isSemantics(isSelected: true),
+      reason: 'caméra cour affichée',
+    );
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

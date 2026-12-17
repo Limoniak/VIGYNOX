@@ -682,12 +682,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             ? _title(Text(widget.camera.name))
             : PopupMenuButton<CameraView>(
                 tooltip: 'Changer de caméra',
-                onSelected: (c) => Navigator.of(context).pushReplacement(
-                  PageRouteBuilder(
-                    pageBuilder: (_, _, _) =>
-                        LivePlayerScreen(server: widget.server, camera: c, cameras: widget.cameras),
-                  ),
-                ),
+                onSelected: _switchTo,
                 itemBuilder: (_) => [
                   for (final c in widget.cameras)
                     CheckedPopupMenuItem(value: c, checked: c.name == widget.camera.name, child: Text(c.name)),
@@ -807,6 +802,68 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       body: SafeArea(child: _body(player)),
     );
   }
+
+  void _switchTo(CameraView c) => Navigator.of(context).pushReplacement(
+    PageRouteBuilder(
+      pageBuilder: (_, _, _) => LivePlayerScreen(server: widget.server, camera: c, cameras: widget.cameras),
+    ),
+  );
+
+  /// Autres caméras de la grille, en miniatures sous la vidéo (comme Tender) : toucher pour y passer.
+  Widget _cameraStrip() => SizedBox(
+    height: 76,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      children: [
+        for (final c in widget.cameras)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Semantics(
+              button: true,
+              selected: c.name == widget.camera.name,
+              label: 'Caméra ${c.name}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: c.name == widget.camera.name ? null : () => _switchTo(c),
+                child: ExcludeSemantics(
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 72,
+                        height: 44,
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: c.name == widget.camera.name ? Border.all(color: Colors.white, width: 2) : null,
+                        ),
+                        child: Image.network(
+                          snapshotUrl(serverId: widget.server.id, camera: c.name, height: 120),
+                          fit: BoxFit.cover,
+                          cacheWidth: 144,
+                          errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white10),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      SizedBox(
+                        width: 72,
+                        child: Text(
+                          c.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.white70, fontSize: 11),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 
   /// Titre et, dessous, le serveur (et le jour choisi).
   Widget _title(Widget camera) {
@@ -941,6 +998,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         children: [
           const SizedBox(height: kToolbarHeight),
           AspectRatio(aspectRatio: _aspect, child: video),
+          if (widget.cameras.length > 1) _cameraStrip(),
           Expanded(child: timeline),
         ],
       );
