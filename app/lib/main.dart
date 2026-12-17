@@ -1,12 +1,12 @@
 import 'dart:async';
-
-import 'brand.dart';
+import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' show AndroidAudioConfiguration, WebRTC;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
-import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
-
+import 'brand.dart';
 import 'explore.dart';
 import 'health.dart';
 import 'live.dart';
@@ -24,6 +24,10 @@ final pendingLink = ValueNotifier<String?>(null);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
+  // WebRTC : le son du direct est un son média (volume média, haut-parleur), pas un appel téléphonique.
+  if (Platform.isAndroid) {
+    await WebRTC.initialize(options: {'androidAudioConfiguration': AndroidAudioConfiguration.media.toMap()});
+  }
   // Clé des secrets : gardée par le Keystore Android, jamais écrite en clair.
   final boot = (await platform.invokeMapMethod<String, Object?>('bootstrap'))!;
   await core.initCore(dbPath: boot['dbPath']! as String, dataKey: boot['dataKey']! as Uint8List);

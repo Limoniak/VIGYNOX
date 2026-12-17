@@ -17,6 +17,8 @@ ne sont vérifiables que sur un vrai appareil.
 
 - [x] Tablette en paysage : le clip de review et le lecteur passaient en plein écran sans barre (ni retour, ni partage, ni « Review suivante »). Le plein écran est réservé au téléphone ; sur tablette, la vidéo et les détails sont côte à côte.
 
+- [x] Pas de son sur le direct : la caméra en AAC n'a pas d'audio en WebRTC (go2rtc n'y transmet que l'Opus et le G.711) ; activer le son passe alors en MP4. Son WebRTC au volume média au lieu du mode « appel ».
+
 ## b) Fonctionnalités incomplètes ou manquantes
 
 - [x] Bouton « Enregistrer » du direct, comme Tender : créer un événement manuel dans Frigate (`POST /api/events/<caméra>/<objet>/create`), puis l'arrêter (`PUT /api/events/<id>/end`). Durée plafonnée par sécurité.

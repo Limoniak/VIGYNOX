@@ -345,6 +345,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   _Mode _mode = _Mode.connecting;
   String? _error;
   bool _muted = true;
+  // Dernière réponse WebRTC sans audio : go2rtc ne transmet en WebRTC que l'Opus et le G.711,
+  // une caméra en AAC n'a de son qu'en MP4.
+  bool _webrtcNoAudio = false;
   bool _disposed = false;
   bool _talk = false; // interphone : micro envoyé à la caméra (WebRTC seulement)
   MediaStream? _mic;
@@ -582,7 +585,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       _mode = _Mode.connecting;
       _error = null;
     });
+    // Son demandé mais absent du WebRTC : direct en MP4, qui transporte l'AAC.
+    final soundViaMp4 = _webrtcNoAudio && !_muted && !_talk;
     try {
+      if (soundViaMp4) throw StateError('son via MP4');
       await _startWebRtc();
       // Revue lancée pendant la connexion : le direct attendra le retour.
       if (_replayAt != null) return await _closeWebRtc();
@@ -618,6 +624,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   Future<void> _startWebRtc() async {
     await _rendererReady;
+    // Son du direct au volume média ; mode « appel » seulement pour l'interphone (annulation d'écho).
+    await Helper.setAndroidAudioConfiguration(
+      _talk ? AndroidAudioConfiguration.communication : AndroidAudioConfiguration.media,
+    );
     final pc = await createPeerConnection({'sdpSemantics': 'unified-plan'});
     _pc = pc;
     if (_disposed) throw StateError('écran fermé'); // dispose() fermera _pc
@@ -660,6 +670,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
     final offer = (await pc.getLocalDescription())!.sdp!;
     final answer = await webrtcAnswer(serverId: widget.server.id, stream: _stream, offerSdp: offer);
+    _webrtcNoAudio = !sdpHasAudio(answer);
     await pc.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
     await connected.future.timeout(_webrtcTimeout);
   }
@@ -680,6 +691,18 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   Future<void> _toggleMute() async {
     setState(() => _muted = !_muted);
+    final toMp4 = !_muted && _mode == _Mode.webrtc, backToWebRtc = _muted && _mode == _Mode.mp4;
+    if (_webrtcNoAudio && !_talk && (toMp4 || backToWebRtc)) {
+      // Son activé sans audio WebRTC : passage en MP4 ; son coupé : retour au WebRTC, plus réactif.
+      if (!_muted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Son de la caméra non transmis en WebRTC (AAC) : direct en MP4, avec un léger retard.'),
+          ),
+        );
+      }
+      return _restart();
+    }
     for (final r in await _pc?.getReceivers() ?? <RTCRtpReceiver>[]) {
       if (r.track?.kind == 'audio') r.track!.enabled = !_muted;
     }
@@ -1118,4 +1141,14 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       ],
     );
   }
+}
+
+/// Vrai si la réponse SDP accepte une piste audio (ligne m=audio au port non nul, pas « inactive »).
+bool sdpHasAudio(String sdp) {
+  for (final section in sdp.split(RegExp(r'\r?\n(?=m=)')).skip(1)) {
+    if (!section.startsWith('m=audio ')) continue;
+    if (section.startsWith('m=audio 0 ') || section.contains('a=inactive')) continue;
+    return true;
+  }
+  return false;
 }
