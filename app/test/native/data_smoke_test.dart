@@ -611,6 +611,23 @@ void main() {
     // Chronologie des dernières heures sous le direct.
     expect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')), findsOneWidget);
     expect(find.textContaining('Activité indisponible'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Direct')), findsOneWidget, reason: 'pastille sur la vidéo');
+    expect(find.byTooltip('Choisir le jour'), findsOneWidget);
+    // Onglets sous le direct : liste des événements, filtre Type.
+    await tester.tap(find.text('Événements'));
+    await settle(tester);
+    expect(find.widgetWithText(ListTile, 'personne'), findsWidgets);
+    await tester.tap(find.byTooltip('Filtre Type'));
+    await settle(tester);
+    await tester.tap(find.text('Détections').last);
+    await settle(tester);
+    expect(find.text('Aucun événement sur la période'), findsOneWidget, reason: 'que des alertes');
+    await tester.tap(find.byTooltip('Filtre Type'));
+    await settle(tester);
+    await tester.tap(find.text('Toutes').last);
+    await settle(tester);
+    await tester.tap(find.text('Chronologie'));
+    await settle(tester);
     // Zoom : deux fois plus de pixels par minute.
     final chrono = find.bySemanticsLabel(RegExp('Chronologie : toucher un instant'));
     final before = tester.getSize(chrono).height;
@@ -651,6 +668,23 @@ void main() {
     await tester.tap(find.text('Retour au direct'));
     await settle(tester);
     expect(find.text('Retour au direct'), findsNothing, reason: 'direct relancé');
+    // Toucher un événement de la liste le revoit, avec le jour et l'heure sur la vidéo.
+    await tester.tap(find.text('Événements'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(ListTile, 'personne').first);
+    await settle(tester);
+    expect(find.text('Retour au direct'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp("^Aujourd'hui · ")), findsOneWidget);
+    // En revue, faire défiler la frise (vers le passé) déplace la lecture à l'instant du milieu.
+    String stamp() => tester.getSemantics(find.bySemanticsLabel(RegExp("^Aujourd'hui · "))).label;
+    final played = stamp();
+    await tester.tap(find.text('Chronologie'));
+    await settle(tester);
+    // La frise est plus haute que l'écran : glisser depuis sa partie visible.
+    await tester.dragFrom(tester.getCenter(find.byType(SingleChildScrollView).last), const Offset(0, -300));
+    await settle(tester);
+    expect(stamp(), isNot(played));
+    expect(find.text('Retour au direct'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

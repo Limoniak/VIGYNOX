@@ -1,0 +1,242 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'review.dart' show durationLabel, hourMinute, localTime;
+import 'src/rust/api/browse.dart' show labelName;
+import 'src/rust/api/core.dart';
+import 'timeline.dart';
+
+/// Sous le direct, façon Tender : onglets Événements / Chronologie / Détail et filtres Type, Objets, Zones.
+class LiveActivityPanel extends StatefulWidget {
+  const LiveActivityPanel({
+    super.key,
+    required this.server,
+    required this.camera,
+    required this.from,
+    required this.to,
+    required this.now,
+    required this.onSeek,
+    this.onScrub,
+    this.onReviews,
+    this.compact = false,
+  });
+  final ServerView server;
+  final String camera;
+  final double from, to;
+  final double? now;
+  final void Function(double at) onSeek;
+  final void Function(double at)? onScrub;
+  final void Function(List<ReviewView> reviews)? onReviews;
+
+  /// Colonne étroite (paysage) : la frise seule.
+  final bool compact;
+
+  @override
+  State<LiveActivityPanel> createState() => _LiveActivityPanelState();
+}
+
+/// Review en cours à l'instant [t], la plus récente d'abord.
+ReviewView? reviewAt(List<ReviewView> reviews, double t, double to) {
+  for (final r in reviews) {
+    if (r.startTime <= t && t <= (r.endTime ?? to)) return r;
+  }
+  return null;
+}
+
+String reviewName(ReviewView r) =>
+    r.title ?? (r.labels.isEmpty ? 'Activité' : r.labels.map((l) => labelName(label: l)).join(', '));
+
+class _LiveActivityPanelState extends State<LiveActivityPanel> {
+  int _tab = 1;
+  List<ReviewView> _reviews = const [];
+  bool? _alerts; // null : alertes et détections
+  final _labels = <String>{};
+  final _zones = <String>{};
+
+  bool _show(ReviewView r) =>
+      (_alerts == null || r.alert == _alerts) &&
+      (_labels.isEmpty || r.labels.any(_labels.contains)) &&
+      (_zones.isEmpty || r.zones.any(_zones.contains));
+
+  @override
+  Widget build(BuildContext context) {
+    final timeline = ActivityTimeline(
+      server: widget.server,
+      camera: widget.camera,
+      from: widget.from,
+      to: widget.to,
+      now: widget.now,
+      minutePx: 4,
+      scale: 60,
+      filter: _show,
+      onSeek: widget.onSeek,
+      onScrub: widget.onScrub,
+      onReviews: (r) {
+        setState(() => _reviews = r);
+        widget.onReviews?.call(r);
+      },
+    );
+    if (widget.compact) return timeline;
+    final shown = _reviews.where(_show).toList();
+    return Theme(
+      data: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Theme.of(context).colorScheme.primary,
+          brightness: Brightness.dark,
+        ),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 0, label: Text('Événements')),
+                ButtonSegment(value: 1, label: Text('Chronologie')),
+                ButtonSegment(value: 2, label: Text('Détail')),
+              ],
+              selected: {_tab},
+              onSelectionChanged: (s) => setState(() => _tab = s.first),
+            ),
+          ),
+          _filters(),
+          Expanded(
+            // Tous les onglets restent montés : la frise lit les données des deux autres.
+            child: IndexedStack(
+              index: _tab,
+              sizing: StackFit.expand,
+              children: [_events(shown), timeline, _detail(shown)],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _filters() {
+    final labels = {for (final r in _reviews) ...r.labels}.toList()..sort();
+    final zones = {for (final r in _reviews) ...r.zones}.toList()..sort();
+    Widget menu<T>(String name, bool active, List<(T, String, bool)> items, void Function(T) pick) =>
+        PopupMenuButton<T>(
+          tooltip: 'Filtre $name',
+          enabled: items.isNotEmpty,
+          onSelected: (v) => setState(() => pick(v)),
+          itemBuilder: (_) => [
+            for (final (v, text, checked) in items) CheckedPopupMenuItem(value: v, checked: checked, child: Text(text)),
+          ],
+          child: Chip(
+            label: Row(mainAxisSize: MainAxisSize.min, children: [Text(name), const Icon(Icons.arrow_drop_down)]),
+            avatar: active ? const Icon(Icons.filter_alt, size: 16) : null,
+            visualDensity: VisualDensity.compact,
+          ),
+        );
+    void toggle(Set<String> set, String v) => set.contains(v) ? set.remove(v) : set.add(v);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+      child: Wrap(
+        spacing: 8,
+        children: [
+          menu<bool?>('Type', _alerts != null, [
+            (null, 'Toutes', _alerts == null),
+            (true, 'Alertes', _alerts == true),
+            (false, 'Détections', _alerts == false),
+          ], (v) => _alerts = v),
+          menu<String>('Objets', _labels.isNotEmpty, [
+            for (final l in labels) (l, labelName(label: l), _labels.contains(l)),
+          ], (v) => toggle(_labels, v)),
+          menu<String>('Zones', _zones.isNotEmpty, [
+            for (final z in zones) (z, z, _zones.contains(z)),
+          ], (v) => toggle(_zones, v)),
+        ],
+      ),
+    );
+  }
+
+  Widget _badge(ReviewView r) => Container(
+    width: 40,
+    height: 40,
+    decoration: BoxDecoration(
+      color: r.alert ? Theme.of(context).colorScheme.error : Colors.amber,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Icon(labelIcon(r.labels.firstOrNull ?? ''), color: Colors.black87),
+  );
+
+  String _when(ReviewView r) {
+    final end = r.endTime;
+    return '${hourMinute(localTime(r.startTime))} · ${end == null ? 'en cours' : durationLabel(end - r.startTime)}';
+  }
+
+  Widget _events(List<ReviewView> shown) {
+    if (shown.isEmpty) return const Center(child: Text('Aucun événement sur la période'));
+    return ListView.builder(
+      itemCount: shown.length,
+      itemBuilder: (context, i) {
+        final r = shown[i];
+        return ListTile(
+          leading: _badge(r),
+          title: Text(reviewName(r)),
+          subtitle: Text([_when(r), ...r.zones].join(' · ')),
+          trailing: r.alert ? const Text('Alerte') : null,
+          onTap: () => widget.onSeek(r.startTime),
+        );
+      },
+    );
+  }
+
+  Widget _detail(List<ReviewView> shown) {
+    final t = widget.now;
+    final r = t == null ? null : reviewAt(shown, t, widget.to);
+    if (r == null) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Aucun événement à cet instant.\nPlace le curseur sur un événement de la chronologie.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+    }
+    final text = Theme.of(context).textTheme;
+    final thumb = r.thumbUrl;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            _badge(r),
+            const SizedBox(width: 12),
+            Expanded(child: Text(reviewName(r), style: text.titleMedium)),
+            Text(r.alert ? 'Alerte' : 'Détection'),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(_when(r)),
+        if (thumb != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(thumb, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+            ),
+          ),
+        if (r.labels.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Objets', style: text.labelLarge),
+          Text(r.labels.map((l) => labelName(label: l)).join(', ')),
+        ],
+        if (r.zones.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('Zones', style: text.labelLarge),
+          Text(r.zones.join(', ')),
+        ],
+        if (r.summary != null) ...[
+          const SizedBox(height: 12),
+          Text('Résumé', style: text.labelLarge),
+          Text(r.summary!),
+        ],
+      ],
+    );
+  }
+}

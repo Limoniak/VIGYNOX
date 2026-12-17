@@ -10,6 +10,20 @@ import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/motion.dart' show MotionPoint, motionActivity;
 
+/// Icône d'un objet Frigate (libellé anglais), pour la frise et la vidéo.
+IconData labelIcon(String label) => switch (label) {
+  'person' => Icons.person,
+  'car' => Icons.directions_car,
+  'dog' || 'cat' || 'bird' => Icons.pets,
+  'bicycle' => Icons.pedal_bike,
+  'motorcycle' => Icons.two_wheeler,
+  'truck' || 'bus' => Icons.local_shipping,
+  'package' => Icons.inventory_2,
+  'face' => Icons.face,
+  'license_plate' => Icons.pin,
+  _ => Icons.visibility,
+};
+
 /// Mouvement et reviews d'une caméra sur une période.
 class _Activity {
   const _Activity(this.motion, this.reviews);
@@ -34,6 +48,9 @@ class ActivityTimeline extends StatefulWidget {
     this.now,
     this.minutePx,
     this.scale = 30,
+    this.filter,
+    this.onReviews,
+    this.onScrub,
   });
   final ServerView server;
   final String camera;
@@ -47,6 +64,16 @@ class ActivityTimeline extends StatefulWidget {
   /// Secondes par barre de mouvement.
   final int scale;
 
+  /// Reviews dessinées (toutes si null).
+  final bool Function(ReviewView r)? filter;
+
+  /// Reviews lues, à chaque chargement (le plus récent en premier).
+  final void Function(List<ReviewView> reviews)? onReviews;
+
+  /// Frise verticale : en revue (non null), la frise suit la lecture et la faire défiler
+  /// déplace la lecture à l'instant placé au milieu.
+  final void Function(double at)? onScrub;
+
   @override
   State<ActivityTimeline> createState() => _ActivityTimelineState();
 }
@@ -58,6 +85,7 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
   int _loads = 0; // ignore une réponse dépassée par une plus récente
   late double? _px = widget.minutePx; // zoom de la frise verticale (pixels par minute)
   final _scroll = ScrollController();
+  bool _userScroll = false; // défilement au doigt en cours (ne pas suivre la lecture)
   static const _zooms = [1.0, 2.0, 4.0, 8.0, 16.0];
 
   @override
@@ -88,6 +116,41 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
   void didUpdateWidget(ActivityTimeline old) {
     super.didUpdateWidget(old);
     if (old.from != widget.from || old.to != widget.to || old.camera != widget.camera) _load();
+    if (widget.onScrub != null && widget.now != old.now && !_userScroll) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _follow());
+    }
+  }
+
+  /// Revue : place l'instant lu au milieu de la frise.
+  void _follow() {
+    final now = widget.now;
+    if (now == null || !_scroll.hasClients || _userScroll) return;
+    final pos = _scroll.position;
+    final height = pos.maxScrollExtent + pos.viewportDimension;
+    final y = (widget.to - now) / (widget.to - widget.from) * height;
+    _scroll.jumpTo((y - pos.viewportDimension / 2).clamp(0, pos.maxScrollExtent));
+  }
+
+  /// Instant au milieu de la partie visible de la frise.
+  double _center() {
+    final pos = _scroll.position;
+    final height = pos.maxScrollExtent + pos.viewportDimension;
+    return widget.to - (pos.pixels + pos.viewportDimension / 2) / height * (widget.to - widget.from);
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    final scrub = widget.onScrub;
+    if (scrub == null) return false;
+    if (n is ScrollStartNotification && n.dragDetails != null) _userScroll = true;
+    if (!_userScroll) return false;
+    if (n is ScrollUpdateNotification) setState(() => _drag = _center());
+    if (n is ScrollEndNotification) {
+      _userScroll = false;
+      final target = _center();
+      setState(() => _drag = null);
+      scrub(target);
+    }
+    return false;
   }
 
   Future<void> _load() async {
@@ -119,6 +182,7 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
           _data = _Activity(track, [...detections, ...alerts]);
           _error = null;
         });
+        w.onReviews?.call([...alerts, ...detections]..sort((a, b) => b.startTime.compareTo(a.startTime)));
       }
     } on ParallelWaitError<
       (List<MotionPoint>?, List<ReviewView>?, List<ReviewView>?),
@@ -164,11 +228,11 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
               to: widget.to,
               t: t,
               motion: _data.motion,
-              reviews: _data.reviews,
+              reviews: widget.filter == null ? _data.reviews : _data.reviews.where(widget.filter!).toList(),
               scale: widget.scale,
               bar: colors.primary,
               alert: colors.error,
-              detection: Colors.orange,
+              detection: scrolls ? Colors.amber : Colors.orange,
               cursor: Colors.white,
               background: const Color(0xFF26262B),
               label: Colors.white70,
@@ -188,10 +252,13 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
             Expanded(
               child: Stack(
                 children: [
-                  LayoutBuilder(
-                    builder: (context, box) => SingleChildScrollView(
-                      controller: _scroll,
-                      child: strip(Size(box.maxWidth, math.max(box.maxHeight, span / 60 * _px!))),
+                  NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: LayoutBuilder(
+                      builder: (context, box) => SingleChildScrollView(
+                        controller: _scroll,
+                        child: strip(Size(box.maxWidth, math.max(box.maxHeight, span / 60 * _px!))),
+                      ),
                     ),
                   ),
                   Positioned(
@@ -273,45 +340,103 @@ class _TimelinePainter extends CustomPainter {
     vertical ? _paintVertical(canvas, size) : _paintHorizontal(canvas, size);
   }
 
-  /// Heures à gauche, bande des reviews, puis barres de mouvement vers la droite ; le récent en haut.
+  /// Façon Tender, le récent en haut : heures et graduations à gauche, rail des objets (un badge par review),
+  /// barres de mouvement centrées colorées selon l'intensité, durée des reviews en surbrillance, curseur avec
+  /// bulle d'heure.
   void _paintVertical(Canvas canvas, Size size) {
     final span = to - from;
-    const left = 48.0, band = 10.0, gap = 6.0;
+    const left = 48.0, rail = left + 18.0, badge = 22.0;
     final area = Rect.fromLTWH(left, 0, size.width - left, size.height);
     canvas.drawRRect(RRect.fromRectAndRadius(area, const Radius.circular(12)), Paint()..color = background);
     double y(double time) => ((to - time) / span * size.height).clamp(0, size.height);
 
-    final step = _step(size.height / (span / 60), 28);
-    final tick = Paint()..color = label.withValues(alpha: 0.25);
-    for (var s = (from / step).ceil() * step.toDouble(); s <= to; s += step) {
+    final pxPerMin = size.height / (span / 60);
+    final step = _step(pxPerMin, 28);
+    final minor = step ~/ (step >= 3600 ? 4 : 3);
+    final tick = Paint()..color = label.withValues(alpha: 0.35);
+    for (var s = (from / minor).ceil() * minor.toDouble(); s <= to; s += minor) {
       final ty = y(s);
-      canvas.drawRect(Rect.fromLTWH(left, ty, area.width, 1), tick);
+      final major = s % step == 0;
+      canvas.drawRect(Rect.fromLTWH(left - (major ? 0 : 4), ty, major ? 8 : 4, 1), tick);
+      if (!major) continue;
       final text = _hour(s);
       text.paint(canvas, Offset(left - 6 - text.width, (ty - text.height / 2).clamp(0.0, size.height - text.height)));
     }
 
-    final bandLeft = left + gap;
-    for (final r in reviews) {
-      if ((r.endTime ?? to) < from || r.startTime > to) continue;
+    // Durée des reviews : surbrillance sur toute la largeur de la frise.
+    final visible = [
+      for (final r in reviews)
+        if ((r.endTime ?? to) >= from && r.startTime <= to) r,
+    ]..sort((a, b) => b.startTime.compareTo(a.startTime));
+    for (final r in visible) {
       final top = y(r.endTime ?? to), bottom = math.max(y(r.startTime), top + 3);
+      canvas.drawRect(
+        Rect.fromLTRB(rail - 4, top, area.right, bottom),
+        Paint()..color = (r.alert ? alert : Colors.white).withValues(alpha: r.alert ? 0.16 : 0.07),
+      );
+    }
+    canvas.drawRect(
+      Rect.fromLTWH(rail - 1, 0, 2, size.height),
+      Paint()..color = const Color(0xFF7C8AA5).withValues(alpha: 0.6),
+    );
+
+    // Mouvement : barres centrées, du jaune (faible) à l'orange (fort).
+    final barsLeft = rail + badge / 2 + 8, room = area.right - 8 - barsLeft, mid = barsLeft + room / 2;
+    final thick = math.max(1.5, scale / span * size.height * 0.7); // un vide entre deux barres
+    for (var i = 0; i < motion.times.length; i++) {
+      final level = (motion.levels[i] / 100).clamp(0.0, 1.0);
+      if (level <= 0) continue;
+      final w = math.max(0.08, level) * room;
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTRB(bandLeft, top, bandLeft + band, bottom), const Radius.circular(4)),
-        Paint()..color = r.alert ? alert : detection,
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(mid, y(motion.times[i] + scale / 2)), width: w, height: thick),
+          Radius.circular(thick / 2),
+        ),
+        Paint()..color = Color.lerp(Colors.amber, Colors.deepOrange, level)!,
       );
     }
 
-    final barsLeft = bandLeft + band + gap, room = size.width - barsLeft - gap;
-    final p = Paint()..color = bar;
-    final thick = math.max(1.0, scale / span * size.height - 1);
-    for (var i = 0; i < motion.times.length; i++) {
-      final level = motion.levels[i];
-      if (level <= 0) continue;
-      final w = (level / 100).clamp(0.08, 1) * room;
-      canvas.drawRect(Rect.fromLTWH(barsLeft, y(motion.times[i] + scale), w, thick), p);
+    // Badges d'objets sur le rail, au début de chaque review ; un badge masqué s'il chevauche le précédent.
+    var last = double.negativeInfinity;
+    for (final r in visible) {
+      final cy = y(r.startTime).clamp(badge / 2, size.height - badge / 2);
+      if (cy - last < badge + 2) continue;
+      last = cy;
+      final box = Rect.fromCenter(center: Offset(rail, cy), width: badge, height: badge);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(box, const Radius.circular(6)),
+        Paint()..color = r.alert ? alert : detection,
+      );
+      final icon = labelIcon(r.labels.firstOrNull ?? '');
+      final glyph = TextPainter(
+        text: TextSpan(
+          text: String.fromCharCode(icon.codePoint),
+          style: TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: 16, color: Colors.black87),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      glyph.paint(canvas, box.center - Offset(glyph.width / 2, glyph.height / 2));
     }
 
     final cur = t;
-    if (cur != null) canvas.drawRect(Rect.fromLTWH(left, y(cur), area.width, 2), Paint()..color = cursor);
+    if (cur == null) return;
+    final cy = y(cur);
+    canvas.drawRect(Rect.fromLTWH(left, cy - 1, area.width, 2), Paint()..color = cursor);
+    final text = TextPainter(
+      text: TextSpan(
+        text: wallClock(DateTime.fromMillisecondsSinceEpoch((cur * 1000).round())),
+        style: const TextStyle(color: Colors.black, fontSize: 11, fontWeight: FontWeight.w600),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final bubble = Rect.fromLTWH(
+      area.right - text.width - 18,
+      (cy - text.height / 2 - 3).clamp(0.0, size.height - text.height - 6),
+      text.width + 12,
+      text.height + 6,
+    );
+    canvas.drawRRect(RRect.fromRectAndRadius(bubble, const Radius.circular(8)), Paint()..color = cursor);
+    text.paint(canvas, bubble.topLeft + const Offset(6, 3));
   }
 
   void _paintHorizontal(Canvas canvas, Size size) {

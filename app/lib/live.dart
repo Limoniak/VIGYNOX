@@ -10,9 +10,11 @@ import 'camera_controls.dart';
 import 'camera_groups.dart';
 import 'debug.dart';
 import 'lock.dart' show pipMode;
-import 'player.dart' show VodPlayer, ZoomView, clipPadding;
+import 'player.dart' show VodPlayer, ZoomView, clipPadding, wallClock;
 import 'recordings.dart';
-import 'timeline.dart';
+import 'live_panel.dart';
+import 'review.dart' show dayLabel, localTime;
+import 'timeline.dart' show labelIcon;
 import 'servers.dart' show describeError, platform, savePref, uiPrefs;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
@@ -355,10 +357,43 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   double _aspect = 16 / 9; // proportions du flux, connues une fois la vidéo reçue
   double? _replayAt; // revoit l'enregistrement depuis cet instant, à la place du direct
   final _replayTime = ValueNotifier<double?>(null); // heure lue pendant la revue
+  DateTime? _day; // jour choisi au calendrier ; null : les dernières heures
+  List<ReviewView> _reviews = const []; // reviews de la chronologie, pour les objets à l'instant lu
+  List<String> _liveLabels = const []; // objets en mouvement sur la caméra, en direct
   // Avance la chronologie chaque minute (et la recharge).
   late final Timer _historyTimer = Timer.periodic(const Duration(minutes: 1), (_) {
     if (!_disposed) setState(() => _historyTo = _nowSecs());
   });
+  late final Timer _activityTimer = Timer.periodic(const Duration(seconds: 10), (_) => _loadActivity());
+
+  double get _to => _day == null ? _historyTo : math.min(_dayStart(1), _historyTo);
+  double get _from => _day == null ? _historyTo - _history : _dayStart(0);
+  double _dayStart(int plus) => DateTime(_day!.year, _day!.month, _day!.day + plus).millisecondsSinceEpoch / 1000;
+
+  Future<void> _loadActivity() async {
+    if (_disposed || _replayAt != null) return;
+    try {
+      final list = await activeObjects(serverId: widget.server.id);
+      final labels = list.where((a) => a.camera == widget.camera.name).expand((a) => a.labels).toList();
+      if (!_disposed) setState(() => _liveLabels = labels);
+    } catch (_) {
+      // Sans état temps réel (proxy sans WebSocket…) : pas d'objets affichés.
+    }
+  }
+
+  Future<void> _pickDay() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: _day ?? now,
+      firstDate: now.subtract(const Duration(days: 365)),
+      lastDate: now,
+      helpText: 'Jour de la chronologie',
+    );
+    if (day == null || _disposed) return;
+    final today = DateUtils.isSameDay(day, now);
+    setState(() => _day = today ? null : day);
+  }
 
   @override
   void initState() {
@@ -369,6 +404,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _renderer.onResize = () => _setAspect(_renderer.videoWidth / _renderer.videoHeight);
     _start();
     _historyTimer;
+    _activityTimer;
+    _loadActivity();
     ptzInfo(serverId: widget.server.id, camera: widget.camera.name).then((p) {
       if (!_disposed && (p.features.isNotEmpty || p.presets.isNotEmpty)) setState(() => _ptz = p);
     }, onError: (_) {}); // pas de PTZ : rien à afficher
@@ -380,8 +417,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   }
 
   /// Revoit l'enregistrement depuis l'instant touché sur la chronologie (un peu avant), à la place du direct.
-  Future<void> _replay(double at) async {
-    final start = at - 10;
+  /// [lead] : secondes revues avant l'instant visé (toucher imprécis) ; 0 en faisant défiler la frise.
+  Future<void> _replay(double at, {double lead = 10}) async {
+    final start = at - lead;
     if (start >= _nowSecs() - 15) return _backToLive(); // instant trop récent : rien d'enregistré encore
     final wasLive = _replayAt == null;
     setState(() {
@@ -560,6 +598,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     }
     _disposed = true;
     _historyTimer.cancel();
+    _activityTimer.cancel();
     _replayTime.dispose();
     _closeWebRtc().whenComplete(() => _rendererReady.then((_) => _renderer.dispose(), onError: (_) {}));
     _video?.dispose();
@@ -590,7 +629,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               Positioned(
                 left: 12,
                 // Paysage : la vidéo commence sous la barre du haut (transparente).
-                top: MediaQuery.orientationOf(context) == Orientation.portrait ? 12 : kToolbarHeight + 8,
+                top:
+                    (MediaQuery.orientationOf(context) == Orientation.portrait ? 12 : kToolbarHeight + 8) +
+                    36, // sous l'heure
                 child: FilledButton.icon(
                   onPressed: _backToLive,
                   icon: const Icon(Icons.sensors),
@@ -632,7 +673,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         title: widget.cameras.length < 2
-            ? Text(widget.camera.name)
+            ? _title(Text(widget.camera.name))
             : PopupMenuButton<CameraView>(
                 tooltip: 'Changer de caméra',
                 onSelected: (c) => Navigator.of(context).pushReplacement(
@@ -645,15 +686,18 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                   for (final c in widget.cameras)
                     CheckedPopupMenuItem(value: c, checked: c.name == widget.camera.name, child: Text(c.name)),
                 ],
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: Text(widget.camera.name)),
-                    const Icon(Icons.arrow_drop_down),
-                  ],
+                child: _title(
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: Text(widget.camera.name)),
+                      const Icon(Icons.arrow_drop_down),
+                    ],
+                  ),
                 ),
               ),
         actions: [
+          IconButton(tooltip: 'Choisir le jour', icon: const Icon(Icons.calendar_month_outlined), onPressed: _pickDay),
           IconButton(
             tooltip: 'Image dans l\'image',
             icon: const Icon(Icons.picture_in_picture_alt_outlined),
@@ -758,6 +802,59 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     );
   }
 
+  /// Titre et, dessous, le serveur (et le jour choisi).
+  Widget _title(Widget camera) {
+    final day = _day;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        camera,
+        Text(
+          day == null ? widget.server.name : '${widget.server.name} · ${dayLabel(day, DateTime.now())}',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white70),
+        ),
+      ],
+    );
+  }
+
+  /// Sur la vidéo : « Direct » ou le jour et l'heure lus, avec les objets présents.
+  Widget _stamp() => ValueListenableBuilder(
+    valueListenable: _replayTime,
+    builder: (context, played, _) {
+      final at = _replayAt;
+      final t = played ?? at;
+      final labels = at == null || t == null ? _liveLabels : (reviewAt(_reviews, t, _to)?.labels ?? const <String>[]);
+      final when = at == null || t == null
+          ? 'Direct'
+          : '${dayLabel(localTime(t), DateTime.now())} · ${wallClock(localTime(t))}';
+      return Semantics(
+        label: labels.isEmpty ? when : '$when, ${labels.map((l) => labelName(label: l)).join(', ')}',
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Text(when, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                ),
+              ),
+              for (final l in labels.toSet())
+                Container(
+                  margin: const EdgeInsets.only(left: 6),
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(color: Colors.amber, borderRadius: BorderRadius.circular(6)),
+                  child: Icon(labelIcon(l), size: 16, color: Colors.black87),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   /// Vidéo et chronologie des dernières heures, comme Frigate : dessous en portrait, à droite en paysage.
   /// Commandes PTZ ouvertes : la vidéo seule (la croix a besoin de la place).
   Widget _body(Widget player) {
@@ -765,6 +862,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     final video = Stack(
       children: [
         Positioned.fill(child: player),
+        Positioned(
+          left: 12,
+          top: MediaQuery.orientationOf(context) == Orientation.portrait ? 12 : kToolbarHeight + 8,
+          child: _stamp(),
+        ),
         if (ptz)
           Positioned(
             right: 16,
@@ -774,21 +876,25 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       ],
     );
     if (ptz) return video;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     final timeline = ValueListenableBuilder(
       valueListenable: _replayTime,
-      builder: (context, played, _) => ActivityTimeline(
+      builder: (context, played, _) => LiveActivityPanel(
         server: widget.server,
         camera: widget.camera.name,
-        from: _historyTo - _history,
-        to: _historyTo,
-        now: _replayAt == null ? _historyTo : (played ?? _replayAt),
-        minutePx: 4,
-        scale: 60,
+        from: _from,
+        to: _to,
+        now: _replayAt == null ? (_day == null ? _historyTo : null) : (played ?? _replayAt),
+        compact: !portrait,
         onSeek: _replay,
+        onScrub: _replayAt == null ? null : (t) => _replay(t, lead: 0),
+        onReviews: (r) {
+          if (!_disposed) setState(() => _reviews = r);
+        },
       ),
     );
     // La barre du haut est transparente et posée sur le corps : rien d'utile ne doit passer dessous.
-    if (MediaQuery.orientationOf(context) == Orientation.portrait) {
+    if (portrait) {
       return Column(
         children: [
           const SizedBox(height: kToolbarHeight),
