@@ -372,6 +372,10 @@ class _CameraTileState extends State<_CameraTile> {
   NetworkImage? _good; // dernière image affichée : reste visible si la suivante échoue
   VideoPlayerController? _video;
   bool _videoReady = false;
+  RTCPeerConnection? _pc;
+  RTCVideoRenderer? _renderer;
+  bool _rtcReady = false;
+  int _attempt = 0; // un arrêt pendant la connexion invalide l'essai en cours
   bool _videoFailed = false; // pas de nouvel essai avant que la vidéo soit coupée puis remise
 
   @override
@@ -383,18 +387,51 @@ class _CameraTileState extends State<_CameraTile> {
   @override
   void didUpdateWidget(_CameraTile old) {
     super.didUpdateWidget(old);
-    if (widget.liveVideo && _video == null && !_videoFailed) _startVideo();
+    if (widget.liveVideo && _video == null && _pc == null && !_videoFailed) _startVideo();
     if (!widget.liveVideo) {
       _videoFailed = false;
-      if (_video != null) _stopVideo();
+      if (_video != null || _pc != null) _stopVideo();
     }
   }
 
-  /// Flux MP4 muet ; s'il échoue, l'image rafraîchie reste affichée dessous.
+  /// Direct WebRTC muet (faible latence), sinon flux MP4 ; si tout échoue, l'image rafraîchie reste dessous.
   Future<void> _startVideo() async {
+    final attempt = ++_attempt;
     final streams = widget.camera.streams;
     // shortcut: le dernier flux déclaré dans Frigate est pris comme flux léger (souvent le secondaire) ; à rendre réglable si besoin.
     final stream = streams.length > 1 ? streams.last.stream : widget.camera.stream;
+    final renderer = RTCVideoRenderer();
+    RTCPeerConnection? pc;
+    try {
+      await renderer.initialize();
+      _renderer = renderer;
+      pc = await createPeerConnection({'sdpSemantics': 'unified-plan'});
+      _pc = pc;
+      if (attempt != _attempt) throw StateError('arrêté');
+      await pc.addTransceiver(
+        kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+        init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+      );
+      pc.onTrack = (e) {
+        if (e.track.kind == 'video' && e.streams.isNotEmpty) renderer.srcObject = e.streams.first;
+      };
+      await negotiateWebRtc(pc, widget.server.id, stream, const Duration(seconds: 8));
+      if (attempt != _attempt) throw StateError('arrêté');
+      // Connexion perdue plus tard : on coupe, la grille relance au prochain rafraîchissement.
+      final live = pc;
+      live.onConnectionState = (st) {
+        if (st == RTCPeerConnectionState.RTCPeerConnectionStateFailed && identical(_pc, live)) _stopVideo();
+      };
+      if (mounted) setState(() => _rtcReady = true);
+      return;
+    } catch (_) {
+      // WebRTC bloqué (Pangolin, UDP filtré…) : repli MP4.
+      if (identical(_pc, pc)) _pc = null;
+      if (identical(_renderer, renderer)) _renderer = null;
+      await pc?.close();
+      await renderer.dispose();
+      if (attempt != _attempt || !mounted) return;
+    }
     final video = VideoPlayerController.networkUrl(Uri.parse(liveMp4Url(serverId: widget.server.id, stream: stream)));
     _video = video;
     try {
@@ -411,14 +448,27 @@ class _CameraTileState extends State<_CameraTile> {
   }
 
   void _stopVideo() {
+    _attempt++;
     _video?.dispose();
     _video = null;
-    if (mounted && _videoReady) setState(() => _videoReady = false);
+    _pc?.close();
+    _pc = null;
+    _renderer?.dispose();
+    _renderer = null;
+    if (mounted && (_videoReady || _rtcReady)) {
+      setState(() {
+        _videoReady = false;
+        _rtcReady = false;
+      });
+    }
   }
 
   @override
   void dispose() {
+    _attempt++;
     _video?.dispose();
+    _pc?.close();
+    _renderer?.dispose();
     _image?.evict();
     if (_good != _image) _good?.evict();
     super.dispose();
@@ -478,7 +528,9 @@ class _CameraTileState extends State<_CameraTile> {
                     ? Icon(Icons.videocam_off_outlined, color: colors.outline, size: 40)
                     : Image(image: _good!, fit: BoxFit.cover),
               ),
-              if (_videoReady && _video != null)
+              if (_rtcReady && _renderer != null)
+                RTCVideoView(_renderer!, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+              if (!_rtcReady && _videoReady && _video != null)
                 FittedBox(
                   fit: BoxFit.cover,
                   clipBehavior: Clip.hardEdge,
@@ -897,25 +949,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       if (e.track.kind == 'video' && e.streams.isNotEmpty) _renderer.srcObject = e.streams.first;
       if (e.track.kind == 'audio') e.track.enabled = !_muted;
     };
-    final connected = Completer<void>();
-    pc.onConnectionState = (s) {
-      if (connected.isCompleted) return;
-      if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) connected.complete();
-      if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) connected.completeError('échec ICE');
-    };
-    final gathered = Completer<void>();
-    pc.onIceGatheringState = (s) {
-      if (s == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) gathered.complete();
-    };
-
-    await pc.setLocalDescription(await pc.createOffer());
-    // go2rtc attend l'offre complète (pas de trickle ICE).
-    await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
-    final offer = (await pc.getLocalDescription())!.sdp!;
-    final answer = await webrtcAnswer(serverId: widget.server.id, stream: _stream, offerSdp: offer);
+    final answer = await negotiateWebRtc(pc, widget.server.id, _stream, _webrtcTimeout);
     _webrtcNoAudio = !sdpHasAudio(answer);
-    await pc.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
-    await connected.future.timeout(_webrtcTimeout);
   }
 
   Future<void> _closeWebRtc() async {
@@ -1487,4 +1522,26 @@ class _ArrangeCamerasState extends State<ArrangeCameras> {
       ),
     );
   }
+}
+
+/// Offre complète à go2rtc (pas de trickle ICE), réponse appliquée, puis attente de la connexion.
+/// Rend la réponse SDP. Les pistes et `onTrack` sont à poser avant l'appel.
+Future<String> negotiateWebRtc(RTCPeerConnection pc, PlatformInt64 serverId, String stream, Duration timeout) async {
+  final connected = Completer<void>();
+  pc.onConnectionState = (s) {
+    if (connected.isCompleted) return;
+    if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) connected.complete();
+    if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) connected.completeError('échec ICE');
+  };
+  final gathered = Completer<void>();
+  pc.onIceGatheringState = (s) {
+    if (s == RTCIceGatheringState.RTCIceGatheringStateComplete && !gathered.isCompleted) gathered.complete();
+  };
+  await pc.setLocalDescription(await pc.createOffer());
+  await gathered.future.timeout(const Duration(seconds: 3), onTimeout: () {});
+  final offer = (await pc.getLocalDescription())!.sdp!;
+  final answer = await webrtcAnswer(serverId: serverId, stream: stream, offerSdp: offer);
+  await pc.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
+  await connected.future.timeout(timeout);
+  return answer;
 }
