@@ -27,7 +27,7 @@ String wallClock(DateTime t) => [t.hour, t.minute, t.second].map((v) => v.toStri
 /// - double toucher à gauche / à droite : −10 s / +10 s ; au milieu ou pincer : zoom ;
 /// - barre de lecture avec l'heure réelle si `startTime` est connu ; vitesse ; plein écran.
 class VodPlayer extends StatefulWidget {
-  const VodPlayer({super.key, required this.url, this.hls = true, this.startTime, this.timeline});
+  const VodPlayer({super.key, required this.url, this.hls = true, this.startTime, this.timeline, this.onTime});
   final String url;
   final bool hls;
 
@@ -36,6 +36,9 @@ class VodPlayer extends StatefulWidget {
 
   /// Frise sous la vidéo (en portrait, avec [startTime]) : reçoit l'heure lue et de quoi s'y déplacer.
   final Widget Function(double now, void Function(double at) seek)? timeline;
+
+  /// Heure réelle lue (avec [startTime]), à chaque avancée de la vidéo.
+  final ValueChanged<double>? onTime;
 
   @override
   State<VodPlayer> createState() => _VodPlayerState();
@@ -74,6 +77,10 @@ class _VodPlayerState extends State<VodPlayer> {
         formatHint: widget.hls ? VideoFormat.hls : null,
       );
       _video = video;
+      video.addListener(() {
+        final start = widget.startTime;
+        if (start != null) widget.onTime?.call(start + video.value.position.inMilliseconds / 1000);
+      });
       await video.initialize();
       await video.play();
       if (mounted) setState(() {});

@@ -626,11 +626,15 @@ void main() {
     await tester.tapAt(const Offset(10, 10)); // ferme la feuille des réglages
     await settle(tester);
 
-    // Toucher la frise ouvre l'enregistrement de cet instant, avec sa propre frise.
+    // Toucher la frise (une heure plus tôt) revoit l'enregistrement à la place du direct, sur place.
     final strip = tester.getRect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')));
-    await tester.tapAt(Offset(strip.right - 40, strip.top + 20));
+    await tester.tapAt(Offset(strip.right - 40, strip.top + 240));
     await settle(tester);
-    expect(find.textContaining(' – '), findsOneWidget, reason: 'plage lue dans le sous-titre');
+    expect(find.text('Retour au direct'), findsOneWidget);
+    expect(find.text('Réglages · porte'), findsNothing);
+    await tester.tap(find.text('Retour au direct'));
+    await settle(tester);
+    expect(find.text('Retour au direct'), findsNothing, reason: 'direct relancé');
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

@@ -10,7 +10,7 @@ import 'camera_controls.dart';
 import 'camera_groups.dart';
 import 'debug.dart';
 import 'lock.dart' show pipMode;
-import 'player.dart' show ZoomView;
+import 'player.dart' show VodPlayer, ZoomView, clipPadding;
 import 'recordings.dart';
 import 'timeline.dart';
 import 'servers.dart' show describeError, platform, savePref, uiPrefs;
@@ -352,6 +352,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   static const _history = 12 * 3600.0; // durée de la chronologie sous le direct
   static double _nowSecs() => DateTime.now().millisecondsSinceEpoch / 1000;
   double _historyTo = _nowSecs();
+  double? _replayAt; // revoit l'enregistrement depuis cet instant, à la place du direct
+  final _replayTime = ValueNotifier<double?>(null); // heure lue pendant la revue
   // Avance la chronologie chaque minute (et la recharge).
   late final Timer _historyTimer = Timer.periodic(const Duration(minutes: 1), (_) {
     if (!_disposed) setState(() => _historyTo = _nowSecs());
@@ -368,6 +370,31 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     ptzInfo(serverId: widget.server.id, camera: widget.camera.name).then((p) {
       if (!_disposed && (p.features.isNotEmpty || p.presets.isNotEmpty)) setState(() => _ptz = p);
     }, onError: (_) {}); // pas de PTZ : rien à afficher
+  }
+
+  /// Revoit l'enregistrement depuis l'instant touché sur la chronologie (un peu avant), à la place du direct.
+  Future<void> _replay(double at) async {
+    final start = at - 10;
+    if (start >= _nowSecs() - 15) return _backToLive(); // instant trop récent : rien d'enregistré encore
+    final wasLive = _replayAt == null;
+    setState(() {
+      _replayAt = start;
+      _replayTime.value = start;
+      _mode = _Mode.connecting; // plus de direct affiché (WebRTC / MP4) pendant la revue
+    });
+    if (!wasLive) return;
+    // Le direct s'arrête pendant la revue : une seule vidéo à la fois sur le réseau.
+    await _closeWebRtc();
+    final video = _video;
+    _video = null;
+    await video?.dispose();
+  }
+
+  Future<void> _backToLive() async {
+    if (_replayAt == null) return;
+    setState(() => _replayAt = null);
+    platform.invokeMethod('keepScreenOn', true); // le lecteur de la revue l'a coupé en se fermant
+    await _start();
   }
 
   /// Ferme la connexion en cours et relance le direct (autre flux, micro…).
@@ -416,13 +443,15 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     });
     try {
       await _startWebRtc();
+      // Revue lancée pendant la connexion : le direct attendra le retour.
+      if (_replayAt != null) return await _closeWebRtc();
       if (!_disposed) setState(() => _mode = _Mode.webrtc);
       return;
     } catch (_) {
       // WebRTC passe mal par Pangolin (UDP) : repli MP4, sans bruit pour l'utilisateur.
       await _closeWebRtc();
     }
-    if (_disposed) return;
+    if (_disposed || _replayAt != null) return;
     try {
       final url = liveMp4Url(serverId: widget.server.id, stream: _stream);
       final video = VideoPlayerController.networkUrl(Uri.parse(url));
@@ -430,6 +459,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       await video.initialize();
       await video.setVolume(_muted ? 0 : 1);
       await video.play();
+      if (_replayAt != null && identical(_video, video)) {
+        _video = null;
+        return await video.dispose();
+      }
       if (!_disposed) setState(() => _mode = _Mode.mp4);
     } catch (e) {
       if (!_disposed) {
@@ -519,6 +552,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     }
     _disposed = true;
     _historyTimer.cancel();
+    _replayTime.dispose();
     _closeWebRtc().whenComplete(() => _rendererReady.then((_) => _renderer.dispose(), onError: (_) {}));
     _video?.dispose();
     super.dispose();
@@ -527,25 +561,54 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final video = _video;
-    final Widget player = switch (_mode) {
-      _Mode.webrtc => ZoomView(child: RTCVideoView(_renderer)),
-      _Mode.mp4 when video != null => ZoomView(
-        child: Center(
-          child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
-        ),
-      ),
-      _Mode.failed => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(_error ?? 'Flux indisponible', style: const TextStyle(color: Colors.white)),
-            const SizedBox(height: 12),
-            FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
-          ],
-        ),
-      ),
-      _ => const Center(child: CircularProgressIndicator()),
-    };
+    final at = _replayAt;
+    final Widget player = at != null
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              VodPlayer(
+                key: ValueKey(at),
+                url: reviewClipUrl(
+                  serverId: widget.server.id,
+                  camera: widget.camera.name,
+                  startTime: at,
+                  endTime: math.min(at + 3600, _nowSecs()),
+                ),
+                startTime: at - clipPadding,
+                onTime: (t) {
+                  if (!_disposed) _replayTime.value = t;
+                },
+              ),
+              Positioned(
+                left: 12,
+                top: 12,
+                child: FilledButton.icon(
+                  onPressed: _backToLive,
+                  icon: const Icon(Icons.sensors),
+                  label: const Text('Retour au direct'),
+                ),
+              ),
+            ],
+          )
+        : switch (_mode) {
+            _Mode.webrtc => ZoomView(child: RTCVideoView(_renderer)),
+            _Mode.mp4 when video != null => ZoomView(
+              child: Center(
+                child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
+              ),
+            ),
+            _Mode.failed => Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(_error ?? 'Flux indisponible', style: const TextStyle(color: Colors.white)),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
+                ],
+              ),
+            ),
+            _ => const Center(child: CircularProgressIndicator()),
+          };
     return ValueListenableBuilder(
       valueListenable: pipMode,
       // Petite fenêtre : la vidéo seule.
@@ -712,20 +775,17 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             // Portrait : les dernières heures sous le direct, comme dans Frigate ; toucher pour revoir.
             if (_withTimeline(context))
               Expanded(
-                child: ActivityTimeline(
-                  server: widget.server,
-                  camera: widget.camera.name,
-                  from: _historyTo - _history,
-                  to: _historyTo,
-                  now: _historyTo,
-                  minutePx: 4,
-                  scale: 60,
-                  onSeek: (at) => openRecording(
-                    context,
-                    widget.server,
-                    widget.camera.name,
-                    at - 10, // un peu avant l'instant touché
-                    math.min(at + 3600, DateTime.now().millisecondsSinceEpoch / 1000),
+                child: ValueListenableBuilder(
+                  valueListenable: _replayTime,
+                  builder: (context, played, _) => ActivityTimeline(
+                    server: widget.server,
+                    camera: widget.camera.name,
+                    from: _historyTo - _history,
+                    to: _historyTo,
+                    now: _replayAt == null ? _historyTo : (played ?? _replayAt),
+                    minutePx: 4,
+                    scale: 60,
+                    onSeek: _replay,
                   ),
                 ),
               ),
