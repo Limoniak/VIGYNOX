@@ -16,7 +16,7 @@ import 'recordings.dart';
 import 'live_panel.dart';
 import 'review.dart' show dayLabel, localTime;
 import 'timeline.dart' show labelIcon;
-import 'servers.dart' show describeError, platform, savePref, uiPrefs, EmptyList, NoServer;
+import 'servers.dart' show camLabel, describeError, platform, rememberLabels, savePref, uiPrefs, EmptyList, NoServer;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -99,7 +99,7 @@ class _LiveScreenState extends State<LiveScreen> {
 
   void _load() {
     final s = widget.server;
-    _cameras = s == null ? null : listCameras(serverId: s.id);
+    _cameras = s == null ? null : listCameras(serverId: s.id).then(rememberLabels);
     _groups = [];
     _active = {};
     _health = {};
@@ -250,7 +250,7 @@ class _LiveScreenState extends State<LiveScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(camera.name, style: Theme.of(context).textTheme.titleMedium),
+            Text(camera.label, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             for (final (i, icon, label) in [
               (0, Icons.tune, 'Réglages caméra'),
@@ -287,13 +287,13 @@ class _LiveScreenState extends State<LiveScreen> {
         await runAction(
           context,
           () => silenceCamera(serverId: server.id, camera: camera.name, minutes: 60),
-          'Pas d\'alerte de ${camera.name} pendant 1 h (annulable dans Serveurs)',
+          'Pas d\'alerte de ${camera.label} pendant 1 h (annulable dans Serveurs)',
         );
       case 4:
         setState(() => savePref('hidden/${server.id}', {...prefList('hidden/${server.id}'), camera.name}.join('\n')));
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${camera.name} masquée'),
+            content: Text('${camera.label} masquée'),
             action: SnackBarAction(
               label: 'Annuler',
               onPressed: () => setState(
@@ -379,7 +379,7 @@ class _CameraTileState extends State<_CameraTile> {
     return Semantics(
       button: true,
       label: [
-        'Caméra ${widget.camera.name}',
+        'Caméra ${widget.camera.label}',
         ?status,
         if (widget.active.isNotEmpty) 'en ce moment : ${_active()}',
         'ouvrir le direct',
@@ -441,7 +441,7 @@ class _CameraTileState extends State<_CameraTile> {
                           ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
                           : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       child: Text(
-                        widget.camera.name,
+                        widget.camera.label,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: Colors.white, fontSize: widget.compact ? 12 : null),
                       ),
@@ -955,19 +955,19 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         title: widget.cameras.length < 2
-            ? _title(Text(widget.camera.name))
+            ? _title(Text(widget.camera.label))
             : PopupMenuButton<CameraView>(
                 tooltip: 'Changer de caméra',
                 onSelected: _switchTo,
                 itemBuilder: (_) => [
                   for (final c in widget.cameras)
-                    CheckedPopupMenuItem(value: c, checked: c.name == widget.camera.name, child: Text(c.name)),
+                    CheckedPopupMenuItem(value: c, checked: c.name == widget.camera.name, child: Text(c.label)),
                 ],
                 child: _title(
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Flexible(child: Text(widget.camera.name)),
+                      Flexible(child: Text(widget.camera.label)),
                       const Icon(Icons.arrow_drop_down),
                     ],
                   ),
@@ -1023,7 +1023,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               4 => runAction(
                 context,
                 () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
-                'Pas d\'alerte de ${widget.camera.name} pendant 1 h (annulable dans Serveurs)',
+                'Pas d\'alerte de ${widget.camera.label} pendant 1 h (annulable dans Serveurs)',
               ),
               _ => Navigator.of(context).push(
                 MaterialPageRoute(
@@ -1125,7 +1125,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             child: Semantics(
               button: true,
               selected: c.name == widget.camera.name,
-              label: 'Caméra ${c.name}',
+              label: 'Caméra ${c.label}',
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: c.name == widget.camera.name ? null : () => _switchTo(c),
@@ -1152,7 +1152,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                       SizedBox(
                         width: 72,
                         child: Text(
-                          c.name,
+                          c.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
@@ -1400,7 +1400,7 @@ class _ArrangeCamerasState extends State<ArrangeCameras> {
             CheckboxListTile(
               key: ValueKey(n),
               value: !_hidden.contains(n),
-              title: Text(n),
+              title: Text(camLabel(n)),
               secondary: const Icon(Icons.drag_handle),
               controlAffinity: ListTileControlAffinity.leading,
               onChanged: (v) => setState(() {

@@ -429,7 +429,7 @@ class _MotionTile extends StatelessWidget {
                 decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  child: Text(camera.name, style: const TextStyle(color: Colors.white)),
+                  child: Text(camera.label, style: const TextStyle(color: Colors.white)),
                 ),
               ),
             ),
@@ -530,7 +530,7 @@ class _MotionSearchScreenState extends State<MotionSearchScreen> {
     final status = _status;
     final from = localTime(widget.after), to = localTime(widget.before);
     return Scaffold(
-      appBar: AppBar(title: Text('Recherche · ${widget.camera.name}')),
+      appBar: AppBar(title: Text('Recherche · ${widget.camera.label}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

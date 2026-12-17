@@ -30,7 +30,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Enregistrements · ${widget.camera.name}')),
+      appBar: AppBar(title: Text('Enregistrements · ${widget.camera.label}')),
       body: FutureBuilder(
         future: _days,
         builder: (context, snap) {

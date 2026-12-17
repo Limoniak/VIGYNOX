@@ -94,7 +94,7 @@ class _DebugScreenState extends State<DebugScreen> {
     final text = Theme.of(context).textTheme;
     final activity = _activity;
     return Scaffold(
-      appBar: AppBar(title: Text('Debug · ${widget.camera.name}')),
+      appBar: AppBar(title: Text('Debug · ${widget.camera.label}')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

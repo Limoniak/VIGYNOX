@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'actions.dart';
 import 'motion.dart';
 import 'player.dart';
-import 'servers.dart' show describeError, EmptyList, NoServer;
+import 'servers.dart' show camLabel, describeError, rememberLabels, EmptyList, NoServer;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -102,7 +102,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     final server = widget.server;
     if (server == null) return;
     final gen = _generation;
-    listCameras(serverId: server.id).then((c) {
+    listCameras(serverId: server.id).then(rememberLabels).then((c) {
       if (mounted && gen == _generation) setState(() => _cameras = c);
     }, onError: (_) {}); // le filtre reste vide, la liste affiche déjà l'erreur
     await _more();
@@ -327,7 +327,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
         _menu('Caméra', Icons.videocam_outlined, _camera, [for (final c in _cameras) c.name], (v) {
           _camera = v;
           _zone = null; // les zones dépendent de la caméra
-        }),
+        }, show: camLabel),
         _menu('Objet', Icons.category_outlined, _label, labels, (v) => _label = v, show: (l) => labelName(label: l)),
         if (zones.isNotEmpty || _zone != null) _menu('Zone', Icons.crop_free, _zone, zones, (v) => _zone = v),
         Padding(
@@ -750,7 +750,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(20),
                 child: Text(
-                  '${r.camera} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}',
+                  '${camLabel(r.camera)} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}',
                   style: const TextStyle(color: Colors.white70),
                 ),
               ),

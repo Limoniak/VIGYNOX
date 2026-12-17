@@ -312,6 +312,9 @@ pub struct RecordingHour {
 pub struct CameraConfig {
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// Nom d'affichage (Frigate récent) ; absent ou vide : le nom de la caméra.
+    #[serde(default)]
+    pub friendly_name: Option<String>,
     #[serde(default)]
     pub live: LiveConfig,
     #[serde(default)]

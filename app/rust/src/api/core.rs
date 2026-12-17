@@ -299,6 +299,8 @@ pub(crate) async fn run<T: Send + 'static>(fut: impl Future<Output = Result<T, E
 
 pub struct CameraView {
     pub name: String,
+    /// Nom à afficher : `friendly_name` de Frigate s'il est renseigné, sinon le nom.
+    pub label: String,
     /// Flux go2rtc pour le live.
     pub stream: String,
     /// Objets suivis et zones : choix possibles des règles de notification.
@@ -327,6 +329,13 @@ pub(crate) fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> 
     cams.into_iter()
         .map(|(name, c)| CameraView {
             name: name.clone(),
+            label: c
+                .friendly_name
+                .as_deref()
+                .map(str::trim)
+                .filter(|f| !f.is_empty())
+                .unwrap_or(name)
+                .to_owned(),
             stream: c.default_stream(name).to_owned(),
             labels: c.objects.track.clone(),
             zones: c.zones.keys().cloned().collect(),
@@ -985,8 +994,8 @@ mod tests {
     #[test]
     fn dashboard_cameras_filters_and_orders() {
         let config = serde_json::from_value(serde_json::json!({"cameras": {
-            "a_cour": {"ui": {"order": 2}},
-            "b_porte": {"ui": {"order": 1}, "live": {"streams": {"HD": "porte_hd", "Basse": "porte_sd"}}},
+            "a_cour": {"ui": {"order": 2}, "friendly_name": "  "},
+            "b_porte": {"ui": {"order": 1}, "friendly_name": "Porte d'entrée", "live": {"streams": {"HD": "porte_hd", "Basse": "porte_sd"}}},
             "c_off": {"enabled": false},
             "d_cachee": {"ui": {"dashboard": false}},
             "e_garage": {"ui": {"order": 1}},
@@ -996,6 +1005,8 @@ mod tests {
         let porte = super::dashboard_cameras(&config).remove(0);
         let streams: Vec<_> = porte.streams.iter().map(|s| (s.label.as_str(), s.stream.as_str())).collect();
         assert_eq!(streams, [("HD", "porte_hd"), ("Basse", "porte_sd")]);
+        let labels: Vec<_> = super::dashboard_cameras(&config).into_iter().map(|c| c.label).collect();
+        assert_eq!(labels, ["Porte d'entrée", "e_garage", "a_cour"], "nom d'affichage, sinon le nom (vide ignoré)");
         let want = [("b_porte", "porte_hd"), ("e_garage", "e_garage"), ("a_cour", "a_cour")];
         assert_eq!(got, want.map(|(a, b)| (a.to_owned(), b.to_owned())));
     }

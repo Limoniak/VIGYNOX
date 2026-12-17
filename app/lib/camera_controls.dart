@@ -77,7 +77,7 @@ class _SwitchesSheetState extends State<_SwitchesSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('Réglages · ${widget.camera.name}', style: Theme.of(context).textTheme.titleMedium),
+          Text('Réglages · ${widget.camera.label}', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           if (_error != null)
             Padding(padding: const EdgeInsets.all(24), child: Text(describeError(_error!)))

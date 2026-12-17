@@ -3694,12 +3694,14 @@ impl SseDecode for crate::api::core::CameraView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
         let mut var_stream = <String>::sse_decode(deserializer);
         let mut var_labels = <Vec<String>>::sse_decode(deserializer);
         let mut var_zones = <Vec<String>>::sse_decode(deserializer);
         let mut var_streams = <Vec<crate::api::core::LiveStream>>::sse_decode(deserializer);
         return crate::api::core::CameraView {
             name: var_name,
+            label: var_label,
             stream: var_stream,
             labels: var_labels,
             zones: var_zones,
@@ -5282,6 +5284,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::CameraView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.name.into_into_dart().into_dart(),
+            self.label.into_into_dart().into_dart(),
             self.stream.into_into_dart().into_dart(),
             self.labels.into_into_dart().into_dart(),
             self.zones.into_into_dart().into_dart(),
@@ -6361,6 +6364,7 @@ impl SseEncode for crate::api::core::CameraView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.label, serializer);
         <String>::sse_encode(self.stream, serializer);
         <Vec<String>>::sse_encode(self.labels, serializer);
         <Vec<String>>::sse_encode(self.zones, serializer);

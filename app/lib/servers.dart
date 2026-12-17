@@ -19,6 +19,19 @@ String appVersion = '';
 /// Choix d'affichage gardés entre deux lancements (serveur, groupe de caméras). Lus au démarrage.
 final uiPrefs = <String, String>{};
 
+/// Noms d'affichage des caméras (`friendly_name` de Frigate), pour les écrans qui n'ont que le nom.
+// shortcut: une seule table pour tous les serveurs, une caméra de même nom sur deux serveurs prend le dernier libellé lu.
+final cameraLabels = <String, String>{};
+
+String camLabel(String name) => cameraLabels[name] ?? name;
+
+List<CameraView> rememberLabels(List<CameraView> cams) {
+  for (final c in cams) {
+    cameraLabels[c.name] = c.label;
+  }
+  return cams;
+}
+
 /// Thème choisi dans les préférences ; « système » par défaut.
 final themeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 

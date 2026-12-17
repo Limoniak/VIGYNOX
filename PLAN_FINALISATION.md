@@ -59,8 +59,8 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 - [x] Appui long sur une vignette : actions rapides (réglages de la caméra, silence 1 h, enregistrements) sans ouvrir le direct.
 - [x] Changer de caméra en glissant vers la gauche ou la droite sur la vidéo du direct (le bandeau de miniatures oblige à viser).
 - [x] Réglages de l'app : thème clair, sombre ou système ; onglet ouvert au démarrage ; son du direct activé par défaut ou non ; colonnes de la grille.
-- [ ] Birdseye (vue combinée de Frigate) dans la grille quand elle est activée et diffusée. À vérifier : nom du flux go2rtc côté Frigate.
-- [ ] Noms d'affichage des caméras (`friendly_name`) quand Frigate en fournit. À vérifier selon la version de Frigate.
+- [ ] Décision de l'utilisateur : Birdseye (vue combinée de Frigate). L'accès au flux et à l'image n'est pas documenté de façon sûre ; à faire seulement si Birdseye est utilisé, en vérifiant sur son serveur.
+- [x] Noms d'affichage des caméras (`friendly_name` de Frigate, versions récentes) : grille, direct, filtres, Review, Explore. Sans nom d'affichage, le nom de la caméra.
 - [ ] Décision de l'utilisateur : vidéo en direct dans la grille au lieu d'images rafraîchies toutes les 10 s (consomme beaucoup plus de données).
 
 ## c) Ergonomie et flux utilisateur

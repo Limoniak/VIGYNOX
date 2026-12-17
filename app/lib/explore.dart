@@ -8,7 +8,7 @@ import 'classification.dart';
 import 'faces.dart';
 import 'player.dart';
 import 'review.dart';
-import 'servers.dart' show describeError, EmptyList, NoServer;
+import 'servers.dart' show camLabel, describeError, rememberLabels, EmptyList, NoServer;
 import 'src/rust/api/admin.dart';
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
@@ -72,7 +72,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final s = widget.server;
     _cameras = [];
     if (s == null) return;
-    listCameras(serverId: s.id).then((c) {
+    listCameras(serverId: s.id).then(rememberLabels).then((c) {
       if (mounted) setState(() => _cameras = c);
     }, onError: (_) {}); // la grille affiche déjà l'erreur
   }
@@ -175,7 +175,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                 ),
                         ),
                         _chip('Toutes les caméras', _camera == null, () => _set(() => _camera = null)),
-                        for (final c in _cameras) _chip(c.name, _camera == c.name, () => _set(() => _camera = c.name)),
+                        for (final c in _cameras) _chip(c.label, _camera == c.name, () => _set(() => _camera = c.name)),
                       ],
                     ),
                   ),
@@ -379,7 +379,7 @@ class _EventTile extends StatelessWidget {
                 children: [
                   Text(eventTitle(e), style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                   Text(
-                    '${e.camera} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}',
+                    '${camLabel(e.camera)} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}',
                     style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -456,7 +456,7 @@ class _EventScreenState extends State<EventScreen> {
     final text = Theme.of(context).textTheme;
     final start = localTime(e.startTime);
     final end = e.endTime;
-    final when = '${e.camera} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}';
+    final when = '${camLabel(e.camera)} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}';
     return Scaffold(
       appBar: AppBar(
         title: Text(title),

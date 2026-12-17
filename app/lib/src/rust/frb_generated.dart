@@ -3755,14 +3755,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CameraView dco_decode_camera_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return CameraView(
       name: dco_decode_String(arr[0]),
-      stream: dco_decode_String(arr[1]),
-      labels: dco_decode_list_String(arr[2]),
-      zones: dco_decode_list_String(arr[3]),
-      streams: dco_decode_list_live_stream(arr[4]),
+      label: dco_decode_String(arr[1]),
+      stream: dco_decode_String(arr[2]),
+      labels: dco_decode_list_String(arr[3]),
+      zones: dco_decode_list_String(arr[4]),
+      streams: dco_decode_list_live_stream(arr[5]),
     );
   }
 
@@ -4801,12 +4802,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CameraView sse_decode_camera_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_name = sse_decode_String(deserializer);
+    var var_label = sse_decode_String(deserializer);
     var var_stream = sse_decode_String(deserializer);
     var var_labels = sse_decode_list_String(deserializer);
     var var_zones = sse_decode_list_String(deserializer);
     var var_streams = sse_decode_list_live_stream(deserializer);
     return CameraView(
       name: var_name,
+      label: var_label,
       stream: var_stream,
       labels: var_labels,
       zones: var_zones,
@@ -6094,6 +6097,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_camera_view(CameraView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.name, serializer);
+    sse_encode_String(self.label, serializer);
     sse_encode_String(self.stream, serializer);
     sse_encode_list_String(self.labels, serializer);
     sse_encode_list_String(self.zones, serializer);

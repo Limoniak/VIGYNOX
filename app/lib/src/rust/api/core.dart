@@ -269,6 +269,9 @@ class CameraStorage {
 class CameraView {
   final String name;
 
+  /// Nom à afficher : `friendly_name` de Frigate s'il est renseigné, sinon le nom.
+  final String label;
+
   /// Flux go2rtc pour le live.
   final String stream;
 
@@ -281,6 +284,7 @@ class CameraView {
 
   const CameraView({
     required this.name,
+    required this.label,
     required this.stream,
     required this.labels,
     required this.zones,
@@ -290,6 +294,7 @@ class CameraView {
   @override
   int get hashCode =>
       name.hashCode ^
+      label.hashCode ^
       stream.hashCode ^
       labels.hashCode ^
       zones.hashCode ^
@@ -301,6 +306,7 @@ class CameraView {
       other is CameraView &&
           runtimeType == other.runtimeType &&
           name == other.name &&
+          label == other.label &&
           stream == other.stream &&
           labels == other.labels &&
           zones == other.zones &&
