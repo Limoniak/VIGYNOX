@@ -35,6 +35,7 @@ Future<void> main() async {
   lockEnabled.value = boot['lock'] == true;
   appVersion = boot['version'] as String? ?? '';
   uiPrefs.addAll((boot['ui'] as Map? ?? {}).cast<String, String>());
+  themeMode.value = themeFromPref(uiPrefs['theme']);
   platform.setMethodCallHandler((call) async {
     if (call.method == 'openLink') pendingLink.value = call.arguments as String;
     if (call.method == 'pip') pipMode.value = call.arguments as bool;
@@ -71,15 +72,19 @@ class FrigateApp extends StatelessWidget {
           surface: b == Brightness.light ? softWhite : deepNavy,
           onSurface: b == Brightness.light ? deepNavy : softWhite,
         );
-    return MaterialApp(
-      title: 'VIGYNOX',
-      // Textes système (calendrier, copier/coller…) en français, sinon dans la langue du téléphone si fournie.
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      supportedLocales: const [Locale('fr'), Locale('en')],
-      theme: _theme(scheme(Brightness.light)),
-      darkTheme: _theme(scheme(Brightness.dark)),
-      home: const Shell(),
-      builder: (context, child) => LockGate(child: child!),
+    return ValueListenableBuilder(
+      valueListenable: themeMode,
+      builder: (context, mode, _) => MaterialApp(
+        themeMode: mode,
+        title: 'VIGYNOX',
+        // Textes système (calendrier, copier/coller…) en français, sinon dans la langue du téléphone si fournie.
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('fr'), Locale('en')],
+        theme: _theme(scheme(Brightness.light)),
+        darkTheme: _theme(scheme(Brightness.dark)),
+        home: const Shell(),
+        builder: (context, child) => LockGate(child: child!),
+      ),
     );
   }
 }
@@ -92,7 +97,7 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _tab = 0;
+  int _tab = int.tryParse(uiPrefs['startTab'] ?? '') ?? 0; // onglet choisi dans les préférences
   // Serveur affiché, partagé par Live et Review.
   List<ServerView> _servers = [];
   ServerView? _server;

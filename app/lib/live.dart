@@ -512,7 +512,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   VideoPlayerController? _video;
   _Mode _mode = _Mode.connecting;
   String? _error;
-  bool _muted = true;
+  bool _muted = uiPrefs['liveSound'] != '1'; // préférence « Son du direct activé »
   // Dernière réponse WebRTC sans audio : go2rtc ne transmet en WebRTC que l'Opus et le G.711,
   // une caméra en AAC n'a de son qu'en MP4.
   bool _webrtcNoAudio = false;

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/main.dart';
+import 'package:frigate_mobile/servers.dart' show uiPrefs;
 import 'package:frigate_mobile/timeline.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
@@ -864,6 +865,33 @@ void main() {
       reason: 'caméra suivante',
     );
     tester.takeException(); // plugin WebRTC absent en test : exception attendue
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Préférences : thème, son du direct', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('Serveurs').last);
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Sombre'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300)); // au-dessus du bouton « Ajouter »
+    await settle(tester);
+    await tester.tap(find.text('Sombre'));
+    await settle(tester);
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.dark);
+    await tester.tap(find.text('Système'));
+    await settle(tester);
+    expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.system);
+    await tester.tap(find.text('Son du direct activé'));
+    await settle(tester);
+    expect(uiPrefs['liveSound'], '1');
+    await tester.tap(find.text('Son du direct activé'));
+    await settle(tester);
+    expect(uiPrefs['liveSound'], isNull);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 

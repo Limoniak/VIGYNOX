@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import 'servers.dart' show describeError, platform;
@@ -25,6 +26,7 @@ Future<bool> runAction(BuildContext context, Future<void> Function() action, Str
   final messenger = ScaffoldMessenger.of(context);
   try {
     await action();
+    HapticFeedback.lightImpact(); // l'écriture dans Frigate est faite : on le sent
     messenger.hideCurrentSnackBar(); // le dernier résultat remplace le précédent au lieu d'attendre
     messenger.showSnackBar(SnackBar(content: Text(done)));
     return true;

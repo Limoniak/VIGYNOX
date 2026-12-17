@@ -96,7 +96,7 @@ void main() {
       expect(find.text('Maison'), findsWidgets, reason: 'serveur chargé dans le titre');
 
       for (final tab in ['Review', 'Explore', 'Santé', 'Serveurs', 'Live']) {
-        await tester.tap(find.text(tab).last);
+        await tester.tap(navTab(tab));
         await settle(tester);
         expect(tester.takeException(), isNull, reason: 'onglet $tab');
       }
@@ -119,7 +119,7 @@ void main() {
     await settle(tester);
 
     Future<void> open(String tab, Finder button, {String? menuItem}) async {
-      await tester.tap(find.text(tab).last);
+      await tester.tap(navTab(tab));
       await settle(tester);
       await tester.tap(button.last);
       await settle(tester);
@@ -145,3 +145,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 }
+
+/// Onglet de la barre de navigation (pas un texte identique ailleurs dans l'écran, comme les préférences).
+Finder navTab(String label) => find.descendant(
+  of: find.byWidgetPredicate((w) => w is NavigationBar || w is NavigationRail),
+  matching: find.text(label),
+);

@@ -19,6 +19,15 @@ String appVersion = '';
 /// Choix d'affichage gardés entre deux lancements (serveur, groupe de caméras). Lus au démarrage.
 final uiPrefs = <String, String>{};
 
+/// Thème choisi dans les préférences ; « système » par défaut.
+final themeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
+
+ThemeMode themeFromPref(String? v) => switch (v) {
+  'light' => ThemeMode.light,
+  'dark' => ThemeMode.dark,
+  _ => ThemeMode.system,
+};
+
 void savePref(String key, String? value) {
   value == null ? uiPrefs.remove(key) : uiPrefs[key] = value;
   platform.invokeMethod('setPref', {'key': key, 'value': value});
@@ -159,9 +168,80 @@ class _ServersScreenState extends State<ServersScreen> {
               _WatchSwitch(servers: list),
               const _LockSwitch(),
               for (final s in list) _ServerCard(server: s, onTap: () => _edit(s)),
+              const _AppPrefs(),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Préférences d'affichage, gardées sur le téléphone.
+class _AppPrefs extends StatefulWidget {
+  const _AppPrefs();
+
+  @override
+  State<_AppPrefs> createState() => _AppPrefsState();
+}
+
+class _AppPrefsState extends State<_AppPrefs> {
+  @override
+  Widget build(BuildContext context) {
+    const pad = EdgeInsets.symmetric(horizontal: 20);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              contentPadding: pad,
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('Thème'),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SegmentedButton<ThemeMode>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: ThemeMode.system, label: Text('Système')),
+                    ButtonSegment(value: ThemeMode.light, label: Text('Clair')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('Sombre')),
+                  ],
+                  selected: {themeMode.value},
+                  onSelectionChanged: (s) => setState(() {
+                    themeMode.value = s.first;
+                    savePref('theme', s.first == ThemeMode.system ? null : s.first.name);
+                  }),
+                ),
+              ),
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.only(left: 20, right: 12),
+              leading: const Icon(Icons.start),
+              title: const Text('Onglet à l\'ouverture'),
+              trailing: DropdownButton<String>(
+                value: uiPrefs['startTab'] ?? '0',
+                underline: const SizedBox.shrink(),
+                items: const [
+                  DropdownMenuItem(value: '0', child: Text('Live')),
+                  DropdownMenuItem(value: '1', child: Text('Review')),
+                  DropdownMenuItem(value: '2', child: Text('Explore')),
+                ],
+                onChanged: (v) => setState(() => savePref('startTab', v == '0' ? null : v)),
+              ),
+            ),
+            SwitchListTile(
+              contentPadding: pad,
+              secondary: const Icon(Icons.volume_up_outlined),
+              title: const Text('Son du direct activé'),
+              subtitle: const Text('Sinon, le son est coupé à l\'ouverture du direct.'),
+              value: uiPrefs['liveSound'] == '1',
+              onChanged: (v) => setState(() => savePref('liveSound', v ? '1' : null)),
+            ),
+          ],
+        ),
       ),
     );
   }

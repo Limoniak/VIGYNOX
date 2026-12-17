@@ -58,7 +58,7 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 - [x] Ordre et masquage des caméras dans la grille (réglage local) : aujourd'hui l'ordre de Frigate, impossible de cacher une caméra.
 - [x] Appui long sur une vignette : actions rapides (réglages de la caméra, silence 1 h, enregistrements) sans ouvrir le direct.
 - [x] Changer de caméra en glissant vers la gauche ou la droite sur la vidéo du direct (le bandeau de miniatures oblige à viser).
-- [ ] Réglages de l'app : thème clair, sombre ou système ; onglet ouvert au démarrage ; son du direct activé par défaut ou non ; colonnes de la grille.
+- [x] Réglages de l'app : thème clair, sombre ou système ; onglet ouvert au démarrage ; son du direct activé par défaut ou non ; colonnes de la grille.
 - [ ] Birdseye (vue combinée de Frigate) dans la grille quand elle est activée et diffusée. À vérifier : nom du flux go2rtc côté Frigate.
 - [ ] Noms d'affichage des caméras (`friendly_name`) quand Frigate en fournit. À vérifier selon la version de Frigate.
 - [ ] Décision de l'utilisateur : vidéo en direct dans la grille au lieu d'images rafraîchies toutes les 10 s (consomme beaucoup plus de données).
@@ -68,7 +68,7 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 - [x] Explore : « Effacer la recherche » relançait la liste mais laissait l'ancien texte dans le champ.
 - [x] Review et Explore vides : « Rien à afficher. » sans raison. Dire si des filtres sont actifs et proposer « Effacer les filtres ».
 - [x] Vignettes du direct : caméra figée indiscernable. Corrigé par la pastille « Pas d'image » (Frigate ne reçoit plus d'images de la caméra), plus fiable qu'un âge d'image.
-- [ ] Retour haptique sur les actions qui écrivent dans Frigate (marquer vu, enregistrer, bascules), pour sentir que c'est pris en compte.
+- [x] Retour haptique sur les actions qui écrivent dans Frigate (marquer vu, enregistrer, bascules), pour sentir que c'est pris en compte.
 
 ## d) Design
 
