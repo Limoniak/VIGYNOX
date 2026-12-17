@@ -311,6 +311,7 @@ class _TimelinePainter extends CustomPainter {
     double x(double time) => ((time - from) / span * size.width).clamp(0, size.width);
     // Bande du haut : reviews (une review en cours va jusqu'à la fin de la frise).
     for (final r in reviews) {
+      if ((r.endTime ?? to) < from || r.startTime > to) continue; // hors de la frise
       final left = x(r.startTime), right = math.max(x(r.endTime ?? to), left + 3);
       canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTRB(left, 4, right, 14), const Radius.circular(4)),
