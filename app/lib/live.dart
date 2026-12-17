@@ -417,7 +417,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   Future<void> _closeWebRtc() async {
     final pc = _pc;
     _pc = null;
-    _renderer.srcObject = null;
+    // Sans connexion, le lecteur peut ne pas être initialisé : y toucher ferait échouer le repli MP4.
+    if (pc != null) _renderer.srcObject = null;
     await pc?.close();
     final mic = _mic;
     _mic = null;
@@ -442,7 +443,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       platform.invokeMethod('setPip', false);
     }
     _disposed = true;
-    _closeWebRtc().whenComplete(() => _rendererReady.whenComplete(_renderer.dispose));
+    _closeWebRtc().whenComplete(() => _rendererReady.then((_) => _renderer.dispose(), onError: (_) {}));
     _video?.dispose();
     super.dispose();
   }

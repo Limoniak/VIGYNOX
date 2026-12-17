@@ -147,6 +147,11 @@ Map<String, Object> frigateApi(double now) {
       'porte': {'usage': 2048.0, 'bandwidth': 300.0, 'usage_percent': 20.0},
       'cour': {'usage': 0, 'bandwidth': 0},
     },
+    'camera_activity': {
+      'porte': {
+        'config': {'enabled': true, 'detect': true, 'record': false, 'snapshots': true},
+      },
+    },
     '/api/exports': [
       {
         'id': 'porte_x1',
@@ -177,6 +182,18 @@ Future<HttpServer> serve(
   final server = await HttpServer.bindSecure('127.0.0.1', 0, ctx);
   server.listen((req) async {
     requests.add(req.uri.path);
+    if (req.uri.path == '/ws' && WebSocketTransformer.isUpgradeRequest(req)) {
+      // Commandes temps réel : enregistrées ; `onConnect` reçoit l'état des bascules.
+      final ws = await WebSocketTransformer.upgrade(req);
+      ws.listen((m) {
+        final msg = jsonDecode(m as String) as Map<String, dynamic>;
+        requests.add('WS ${msg['topic']} ${msg['payload']}');
+        if (msg['topic'] == 'onConnect') {
+          ws.add(jsonEncode({'topic': 'camera_activity', 'payload': jsonEncode(api['camera_activity'])}));
+        }
+      });
+      return;
+    }
     final res = req.response;
     if (login && req.uri.path == '/api/login') {
       final creds = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
@@ -528,6 +545,36 @@ void main() {
     expect(jsonDecode(write.split(' ').skip(2).join(' ')), {
       'ids': ['porte_x1'],
     });
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Live : couper la détection envoie la commande à Frigate', (tester) async {
+    // Pas de WebRTC natif en test : le lecteur passe au repli MP4, comme derrière Pangolin.
+    tester.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('FlutterWebRTC.Event'),
+      MockStreamHandler.inline(onListen: (_, _) {}),
+    );
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('porte').first);
+    await settle(tester);
+    await tester.tap(find.byTooltip('Plus').last);
+    await settle(tester);
+    await tester.tap(find.text('Réglages caméra'));
+    await settle(tester);
+    expect(find.text('Réglages · porte'), findsOneWidget);
+    final detect = find.widgetWithText(SwitchListTile, 'Détection');
+    expect(tester.widget<SwitchListTile>(detect).value, isTrue);
+    expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, 'Enregistrement')).value, isFalse);
+    await tester.tap(detect);
+    await settle(tester);
+    expect(find.text('Détection : désactivé'), findsOneWidget);
+    expect(requests, contains('WS porte/detect/set OFF'));
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
