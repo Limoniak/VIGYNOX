@@ -127,8 +127,7 @@ class _DebugScreenState extends State<DebugScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Text('Objets suivis', style: text.titleMedium),
-              const Spacer(),
+              Expanded(child: Text('Objets suivis', style: text.titleMedium)),
               if (activity != null)
                 Chip(
                   avatar: Icon(activity.motion ? Icons.directions_run : Icons.pause_circle_outline, size: 18),

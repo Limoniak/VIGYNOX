@@ -1,3 +1,4 @@
 target/
 *.db
 app/test/**/failures/
+tools/frigate-demo/work/

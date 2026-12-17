@@ -792,7 +792,19 @@ pub async fn get_review(server_id: i64, review_id: String) -> Result<ReviewView,
     }
     let core = core()?;
     run(async move {
-        let r = core.conn(server_id)?.get_json(&format!("/api/review/{review_id}")).await?;
+        let mut r: frigate_core::model::Review = core.conn(server_id)?.get_json(&format!("/api/review/{review_id}")).await?;
+        // Frigate 0.18+ : l'état « vu » est propre à chaque compte et seule la liste le renvoie.
+        let around = [
+            ("cameras", r.camera.clone()),
+            ("after", r.start_time.to_string()),
+            ("before", (r.start_time + 0.001).to_string()),
+            ("limit", "50".to_owned()),
+        ];
+        if let Ok(list) = core.reviews(server_id, &around).await
+            && let Some(same) = list.into_iter().find(|x| x.id == r.id)
+        {
+            r.has_been_reviewed = same.has_been_reviewed;
+        }
         Ok(review_view(&core, server_id, r))
     })
     .await

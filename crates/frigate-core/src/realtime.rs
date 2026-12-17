@@ -16,9 +16,14 @@ use tokio::sync::watch;
 
 /// Frigate publie au moins `stats` toutes les 60 s : au-delà, la connexion est morte.
 #[cfg(not(test))]
-const WS_IDLE_TIMEOUT: Duration = Duration::from_secs(180);
+fn ws_idle_timeout() -> Duration {
+    Duration::from_secs(180)
+}
+/// Tests : 1 s, pour voir vite une connexion morte ; sauf contre un vrai Frigate, qui se tait parfois plus longtemps.
 #[cfg(test)]
-const WS_IDLE_TIMEOUT: Duration = Duration::from_secs(1);
+fn ws_idle_timeout() -> Duration {
+    Duration::from_secs(if std::env::var_os("FRIGATE_DEMO").is_some() { 180 } else { 1 })
+}
 const RETRY_MIN: Duration = Duration::from_secs(5);
 /// Intervalle maximal entre deux tentatives, donc période du polling de secours.
 const RETRY_MAX: Duration = Duration::from_secs(60);
@@ -148,12 +153,12 @@ pub(crate) async fn run_once(
     let mut ws = conn.websocket("/ws").await?;
     conn.set_watch_state(WatchState::Connected);
     // Dernier instant où la connexion était sûrement vivante. Une connexion morte en
-    // silence n'est détectée qu'après WS_IDLE_TIMEOUT : reprendre plus tard perdrait
+    // silence n'est détectée qu'après ws_idle_timeout() : reprendre plus tard perdrait
     // les reviews de cet intervalle.
     let mut alive = now_ts();
     let result = loop {
         tokio::select! {
-            msg = tokio::time::timeout(WS_IDLE_TIMEOUT, ws.next()) => match msg {
+            msg = tokio::time::timeout(ws_idle_timeout(), ws.next()) => match msg {
                 Ok(Some(Ok(m))) => {
                     alive = now_ts();
                     if let Message::Text(text) = m {

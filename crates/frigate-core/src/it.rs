@@ -991,3 +991,105 @@ async fn sso_session_is_verified_before_being_kept() {
     let conn = ServerConn::build(&settings(None, Some(frigate.uri()), AuthKind::None), &secrets()).unwrap();
     conn.verify_sso("p_session=ok").await.unwrap();
 }
+
+#[tokio::test]
+async fn reads_bypass_frigate_api_cache() {
+    // nginx de Frigate garde l'API 5 s en cache ; sans l'en-tête, une review marquée vue resterait « non vue ».
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/review"))
+        .and(header("x-cache-bypass", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([])))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let conn = ServerConn::build(&settings(Some(server.uri()), None, AuthKind::None), &secrets()).unwrap();
+    conn.set_route(Route::Local);
+    let list: Vec<serde_json::Value> = conn.get_json("/api/review").await.unwrap();
+    assert!(list.is_empty());
+}
+
+/// Contre un vrai Frigate (serveur de démo) : la surveillance reçoit une vraie alerte et la notifie, image comprise.
+/// `FRIGATE_DEMO=https://127.0.0.1:8971 FRIGATE_DEMO_DIR=<dossier> FRIGATE_DEMO_PIN=<empreinte> cargo test -- --ignored`
+#[tokio::test]
+#[ignore = "demande un vrai Frigate (FRIGATE_DEMO)"]
+async fn real_frigate_alert_becomes_notification() {
+    use std::sync::Mutex;
+    let url = std::env::var("FRIGATE_DEMO").unwrap();
+    let dir = std::env::var("FRIGATE_DEMO_DIR").unwrap();
+    let password = std::fs::read_to_string(format!("{dir}/admin.pw")).unwrap().trim().to_owned();
+    let mut s = settings(Some(url), None, AuthKind::Frigate);
+    s.local_tls_pin = Some(std::env::var("FRIGATE_DEMO_PIN").unwrap());
+    let conn = Arc::new(
+        ServerConn::build(&s, &ServerSecrets { password: Some(password), ..Default::default() }).unwrap(),
+    );
+    let (store, _dir) = store().await;
+    store.save_rule(&Rule::default()).await.unwrap();
+
+    struct Collect(Mutex<Vec<notify::NotificationRequest>>);
+    impl crate::realtime::Sink for Collect {
+        fn notify(&self, n: notify::NotificationRequest) {
+            self.0.lock().unwrap().push(n);
+        }
+        fn auth_required(&self, _: i64) {
+            panic!("session refusée");
+        }
+    }
+    let sink = Arc::new(Collect(Mutex::new(Vec::new())));
+    let (_wake_tx, wake) = tokio::sync::watch::channel(0u64);
+    let task = tokio::spawn(crate::realtime::watch(conn.clone(), store, sink.clone(), wake));
+    // Les vidéos de démo tournent en boucle : une nouvelle personne entre au moins toutes les deux minutes.
+    for _ in 0..180 {
+        if sink.0.lock().unwrap().iter().any(|n| !n.update_only) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+    task.abort();
+    let got = sink.0.lock().unwrap();
+    let n = got.iter().find(|n| !n.update_only).expect("aucune alerte notifiée en 3 min");
+    assert!(["entree", "rue", "jardin"].contains(&n.camera.as_str()), "{}", n.camera);
+    assert!(n.title.contains(&n.camera), "{}", n.title);
+    assert!(n.deep_link.contains(&n.review_id), "{}", n.deep_link);
+    let image = n.image.as_ref().expect("image de l'alerte");
+    assert!(image.len() > 1000, "image de {} octets", image.len());
+    println!("notifié : {} — {} ({} octets d'image)", n.title, n.body, image.len());
+}
+
+/// Contre un vrai Frigate : une caméra débranchée pendant la surveillance (de l'extérieur, 70 s après le début) est signalée.
+/// Lancer avec `FRIGATE_DEMO_OFFLINE=<caméra>` en plus des variables de `real_frigate_alert_becomes_notification`.
+#[tokio::test]
+#[ignore = "demande un vrai Frigate dont on fige une caméra"]
+async fn real_frigate_camera_offline_is_reported() {
+    use std::sync::Mutex;
+    let camera = std::env::var("FRIGATE_DEMO_OFFLINE").unwrap();
+    let dir = std::env::var("FRIGATE_DEMO_DIR").unwrap();
+    let mut s = settings(Some(std::env::var("FRIGATE_DEMO").unwrap()), None, AuthKind::Frigate);
+    s.local_tls_pin = Some(std::env::var("FRIGATE_DEMO_PIN").unwrap());
+    let password = std::fs::read_to_string(format!("{dir}/admin.pw")).unwrap().trim().to_owned();
+    let conn = Arc::new(
+        ServerConn::build(&s, &ServerSecrets { password: Some(password), ..Default::default() }).unwrap(),
+    );
+    let (store, _dir) = store().await;
+
+    struct Offline(Mutex<Vec<String>>);
+    impl crate::realtime::Sink for Offline {
+        fn notify(&self, _: notify::NotificationRequest) {}
+        fn auth_required(&self, _: i64) {}
+        fn camera_offline(&self, _: i64, camera: &str) {
+            self.0.lock().unwrap().push(camera.to_owned());
+        }
+    }
+    let sink = Arc::new(Offline(Mutex::new(Vec::new())));
+    let (_wake_tx, wake) = tokio::sync::watch::channel(0u64);
+    let task = tokio::spawn(crate::realtime::watch(conn, store, sink.clone(), wake));
+    // Les stats arrivent une fois par minute ; la caméra doit tomber après la première (sinon : « déjà hors ligne »).
+    for _ in 0..240 {
+        if !sink.0.lock().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+    task.abort();
+    assert_eq!(*sink.0.lock().unwrap(), vec![camera], "seule la caméra figée est signalée");
+}

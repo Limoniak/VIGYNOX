@@ -247,7 +247,9 @@ impl ServerConn {
         loop {
             let route = self.route().await?;
             let ep = self.endpoint(route);
-            let req = prep(ep.http.request(method.clone(), join(&ep.base, path)?));
+            // Comme l'interface de Frigate : sans cet en-tête, nginx sert une copie de l'API vieille de 5 s au plus,
+            // et un écran relu juste après une écriture (vu, renommage, groupe) montrerait l'ancien état.
+            let req = prep(ep.http.request(method.clone(), join(&ep.base, path)?).header("X-Cache-Bypass", "1"));
             let gen_before = self.login_gen.load(Ordering::Acquire);
             match req.send().await {
                 // Une écriture expirée a pu arriver à Frigate : la renvoyer la ferait deux fois.

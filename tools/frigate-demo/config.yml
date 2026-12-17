@@ -1,0 +1,58 @@
+mqtt:
+  enabled: false
+auth:
+  enabled: true
+detectors:
+  cpu1:
+    type: cpu
+record:
+  enabled: true
+snapshots:
+  enabled: true
+objects:
+  track: [person, car, bicycle]
+go2rtc:
+  webrtc:
+    candidates: [127.0.0.1:8555]
+    ice_servers: []
+  streams:
+    entree:
+      - exec:/usr/lib/ffmpeg/7.0/bin/ffmpeg -hide_banner -re -stream_loop -1 -i 
+        /media/frigate/samples/people-detection.mp4 -c copy -f rtsp {{output}}
+    rue:
+      - exec:/usr/lib/ffmpeg/7.0/bin/ffmpeg -hide_banner -re -stream_loop -1 -i 
+        /media/frigate/samples/car-detection.mp4 -c copy -f rtsp {{output}}
+    jardin:
+      - exec:/usr/lib/ffmpeg/7.0/bin/ffmpeg -hide_banner -re -stream_loop -1 -i 
+        /media/frigate/samples/person-bicycle-car-detection.mp4 -c copy -f rtsp 
+        {{output}}
+cameras:
+  entree:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/entree
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect: {enabled: true, width: 768, height: 432, fps: 5}
+    zones:
+      allee:
+        coordinates: 0,0.5,1,0.5,1,1,0,1
+  rue:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/rue
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect: {enabled: true, width: 768, height: 432, fps: 5}
+  jardin:
+    ffmpeg:
+      inputs:
+        - path: rtsp://127.0.0.1:8554/jardin
+          input_args: preset-rtsp-restream
+          roles: [detect, record]
+    detect: {enabled: true, width: 768, height: 432, fps: 5}
+camera_groups:
+  exterieur:
+    cameras: [rue, jardin]
+    icon: LuCar
+    order: 1

@@ -52,6 +52,10 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 
 - [x] Grille du direct hors ligne : vignettes vides avec une simple icône barrée. Corrigé : bandeau « Serveur injoignable » avec Réessayer, dernière image connue gardée, pastille « Pas d'image » ou « Désactivée » d'après les statistiques de Frigate.
 
+- [x] Trouvé sur un vrai Frigate 0.18.4 (serveur de démo) : après « Marquer vu », un renommage d'export ou un changement de groupe, l'app pouvait relire l'ancien état pendant 5 s (cache nginx de Frigate). Corrigé : en-tête `X-Cache-Bypass`, comme l'interface de Frigate.
+- [x] Trouvé sur un vrai Frigate 0.18.4 : une review ouverte depuis une notification paraissait toujours « non vue » (l'état est propre à chaque compte et la fiche seule ne le donne pas). Corrigé : état relu dans la liste.
+- [x] Trouvé sur un vrai Frigate 0.18.4 : vue debug, ligne « Objets suivis » qui débordait avec la puce « Mouvement » et une police agrandie. Corrigé.
+
 ## b) Fonctionnalités manquantes
 
 - [x] Grille du direct sur téléphone : une seule colonne, imposée. Avec 6 caméras ou plus, il faut beaucoup défiler. Choix 1 ou 2 colonnes.

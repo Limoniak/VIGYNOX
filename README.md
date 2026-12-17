@@ -57,6 +57,21 @@ cargo clippy --all-targets
 cargo build -p rust_lib_frigate_mobile && (cd app && flutter test)   # dont le pont Dart ↔ Rust
 ```
 
+Contre un vrai Frigate (Docker) : `tools/frigate-demo/start.sh` démarre un Frigate de démo (3 caméras en boucle,
+détection CPU, compte admin et compte viewer « lecteur », mots de passe générés dans `tools/frigate-demo/work/`,
+jamais affichés) et affiche les variables à exporter. Puis :
+
+```bash
+(cd app && flutter test test/native/real_server_test.dart test/native/real_app_test.dart)
+```
+
+```bash
+cargo test -p frigate-core real_frigate_alert -- --ignored   # attend une nouvelle alerte (au plus 3 min)
+```
+
+`real_frigate_camera_offline_is_reported` demande en plus `FRIGATE_DEMO_OFFLINE=<caméra>` et de couper cette caméra
+plus d'une minute après le début du test (renommer sa vidéo dans `work/storage/samples`).
+
 APK (Flutter, SDK et NDK Android installés) :
 
 ```bash
@@ -152,6 +167,9 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
   `PUT /api/config/set` (`classification.custom.<modèle>`), `dataset/<classe>/create`, `train` ;
   abandon : `DELETE /api/classification/<modèle>`.
 - Tous les noms (visage, modèle, catégorie, fichier) sont encodés segment par segment ; `/`, `..` refusés.
+- nginx de Frigate garde les GET de l'API 5 s en cache : l'app envoie `X-Cache-Bypass: 1`, comme l'interface de Frigate.
+- Frigate 0.18 : l'état « vu » est propre à chaque compte ; `/api/review/<id>` ne le renvoie pas, la liste si.
+- Frigate 0.18 : un compte viewer peut lancer un export (202) ; configuration et groupes restent réservés à l'admin.
 
 ## Validé sur un vrai serveur (déc. 2026, Pixel 9)
 
@@ -162,6 +180,22 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Accès distant Pangolin par lien partageable : en-têtes `P-Access-Token-Id` et `P-Access-Token`,
   « Persister la session » décoché (le jeton part à chaque requête).
 
+## Validé sur le Frigate de démo (0.18.4, déc. 2026)
+
+Tests `real_server_test`, `real_app_test` et `real_frigate_*` :
+
+- Connexion par compte Frigate, mot de passe faux refusé, empreinte TLS fausse refusée.
+- Caméras, zones, groupes, santé, courbes, stockage, objets en mouvement.
+- Reviews, objets suivis, parcours, enregistrements par jour, activité de mouvement, recherche de mouvement.
+- Médias par le proxy : images, miniatures, vue debug, image d'un enregistrement, playlist HLS, direct MP4 (pont MSE).
+- WebRTC : réponse de go2rtc à l'offre d'un vrai client ; caméra en AAC : pas d'audio en WebRTC, comme prévu.
+- Écritures admin : vu / non vu, bascule (WebSocket), événement manuel, export, renommage, dossier, groupe,
+  sous-libellé, description.
+- Compte viewer : lectures permises, configuration et groupes refusés avec « réservée aux administrateurs ».
+- Configuration YAML, journaux Frigate, go2rtc et nginx, visages, classification, chat (IA absente : message).
+- Notification d'une vraie alerte par le WebSocket, image comprise ; alerte « caméra hors ligne ».
+- Tous les écrans de l'app, téléphone et tablette, police ×1,3, sans erreur d'affichage.
+
 ## À vérifier sur un vrai serveur
 
 - Widget, tuile, image dans l'image, raccourcis du lanceur, actions « Marquer vue » et « Silence 1 h » : non testés sur un téléphone (pas d'émulateur ici).
@@ -169,22 +203,19 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Stockage par caméra (`/api/recordings/storage`) et badge des alertes non vues (`/api/review/summary`) : formats lus dans le code de Frigate.
 - Les écrans principaux sont couverts par des tests de fumée contre un faux Frigate (police ×1,3, téléphone et tablette), lecteur en repli MP4 compris ; WebRTC ne l'est pas.
 - Tuile : Android peut refuser de lancer la surveillance depuis le volet ; l'app s'ouvre alors et la relance.
-- Groupes : suppression par valeur nulle dans `config_data`, renommage ; icônes Lucide proposées (`LuHouse`…).
+- Groupes : renommage.
 - Chat IA : réponses longues (délai de 3 min), demandes d'accord.
 - Jeton Pangolin faux ou révoqué : « Connexion SSO requise », aucune donnée (302 attendu).
-- Réception d'une notification d'alerte (service, image, bouton « Ouvrir le clip »).
+- Réception d'une notification d'alerte sur le téléphone (service Android, bouton « Ouvrir le clip ») ; la chaîne côté cœur est validée sur la démo.
 - Relance du service après redémarrage du téléphone.
 - Lecture d'un clip Review (HLS) en entier.
 - Connexion SSO Pangolin dans la WebView (capture de la session, puis surveillance en distant).
 - Certificat client (mTLS) derrière un proxy qui l'exige.
-- Écran Santé sur Frigate 0.18 et 0.19 (champs de `/api/stats`).
-- Parcours d'un objet : `/api/timeline?source_id=` lu dans le code de Frigate, jamais vu sur un vrai serveur.
-- Alerte « caméra hors ligne » : `camera_fps` à 0 dans les `stats` du WebSocket, comme l'interface de Frigate ; jamais vue sur un vrai serveur.
-- Courbes de Santé : clés de `/api/stats/history` relues dans le code de Frigate, jamais vues sur un vrai serveur.
+- Écran Santé sur Frigate 0.19 (0.18 validé sur la démo).
 - Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.
-- Bascules, PTZ et redémarrage sur un vrai Frigate (compte admin), et refus propre avec un compte viewer.
-- Vue Mouvement sur une journée chargée (fluidité des images à ×16) ; recherche de mouvement (Frigate 0.18+).
+- PTZ et redémarrage (pas de caméra PTZ sur la démo, redémarrage non lancé).
+- Vue Mouvement sur une journée chargée (fluidité des images à ×16).
 - Assistant de classification : non testé sur un vrai serveur (droits admin requis, génération longue).
 - Lecteur : heure réelle affichée (début du clip ±1 s selon le découpage des segments).
 - Visages : ajout d'une photo (multipart `file`), tri des récents ; classification : entraînement.
