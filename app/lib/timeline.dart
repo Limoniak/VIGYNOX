@@ -396,16 +396,23 @@ class _TimelinePainter extends CustomPainter {
       );
     }
 
-    // Badges d'objets sur le rail, au début de chaque review ; un badge masqué s'il chevauche le précédent.
-    var last = double.negativeInfinity;
+    // Badges d'objets sur le rail, au début de chaque review. Reviews trop proches : un badge (la plus récente)
+    // avec leur nombre, rouge si l'une est une alerte.
+    final groups = <(ReviewView, double, int, bool)>[];
     for (final r in visible) {
       final cy = y(r.startTime).clamp(badge / 2, size.height - badge / 2);
-      if (cy - last < badge + 2) continue;
-      last = cy;
+      final g = groups.lastOrNull;
+      if (g != null && cy - g.$2 < badge + 2) {
+        groups.last = (g.$1, g.$2, g.$3 + 1, g.$4 || r.alert);
+      } else {
+        groups.add((r, cy, 1, r.alert));
+      }
+    }
+    for (final (r, cy, count, anyAlert) in groups) {
       final box = Rect.fromCenter(center: Offset(rail, cy), width: badge, height: badge);
       canvas.drawRRect(
         RRect.fromRectAndRadius(box, const Radius.circular(6)),
-        Paint()..color = r.alert ? alert : detection,
+        Paint()..color = anyAlert ? alert : detection,
       );
       final icon = labelIcon(r.labels.firstOrNull ?? '');
       final glyph = TextPainter(
@@ -416,6 +423,17 @@ class _TimelinePainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       glyph.paint(canvas, box.center - Offset(glyph.width / 2, glyph.height / 2));
+      if (count < 2) continue;
+      final n = TextPainter(
+        text: TextSpan(
+          text: count > 9 ? '9+' : '$count',
+          style: const TextStyle(color: Colors.black, fontSize: 9, fontWeight: FontWeight.w700),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final dot = box.topRight + const Offset(-2, 2);
+      canvas.drawCircle(dot, math.max(n.width, n.height) / 2 + 2, Paint()..color = cursor);
+      n.paint(canvas, dot - Offset(n.width / 2, n.height / 2));
     }
 
     final cur = t;

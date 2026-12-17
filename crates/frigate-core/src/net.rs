@@ -435,7 +435,8 @@ fn validate(s: &ServerSettings, sec: &ServerSecrets) -> Result<(), Error> {
 
 /// Concatène `base` et `path` en refusant tout ce qui sortirait de l'hôte ou du préfixe.
 pub(crate) fn join(base: &Url, path: &str) -> Result<Url, Error> {
-    let lower = path.to_ascii_lowercase();
+    // Les échappements ne sont vérifiés que dans le chemin : la requête porte des valeurs comme « Europe/Paris ».
+    let lower = path.split('?').next().unwrap_or_default().to_ascii_lowercase();
     if !path.starts_with('/')
         || path.starts_with("//")
         || lower.contains("..")
@@ -538,6 +539,8 @@ mod tests {
     fn join_stays_on_host_and_prefix() {
         let base = Url::parse("https://h.tld/frigate").unwrap();
         assert_eq!(join(&base, "/api/review?after=1").unwrap().as_str(), "https://h.tld/frigate/api/review?after=1");
+        let tz = join(&base, "/api/a/recordings/summary?timezone=Europe%2FParis").unwrap();
+        assert_eq!(tz.path(), "/frigate/api/a/recordings/summary");
         for bad in [
             "api/x", "//evil.tld/x", "/../x", "/%2e%2e/x", "/a%2F..", "/x\\y", "/x#y", "@evil.tld", "/x\ny",
         ] {

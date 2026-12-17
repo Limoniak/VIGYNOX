@@ -157,6 +157,9 @@ Map<String, Object> frigateApi(double now) {
     '/api/review/activity/motion': [
       for (var i = 0; i < 20; i++) {'start_time': now - 1200 + i * 60, 'motion': (i * 7) % 50, 'camera': 'porte,cour'},
     ],
+    '/api/porte/recordings/summary': [
+      {'day': DateTime.now().toIso8601String().substring(0, 10), 'events': 1, 'hours': <Object>[]},
+    ],
     '/api/recordings/storage': {
       'porte': {'usage': 2048.0, 'bandwidth': 300.0, 'usage_percent': 20.0},
       'cour': {'usage': 0, 'bandwidth': 0},
@@ -612,7 +615,13 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')), findsOneWidget);
     expect(find.textContaining('Activité indisponible'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^Direct')), findsOneWidget, reason: 'pastille sur la vidéo');
-    expect(find.byTooltip('Choisir le jour'), findsOneWidget);
+    // Calendrier : les jours enregistrés, puis annuler.
+    await tester.tap(find.byTooltip('Choisir le jour'));
+    await settle(tester);
+    expect(find.text('Jour de la chronologie'), findsOneWidget);
+    expect(requests, contains('/api/porte/recordings/summary'));
+    await tester.tapAt(const Offset(5, 5)); // hors du dialogue
+    await settle(tester);
     // Onglets sous le direct : liste des événements, filtre Type.
     await tester.tap(find.text('Événements'));
     await settle(tester);
@@ -640,7 +649,8 @@ void main() {
     tester.view.physicalSize = const Size(915, 412);
     await settle(tester);
     final side = tester.getRect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')));
-    expect(side.left, greaterThan(600), reason: 'à droite');
+    expect(side.left, greaterThan(550), reason: 'à droite');
+    expect(find.text('Événements'), findsOneWidget, reason: 'onglets aussi en paysage');
     expect(tester.takeException(), isNull);
     tester.view.physicalSize = const Size(412, 915);
     await settle(tester);

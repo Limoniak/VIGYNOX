@@ -356,6 +356,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   double _historyTo = _nowSecs();
   double _aspect = 16 / 9; // proportions du flux, connues une fois la vidéo reçue
   double? _replayAt; // revoit l'enregistrement depuis cet instant, à la place du direct
+  double _replayEnd = 0; // fin du clip de la revue, fixée à son ouverture (l'URL ne doit pas changer)
+  final _seek = ValueNotifier<double>(0); // déplacement dans le clip ouvert, sans le recharger
   final _replayTime = ValueNotifier<double?>(null); // heure lue pendant la revue
   DateTime? _day; // jour choisi au calendrier ; null : les dernières heures
   List<ReviewView> _reviews = const []; // reviews de la chronologie, pour les objets à l'instant lu
@@ -383,16 +385,27 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
+    // Jours enregistrés seulement (selon la conservation réglée dans Frigate) ; sans réponse, l'année passée.
+    Set<DateTime>? recorded;
+    try {
+      final tz = await platform.invokeMethod<String>('timezone') ?? 'UTC';
+      final days = await recordingDays(serverId: widget.server.id, camera: widget.camera.name, timezone: tz);
+      recorded = {for (final d in days) DateTime(d.year, d.month, d.day)};
+    } catch (_) {}
+    if (_disposed || !mounted) return;
+    final today = DateTime(now.year, now.month, now.day);
+    final shown = recorded == null || recorded.isEmpty ? null : {...recorded, today};
+    final initial = _day ?? today;
     final day = await showDatePicker(
       context: context,
-      initialDate: _day ?? now,
-      firstDate: now.subtract(const Duration(days: 365)),
+      initialDate: shown == null || shown.contains(initial) ? initial : today,
+      firstDate: shown?.reduce((a, b) => a.isBefore(b) ? a : b) ?? now.subtract(const Duration(days: 365)),
       lastDate: now,
+      selectableDayPredicate: shown == null ? null : (d) => shown.contains(DateTime(d.year, d.month, d.day)),
       helpText: 'Jour de la chronologie',
     );
     if (day == null || _disposed) return;
-    final today = DateUtils.isSameDay(day, now);
-    setState(() => _day = today ? null : day);
+    setState(() => _day = DateUtils.isSameDay(day, now) ? null : day);
   }
 
   @override
@@ -422,7 +435,15 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     final start = at - lead;
     if (start >= _nowSecs() - 15) return _backToLive(); // instant trop récent : rien d'enregistré encore
     final wasLive = _replayAt == null;
+    final open = _replayAt;
+    // Faire défiler dans le clip déjà ouvert : s'y déplacer plutôt que le recharger.
+    if (open != null && start >= open && start < _replayEnd - 5) {
+      _replayTime.value = start;
+      _seek.value = start;
+      return;
+    }
     setState(() {
+      _replayEnd = math.min(start + 3600, _nowSecs());
       _replayAt = start;
       _replayTime.value = start;
       _mode = _Mode.connecting; // plus de direct affiché (WebRTC / MP4) pendant la revue
@@ -600,6 +621,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _historyTimer.cancel();
     _activityTimer.cancel();
     _replayTime.dispose();
+    _seek.dispose();
     _closeWebRtc().whenComplete(() => _rendererReady.then((_) => _renderer.dispose(), onError: (_) {}));
     _video?.dispose();
     super.dispose();
@@ -619,9 +641,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                   serverId: widget.server.id,
                   camera: widget.camera.name,
                   startTime: at,
-                  endTime: math.min(at + 3600, _nowSecs()),
+                  endTime: _replayEnd,
                 ),
                 startTime: at - clipPadding,
+                seek: _seek,
                 onTime: (t) {
                   if (!_disposed) _replayTime.value = t;
                 },
@@ -885,7 +908,6 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         from: _from,
         to: _to,
         now: _replayAt == null ? (_day == null ? _historyTo : null) : (played ?? _replayAt),
-        compact: !portrait,
         onSeek: _replay,
         onScrub: _replayAt == null ? null : (t) => _replay(t, lead: 0),
         onReviews: (r) {
@@ -907,7 +929,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       children: [
         Expanded(child: video),
         SizedBox(
-          width: 176,
+          width: 320,
           child: Padding(
             padding: const EdgeInsets.only(top: kToolbarHeight),
             child: timeline,

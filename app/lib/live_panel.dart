@@ -17,7 +17,6 @@ class LiveActivityPanel extends StatefulWidget {
     required this.onSeek,
     this.onScrub,
     this.onReviews,
-    this.compact = false,
   });
   final ServerView server;
   final String camera;
@@ -26,9 +25,6 @@ class LiveActivityPanel extends StatefulWidget {
   final void Function(double at) onSeek;
   final void Function(double at)? onScrub;
   final void Function(List<ReviewView> reviews)? onReviews;
-
-  /// Colonne étroite (paysage) : la frise seule.
-  final bool compact;
 
   @override
   State<LiveActivityPanel> createState() => _LiveActivityPanelState();
@@ -75,7 +71,6 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
         widget.onReviews?.call(r);
       },
     );
-    if (widget.compact) return timeline;
     final shown = _reviews.where(_show).toList();
     return Theme(
       data: ThemeData(
@@ -131,9 +126,10 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
           ),
         );
     void toggle(Set<String> set, String v) => set.contains(v) ? set.remove(v) : set.add(v);
-    return Padding(
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      child: Wrap(
+      child: Row(
         spacing: 8,
         children: [
           menu<bool?>('Type', _alerts != null, [

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -27,7 +28,15 @@ String wallClock(DateTime t) => [t.hour, t.minute, t.second].map((v) => v.toStri
 /// - double toucher à gauche / à droite : −10 s / +10 s ; au milieu ou pincer : zoom ;
 /// - barre de lecture avec l'heure réelle si `startTime` est connu ; vitesse ; plein écran.
 class VodPlayer extends StatefulWidget {
-  const VodPlayer({super.key, required this.url, this.hls = true, this.startTime, this.timeline, this.onTime});
+  const VodPlayer({
+    super.key,
+    required this.url,
+    this.hls = true,
+    this.startTime,
+    this.timeline,
+    this.onTime,
+    this.seek,
+  });
   final String url;
   final bool hls;
 
@@ -39,6 +48,9 @@ class VodPlayer extends StatefulWidget {
 
   /// Heure réelle lue (avec [startTime]), à chaque avancée de la vidéo.
   final ValueChanged<double>? onTime;
+
+  /// Heure réelle où se placer (avec [startTime]), à chaque changement.
+  final ValueListenable<double>? seek;
 
   @override
   State<VodPlayer> createState() => _VodPlayerState();
@@ -57,7 +69,14 @@ class _VodPlayerState extends State<VodPlayer> {
   void initState() {
     super.initState();
     platform.invokeMethod('keepScreenOn', true);
+    widget.seek?.addListener(_seekTo);
     _open();
+  }
+
+  void _seekTo() {
+    final v = _video, start = widget.startTime, at = widget.seek?.value;
+    if (v == null || start == null || at == null || !v.value.isInitialized) return;
+    v.seekTo(Duration(milliseconds: ((at - start) * 1000).round()));
   }
 
   @override
@@ -93,6 +112,7 @@ class _VodPlayerState extends State<VodPlayer> {
   @override
   void dispose() {
     _hide?.cancel();
+    widget.seek?.removeListener(_seekTo);
     platform.invokeMethod('keepScreenOn', false);
     if (_fullscreen) _setFullscreen(false);
     _video?.dispose();
