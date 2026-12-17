@@ -802,6 +802,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Clip de review en paysage : barre gardée sur tablette, plein écran sur téléphone', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final (size, tablet) in [(const Size(1280, 800), true), (const Size(915, 412), false)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(const FrigateApp());
+      await settle(tester);
+      await tester.tap(find.text('Review').last);
+      await settle(tester);
+      await tester.tap(find.textContaining('porte · ').first);
+      await settle(tester);
+      expect(find.byTooltip('Review suivante'), tablet ? findsOneWidget : findsNothing, reason: '$size');
+      expect(find.text('Zones : allee'), tablet ? findsOneWidget : findsNothing, reason: 'détails à côté de la vidéo');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('Enregistrements : chronologie du mouvement et des alertes, toucher pour se déplacer', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;

@@ -15,6 +15,8 @@ ne sont vérifiables que sur un vrai appareil.
 - [x] Une même review renvoyée deux fois (alertes et détections) apparaît en double dans la liste et sur la frise : dédoublonner par identifiant.
 - [x] Filtre Type du direct : « Toutes » restait sans effet (un menu qui rend `null` est traité comme annulé), donc impossible de revenir à tout après avoir choisi Alertes ou Détections.
 
+- [x] Tablette en paysage : le clip de review et le lecteur passaient en plein écran sans barre (ni retour, ni partage, ni « Review suivante »). Le plein écran est réservé au téléphone ; sur tablette, la vidéo et les détails sont côte à côte.
+
 ## b) Fonctionnalités incomplètes ou manquantes
 
 - [x] Bouton « Enregistrer » du direct, comme Tender : créer un événement manuel dans Frigate (`POST /api/events/<caméra>/<objet>/create`), puis l'arrêter (`PUT /api/events/<id>/end`). Durée plafonnée par sécurité.

@@ -720,11 +720,12 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
   Widget build(BuildContext context) {
     final r = widget.review;
     final start = localTime(r.startTime);
+    final fullscreen = videoFullscreen(context);
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     final player = VodPlayer(url: _url, startTime: widget.review.startTime - clipPadding);
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: landscape
+      appBar: fullscreen
           ? null
           : AppBar(
               backgroundColor: Colors.transparent,
@@ -740,8 +741,18 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
               ),
             ),
       body: SafeArea(
-        child: landscape
-            ? player // paysage : la vidéo seule, en grand
+        child: fullscreen
+            ? player // téléphone en paysage : la vidéo seule, en grand
+            : landscape
+            ? Row(
+                children: [
+                  Expanded(child: player),
+                  SizedBox(
+                    width: 360,
+                    child: _Details(server: widget.server, review: r, events: _events),
+                  ),
+                ],
+              )
             : Column(
                 children: [
                   SizedBox(height: MediaQuery.sizeOf(context).width * 9 / 16, child: player),

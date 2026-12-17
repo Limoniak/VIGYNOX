@@ -364,10 +364,9 @@ class VodScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: landscape
+      appBar: videoFullscreen(context)
           ? null
           : AppBar(
               backgroundColor: Colors.transparent,
@@ -385,6 +384,10 @@ class VodScreen extends StatelessWidget {
     );
   }
 }
+
+/// Téléphone en paysage : vidéo seule, sans barre. Une tablette garde sa barre (retour, actions).
+bool videoFullscreen(BuildContext context) =>
+    MediaQuery.orientationOf(context) == Orientation.landscape && MediaQuery.sizeOf(context).shortestSide < 600;
 
 /// Zoom d'une vidéo : pincer, double toucher pour zoomer ×3 sur le point touché (ou revenir),
 /// bouton pour revenir à la vue entière. `onSideDoubleTap` peut prendre le double toucher (vrai = traité).
