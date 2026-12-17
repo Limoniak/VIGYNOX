@@ -101,6 +101,27 @@ Future<void> createExport({
   name: name,
 );
 
+/// Enregistrement à la demande (bouton « Enregistrer » du direct) : événement manuel de Frigate, arrêté par
+/// `end_manual_event` ou, faute de quoi, au bout de `max_seconds`. Rend l'identifiant de l'événement.
+Future<String> startManualEvent({
+  required PlatformInt64 serverId,
+  required String camera,
+  required int maxSeconds,
+}) => RustLib.instance.api.crateApiControlStartManualEvent(
+  serverId: serverId,
+  camera: camera,
+  maxSeconds: maxSeconds,
+);
+
+/// Arrête un enregistrement lancé par `start_manual_event`.
+Future<void> endManualEvent({
+  required PlatformInt64 serverId,
+  required String eventId,
+}) => RustLib.instance.api.crateApiControlEndManualEvent(
+  serverId: serverId,
+  eventId: eventId,
+);
+
 Future<void> renameExport({
   required PlatformInt64 serverId,
   required String id,

@@ -10,7 +10,7 @@ import 'camera_controls.dart';
 import 'camera_groups.dart';
 import 'debug.dart';
 import 'lock.dart' show pipMode;
-import 'player.dart' show VodPlayer, ZoomView, clipPadding, wallClock;
+import 'player.dart' show VodPlayer, ZoomView, clipPadding, clockLabel, wallClock;
 import 'recordings.dart';
 import 'live_panel.dart';
 import 'review.dart' show dayLabel, localTime;
@@ -359,6 +359,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   double _replayEnd = 0; // fin du clip de la revue, fixée à son ouverture (l'URL ne doit pas changer)
   final _seek = ValueNotifier<double>(0); // déplacement dans le clip ouvert, sans le recharger
   final _replayTime = ValueNotifier<double?>(null); // heure lue pendant la revue
+  String? _recording; // événement manuel en cours (bouton « Enregistrer »)
+  DateTime? _recordingSince;
+  Timer? _recordingTick;
+  static const _recordingMax = Duration(minutes: 30); // arrêt par Frigate si l'app ne l'arrête pas
   DateTime? _day; // jour choisi au calendrier ; null : les dernières heures
   List<ReviewView> _reviews = const []; // reviews de la chronologie, pour les objets à l'instant lu
   List<String> _liveLabels = const []; // objets en mouvement sur la caméra, en direct
@@ -366,7 +370,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   late final Timer _historyTimer = Timer.periodic(const Duration(minutes: 1), (_) {
     if (!_disposed) setState(() => _historyTo = _nowSecs());
   });
-  late final Timer _activityTimer = Timer.periodic(const Duration(seconds: 10), (_) => _loadActivity());
+  int _beats = 0; // battements de 10 s : les miniatures du bandeau changent tous les trois
+  late final Timer _activityTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+    _beats++;
+    _loadActivity();
+  });
 
   double get _to => _day == null ? _historyTo : math.min(_dayStart(1), _historyTo);
   double get _from => _day == null ? _historyTo - _history : _dayStart(0);
@@ -483,6 +491,73 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         const SnackBar(content: Text('Ajout impossible ici : appui long sur l\'écran d\'accueil › Widgets › Frigate.')),
       );
     }
+  }
+
+  /// Enregistrer : événement manuel dans Frigate (visible ensuite dans Review), arrêté au deuxième appui,
+  /// en quittant l'écran, ou par Frigate au bout de [_recordingMax].
+  Future<void> _toggleRecording() async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String m) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(m)));
+    final id = _recording;
+    try {
+      if (id == null) {
+        final started = await startManualEvent(
+          serverId: widget.server.id,
+          camera: widget.camera.name,
+          maxSeconds: _recordingMax.inSeconds,
+        );
+        if (_disposed) return;
+        setState(() {
+          _recording = started;
+          _recordingSince = DateTime.now();
+        });
+        _recordingTick = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (_disposed) return;
+          final since = _recordingSince;
+          if (since != null && DateTime.now().difference(since) >= _recordingMax) return _recordingDone();
+          setState(() {}); // durée affichée
+        });
+        say('Enregistrement lancé (${_recordingMax.inMinutes} min au plus)');
+      } else {
+        _recordingDone();
+        await endManualEvent(serverId: widget.server.id, eventId: id);
+        say('Enregistrement arrêté : il est dans Review');
+      }
+    } catch (e) {
+      say(describeError(e));
+    }
+  }
+
+  void _recordingDone() {
+    _recordingTick?.cancel();
+    if (!_disposed) {
+      setState(() {
+        _recording = null;
+        _recordingSince = null;
+      });
+    }
+  }
+
+  /// Choix du flux go2rtc (principal, secondaire…).
+  Future<void> _pickStream() async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Flux'),
+        children: [
+          for (final s in widget.camera.streams)
+            ListTile(
+              leading: Icon(s.stream == _stream ? Icons.check : null),
+              title: Text(s.label),
+              selected: s.stream == _stream,
+              onTap: () => Navigator.pop(context, s.stream),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && picked != _stream) await _switchStream(picked);
   }
 
   Future<void> _switchStream(String stream) async {
@@ -620,6 +695,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _disposed = true;
     _historyTimer.cancel();
     _activityTimer.cancel();
+    _recordingTick?.cancel();
+    final recording = _recording;
+    if (recording != null) {
+      endManualEvent(serverId: widget.server.id, eventId: recording).ignore(); // sinon Frigate l'arrête au plafond
+    }
     _replayTime.dispose();
     _seek.dispose();
     _closeWebRtc().whenComplete(() => _rendererReady.then((_) => _renderer.dispose(), onError: (_) {}));
@@ -700,15 +780,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         actions: [
           IconButton(tooltip: 'Choisir le jour', icon: const Icon(Icons.calendar_month_outlined), onPressed: _pickDay),
           IconButton(
-            tooltip: 'Image dans l\'image',
-            icon: const Icon(Icons.picture_in_picture_alt_outlined),
-            onPressed: () => platform.invokeMethod('enterPip'),
+            tooltip: _recording == null ? 'Enregistrer' : 'Arrêter l\'enregistrement',
+            onPressed: _toggleRecording,
+            icon: Icon(_recording == null ? Icons.fiber_manual_record_outlined : Icons.stop_circle_outlined),
+            color: _recording == null ? null : Colors.redAccent,
           ),
-          if (_mode == _Mode.webrtc || _mode == _Mode.mp4)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Chip(label: Text(_mode == _Mode.webrtc ? 'WebRTC' : 'MP4'), visualDensity: VisualDensity.compact),
-            ),
           IconButton(
             tooltip: _muted ? 'Activer le son' : 'Couper le son',
             onPressed: _toggleMute,
@@ -720,16 +796,6 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               onPressed: _toggleTalk,
               icon: Icon(_talk ? Icons.mic : Icons.mic_none),
               color: _talk ? Colors.redAccent : null,
-            ),
-          if (widget.camera.streams.length > 1)
-            PopupMenuButton<String>(
-              tooltip: 'Flux',
-              icon: const Icon(Icons.hd_outlined),
-              onSelected: _switchStream,
-              itemBuilder: (_) => [
-                for (final s in widget.camera.streams)
-                  CheckedPopupMenuItem(value: s.stream, checked: s.stream == _stream, child: Text(s.label)),
-              ],
             ),
           if (_ptz != null)
             IconButton(
@@ -749,6 +815,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                 'image/jpeg',
                 save: i == 6,
               ),
+              7 => platform.invokeMethod('enterPip'),
+              8 => _pickStream(),
               4 => runAction(
                 context,
                 () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
@@ -762,35 +830,47 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                 ),
               ),
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: 7,
+                child: ListTile(
+                  leading: Icon(Icons.picture_in_picture_alt_outlined),
+                  title: Text('Image dans l\'image'),
+                ),
+              ),
+              if (widget.camera.streams.length > 1)
+                const PopupMenuItem(
+                  value: 8,
+                  child: ListTile(leading: Icon(Icons.hd_outlined), title: Text('Flux')),
+                ),
+              const PopupMenuItem(
                 value: 5,
                 child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager une capture')),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 6,
                 child: ListTile(leading: Icon(Icons.download_outlined), title: Text('Enregistrer une capture')),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 2,
                 child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Vue debug')),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 4,
                 child: ListTile(
                   leading: Icon(Icons.notifications_paused_outlined),
                   title: Text('Silence des alertes 1 h'),
                 ),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 3,
                 child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Ajouter à l\'écran d\'accueil')),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 0,
                 child: ListTile(leading: Icon(Icons.tune), title: Text('Réglages caméra')),
               ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 1,
                 child: ListTile(leading: Icon(Icons.history), title: Text('Enregistrements')),
               ),
@@ -838,9 +918,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                           border: c.name == widget.camera.name ? Border.all(color: Colors.white, width: 2) : null,
                         ),
                         child: Image.network(
-                          snapshotUrl(serverId: widget.server.id, camera: c.name, height: 120),
+                          '${snapshotUrl(serverId: widget.server.id, camera: c.name, height: 120)}&t=${_beats ~/ 3}',
                           fit: BoxFit.cover,
                           cacheWidth: 144,
+                          gaplessPlayback: true, // garde l'image précédente pendant le chargement
                           errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white10),
                         ),
                       ),
@@ -889,7 +970,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       final t = played ?? at;
       final labels = at == null || t == null ? _liveLabels : (reviewAt(_reviews, t, _to)?.labels ?? const <String>[]);
       final when = at == null || t == null
-          ? 'Direct'
+          ? (_mode == _Mode.mp4 ? 'Direct · MP4' : 'Direct') // MP4 : repli quand WebRTC ne passe pas
           : '${dayLabel(localTime(t), DateTime.now())} · ${wallClock(localTime(t))}';
       final stamp = Semantics(
         label: labels.isEmpty ? when : '$when, ${labels.map((l) => labelName(label: l)).join(', ')}',
@@ -915,12 +996,33 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
           ),
         ),
       );
-      if (at == null) return stamp;
+      final since = _recordingSince;
+      final rec = since == null
+          ? null
+          : Semantics(
+              label: 'Enregistrement en cours',
+              excludeSemantics: true,
+              child: Container(
+                margin: const EdgeInsets.only(left: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(8)),
+                child: Text(
+                  '● ${clockLabel(DateTime.now().difference(since))}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            );
+      if (at == null) return rec == null ? stamp : Row(mainAxisSize: MainAxisSize.min, children: [stamp, rec]);
       // En revue : petite pastille pour revenir au direct, à côté de l'heure (sans masquer la vidéo).
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           stamp,
+          ?rec,
           // Zone de toucher plus grande que la pastille (48 px environ), sans agrandir ce qu'on voit.
           Tooltip(
             message: 'Retour au direct',

@@ -16,8 +16,8 @@ ne sont vérifiables que sur un vrai appareil.
 
 ## b) Fonctionnalités incomplètes ou manquantes
 
-- [ ] Bouton « Enregistrer » du direct, comme Tender : créer un événement manuel dans Frigate (`POST /api/events/<caméra>/<objet>/create`), puis l'arrêter (`PUT /api/events/<id>/end`). Durée plafonnée par sécurité.
-- [ ] Bandeau des caméras sous le direct : les miniatures ne se rafraîchissent pas après l'ouverture.
+- [x] Bouton « Enregistrer » du direct, comme Tender : créer un événement manuel dans Frigate (`POST /api/events/<caméra>/<objet>/create`), puis l'arrêter (`PUT /api/events/<id>/end`). Durée plafonnée par sécurité.
+- [x] Bandeau des caméras sous le direct : les miniatures ne se rafraîchissent pas après l'ouverture.
 - [ ] Décision de l'utilisateur, à faire plus tard : clé de signature de release (la mécanique est prête, il manque la clé dans les secrets GitHub).
 - [ ] Bloqué (dépôt privé) : vérification des mises à jour dans l'app. Elle demanderait un jeton GitHub stocké sur le téléphone ; à revoir si les releases deviennent publiques.
 
@@ -25,10 +25,11 @@ ne sont vérifiables que sur un vrai appareil.
 
 - [ ] Premier lancement sans serveur : simple texte « Ajoutez un serveur dans l'onglet Serveurs ». Il faut un état vide avec une icône et un bouton qui ouvre l'ajout de serveur.
 - [ ] Panneau du direct, onglet Détail sans événement sous le curseur : proposer d'aller à l'événement précédent ou suivant plutôt qu'un texte seul.
-- [ ] Bouton « Enregistrer » : retour visible pendant l'enregistrement (pastille rouge, durée), et arrêt automatique en quittant l'écran.
+- [x] Bouton « Enregistrer » : retour visible pendant l'enregistrement (pastille rouge, durée), et arrêt automatique en quittant l'écran.
 
 ## d) Design et cohérence visuelle
 
 - [x] Onglets du direct en paysage et sur tablette : les libellés se coupent en deux (« Événement / s »). Passer en icônes avec info-bulle quand la colonne est étroite, et élargir la colonne sur tablette.
 - [x] Écran de démarrage : fond blanc fixe, donc un flash blanc en thème sombre. Suivre le thème.
 - [x] Nettoyer le commentaire « TODO » du gabarit Flutter dans `build.gradle.kts` (l'identifiant de l'app est déjà le bon).
+- [x] Barre du haut du direct surchargée (nom de la caméra tronqué en « entr… ») : Image dans l'image et le choix du flux passent dans le menu, l'indication MP4 rejoint la pastille de la vidéo.

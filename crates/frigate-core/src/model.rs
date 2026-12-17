@@ -116,6 +116,7 @@ pub fn label_name(label: &str) -> String {
         "umbrella" => "parapluie",
         "waste_bin" => "poubelle",
         "robot_lawnmower" => "robot tondeuse",
+        "manual" => "enregistrement manuel",
         "speech" => "parole",
         "bark" => "aboiement",
         "scream" | "yell" => "cri",

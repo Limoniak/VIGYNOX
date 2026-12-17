@@ -245,7 +245,14 @@ Future<HttpServer> serve(
       final refused = text.contains('erreur:');
       res.statusCode = refused ? 400 : 200;
       res.headers.contentType = ContentType.json;
-      res.write(jsonEncode({'success': !refused, 'message': refused ? 'Line 1: erreur -> champ inconnu' : 'ok'}));
+      res.write(
+        jsonEncode({
+          'success': !refused,
+          'message': refused ? 'Line 1: erreur -> champ inconnu' : 'ok',
+          // Création d'un événement manuel : Frigate rend son identifiant.
+          if (req.uri.path.endsWith('/create')) 'event_id': '1718000100.0-manuel',
+        }),
+      );
       return res.close();
     }
     final body = api[req.uri.path];
@@ -615,6 +622,15 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')), findsOneWidget);
     expect(find.textContaining('Activité indisponible'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^Direct')), findsOneWidget, reason: 'pastille sur la vidéo');
+    // Enregistrer : événement manuel dans Frigate, durée sur la vidéo, puis arrêt.
+    await tester.tap(find.byTooltip('Enregistrer'));
+    await settle(tester);
+    expect(requests, contains(startsWith('POST /api/events/porte/manual/create')));
+    expect(find.bySemanticsLabel('Enregistrement en cours'), findsOneWidget);
+    await tester.tap(find.byTooltip('Arrêter l\'enregistrement'));
+    await settle(tester);
+    expect(requests, contains(startsWith('PUT /api/events/1718000100.0-manuel/end')));
+    expect(find.bySemanticsLabel('Enregistrement en cours'), findsNothing);
     // Calendrier : les jours enregistrés, puis annuler.
     await tester.tap(find.byTooltip('Choisir le jour'));
     await settle(tester);

@@ -142,6 +142,25 @@ pub async fn create_export(server_id: i64, camera: String, start: f64, end: f64,
     write(server_id, Method::POST, format!("/api/export/{camera}/start/{start:.0}/end/{end:.0}"), body).await
 }
 
+/// Enregistrement à la demande (bouton « Enregistrer » du direct) : événement manuel de Frigate, arrêté par
+/// `end_manual_event` ou, faute de quoi, au bout de `max_seconds`. Rend l'identifiant de l'événement.
+pub async fn start_manual_event(server_id: i64, camera: String, max_seconds: u32) -> Result<String, CoreError> {
+    check_camera(&camera)?;
+    let body = json!({ "duration": max_seconds.clamp(10, 3600), "include_recording": true });
+    let v = write_value(server_id, Method::POST, format!("/api/events/{camera}/manual/create"), body).await?;
+    v.get("event_id")
+        .and_then(|i| i.as_str())
+        .filter(|i| valid_id(i))
+        .map(str::to_owned)
+        .ok_or_else(|| Error::Config("Frigate n'a pas renvoyé l'identifiant de l'enregistrement".into()).into())
+}
+
+/// Arrête un enregistrement lancé par `start_manual_event`.
+pub async fn end_manual_event(server_id: i64, event_id: String) -> Result<(), CoreError> {
+    check_ids(std::slice::from_ref(&event_id))?;
+    write(server_id, Method::PUT, format!("/api/events/{event_id}/end"), json!({})).await
+}
+
 pub async fn rename_export(server_id: i64, id: String, name: String) -> Result<(), CoreError> {
     check_ids(std::slice::from_ref(&id))?;
     let name = name.trim().chars().take(256).collect::<String>();
