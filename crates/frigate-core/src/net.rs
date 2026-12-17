@@ -165,6 +165,27 @@ impl ServerConn {
         }
     }
 
+    /// Vérifie que des cookies SSO ouvrent bien Frigate par l'accès distant, sans les garder.
+    /// `AuthRequired` : Pangolin demande toujours une connexion (session incomplète).
+    pub async fn verify_sso(&self, cookies: &str) -> Result<(), Error> {
+        let remote = self.remote.as_ref().ok_or(Error::AuthRequired)?;
+        let cookie = HeaderValue::from_str(cookies.trim()).map_err(|_| Error::AuthRequired)?;
+        // En-tête explicite : reqwest n'y ajoute pas le magasin, la session en place reste intacte.
+        let resp = remote
+            .http
+            .get(join(&remote.base, "/api/version")?)
+            .header(reqwest::header::COOKIE, cookie)
+            .timeout(REMOTE_PROBE_TIMEOUT)
+            .send()
+            .await?;
+        match classify(Route::Remote, resp) {
+            // 401 de Frigate lui-même (JSON) : Pangolin a laissé passer.
+            Ok(_) | Err(Error::Unauthorized { html: false }) => Ok(()),
+            Err(Error::Unauthorized { html: true }) => Err(Error::AuthRequired),
+            Err(e) => Err(e),
+        }
+    }
+
     /// URL distante à charger dans la WebView SSO (jamais une URL reçue du réseau).
     pub fn sso_url(&self) -> Option<&str> {
         self.remote.as_ref().map(|e| e.base.as_str())

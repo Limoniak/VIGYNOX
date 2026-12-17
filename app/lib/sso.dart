@@ -55,6 +55,11 @@ class _SsoScreenState extends State<SsoScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Session Pangolin enregistrée.')));
       Navigator.pop(context, true);
+    } on CoreError catch (e) {
+      _captured = false;
+      // Pangolin demande encore la connexion (cookie posé avant le login) : on attend la page suivante.
+      if (e.kind == CoreErrorKind.authRequired || !mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
     } catch (e) {
       _captured = false;
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));

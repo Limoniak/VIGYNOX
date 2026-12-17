@@ -962,3 +962,32 @@ async fn slow_write_is_not_sent_twice() {
     let posts = local.received_requests().await.unwrap().iter().filter(|r| r.method.as_str() == "POST").count();
     assert_eq!(posts, 1, "écriture expirée renvoyée");
 }
+
+#[tokio::test]
+async fn sso_session_is_verified_before_being_kept() {
+    let remote = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/version"))
+        .and(header("cookie", "p_session=ok"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("0.19.0"))
+        .with_priority(1)
+        .mount(&remote)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(302).insert_header("location", "https://auth.tld/login"))
+        .with_priority(10)
+        .mount(&remote)
+        .await;
+    let conn = ServerConn::build(&settings(None, Some(remote.uri()), AuthKind::None), &secrets()).unwrap();
+    assert!(matches!(conn.verify_sso("csrf=1").await, Err(Error::AuthRequired)), "cookie d'avant connexion");
+    assert!(matches!(conn.verify_sso("a=1\nb").await, Err(Error::AuthRequired)), "en-tête invalide");
+    conn.verify_sso("p_session=ok").await.unwrap();
+    // Vérifier ne garde rien : la session n'est pas encore dans le magasin.
+    assert!(matches!(conn.probe().await, Err(Error::AuthRequired)));
+
+    // Frigate derrière Pangolin répond lui-même 401 (JSON) : la session Pangolin est bonne.
+    let frigate = MockServer::start().await;
+    Mock::given(method("GET")).respond_with(ResponseTemplate::new(401)).mount(&frigate).await;
+    let conn = ServerConn::build(&settings(None, Some(frigate.uri()), AuthKind::None), &secrets()).unwrap();
+    conn.verify_sso("p_session=ok").await.unwrap();
+}

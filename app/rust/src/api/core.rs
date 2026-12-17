@@ -767,7 +767,12 @@ pub async fn set_sso_cookies(server_id: i64, cookies: String) -> Result<(), Core
         return Err(CoreError { kind: CoreErrorKind::AuthRequired, message: "aucune session reçue".into() });
     }
     let core = core()?;
-    run(async move { core.set_sso_cookies(server_id, &cookies).await }).await
+    run(async move {
+        // Session vérifiée avant d'être gardée : un cookie posé avant la connexion ne suffit pas.
+        core.conn(server_id)?.verify_sso(&cookies).await?;
+        core.set_sso_cookies(server_id, &cookies).await
+    })
+    .await
 }
 
 /// Une review par son identifiant (lien d'une notification).
