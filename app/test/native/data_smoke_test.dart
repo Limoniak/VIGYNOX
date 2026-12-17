@@ -611,6 +611,14 @@ void main() {
     // Chronologie des dernières heures sous le direct.
     expect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')), findsOneWidget);
     expect(find.textContaining('Activité indisponible'), findsNothing);
+    // Paysage : la chronologie passe à droite de la vidéo.
+    tester.view.physicalSize = const Size(915, 412);
+    await settle(tester);
+    final side = tester.getRect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')));
+    expect(side.left, greaterThan(600), reason: 'à droite');
+    expect(tester.takeException(), isNull);
+    tester.view.physicalSize = const Size(412, 915);
+    await settle(tester);
     await tester.tap(find.byTooltip('Plus').last);
     await settle(tester);
     await tester.tap(find.text('Réglages caméra'));

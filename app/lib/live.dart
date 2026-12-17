@@ -589,7 +589,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               ),
               Positioned(
                 left: 12,
-                top: 12,
+                // Paysage : la vidéo commence sous la barre du haut (transparente).
+                top: MediaQuery.orientationOf(context) == Orientation.portrait ? 12 : kToolbarHeight + 8,
                 child: FilledButton.icon(
                   onPressed: _backToLive,
                   icon: const Icon(Icons.sensors),
@@ -623,14 +624,6 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       builder: (context, pip, _) => pip ? ColoredBox(color: Colors.black, child: player) : _full(player),
     );
   }
-
-  /// En portrait, la vidéo prend la hauteur de ses proportions et la chronologie le reste ; sinon tout l'écran.
-  /// Commandes PTZ ouvertes : la vidéo garde toute la place (la croix ne tiendrait pas en 16:9).
-  bool _withTimeline(BuildContext context) =>
-      MediaQuery.orientationOf(context) == Orientation.portrait && !(_showPtz && _ptz != null);
-
-  Widget _portrait(BuildContext context, Widget video) =>
-      _withTimeline(context) ? AspectRatio(aspectRatio: _aspect, child: video) : Expanded(child: video);
 
   Widget _full(Widget player) {
     return Scaffold(
@@ -761,45 +754,60 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // La barre du haut est transparente, posée sur le corps : la vidéo calée en haut passe dessous.
-            if (_withTimeline(context)) const SizedBox(height: kToolbarHeight),
-            _portrait(
-              context,
-              Stack(
-                children: [
-                  Positioned.fill(child: player),
-                  if (_showPtz && _ptz != null)
-                    Positioned(
-                      right: 16,
-                      bottom: 16,
-                      child: PtzPad(server: widget.server, camera: widget.camera, info: _ptz!),
-                    ),
-                ],
-              ),
-            ),
-            // Portrait : les dernières heures sous le direct, comme dans Frigate ; toucher pour revoir.
-            if (_withTimeline(context))
-              Expanded(
-                child: ValueListenableBuilder(
-                  valueListenable: _replayTime,
-                  builder: (context, played, _) => ActivityTimeline(
-                    server: widget.server,
-                    camera: widget.camera.name,
-                    from: _historyTo - _history,
-                    to: _historyTo,
-                    now: _replayAt == null ? _historyTo : (played ?? _replayAt),
-                    minutePx: 4,
-                    scale: 60,
-                    onSeek: _replay,
-                  ),
-                ),
-              ),
-          ],
-        ),
+      body: SafeArea(child: _body(player)),
+    );
+  }
+
+  /// Vidéo et chronologie des dernières heures, comme Frigate : dessous en portrait, à droite en paysage.
+  /// Commandes PTZ ouvertes : la vidéo seule (la croix a besoin de la place).
+  Widget _body(Widget player) {
+    final ptz = _showPtz && _ptz != null;
+    final video = Stack(
+      children: [
+        Positioned.fill(child: player),
+        if (ptz)
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: PtzPad(server: widget.server, camera: widget.camera, info: _ptz!),
+          ),
+      ],
+    );
+    if (ptz) return video;
+    final timeline = ValueListenableBuilder(
+      valueListenable: _replayTime,
+      builder: (context, played, _) => ActivityTimeline(
+        server: widget.server,
+        camera: widget.camera.name,
+        from: _historyTo - _history,
+        to: _historyTo,
+        now: _replayAt == null ? _historyTo : (played ?? _replayAt),
+        minutePx: 4,
+        scale: 60,
+        onSeek: _replay,
       ),
+    );
+    // La barre du haut est transparente et posée sur le corps : rien d'utile ne doit passer dessous.
+    if (MediaQuery.orientationOf(context) == Orientation.portrait) {
+      return Column(
+        children: [
+          const SizedBox(height: kToolbarHeight),
+          AspectRatio(aspectRatio: _aspect, child: video),
+          Expanded(child: timeline),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: video),
+        SizedBox(
+          width: 176,
+          child: Padding(
+            padding: const EdgeInsets.only(top: kToolbarHeight),
+            child: timeline,
+          ),
+        ),
+      ],
     );
   }
 }
