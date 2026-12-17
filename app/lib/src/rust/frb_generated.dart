@@ -318,6 +318,7 @@ abstract class RustLibApi extends BaseApi {
     required double after,
     required double before,
     required int scale,
+    String? camera,
   });
 
   Future<MotionSearchView> crateApiMotionMotionSearchStatus({
@@ -2137,6 +2138,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required double after,
     required double before,
     required int scale,
+    String? camera,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -2146,6 +2148,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_64(after, serializer);
           sse_encode_f_64(before, serializer);
           sse_encode_u_32(scale, serializer);
+          sse_encode_opt_String(camera, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -2158,7 +2161,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_core_error,
         ),
         constMeta: kCrateApiMotionMotionActivityConstMeta,
-        argValues: [serverId, after, before, scale],
+        argValues: [serverId, after, before, scale, camera],
         apiImpl: this,
       ),
     );
@@ -2167,7 +2170,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiMotionMotionActivityConstMeta =>
       const TaskConstMeta(
         debugName: "motion_activity",
-        argNames: ["serverId", "after", "before", "scale"],
+        argNames: ["serverId", "after", "before", "scale", "camera"],
       );
 
   @override

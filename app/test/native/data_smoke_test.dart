@@ -11,7 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/main.dart';
-import 'package:frigate_mobile/recordings.dart';
+import 'package:frigate_mobile/timeline.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart';
@@ -608,6 +608,9 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('porte').first);
     await settle(tester);
+    // Chronologie des dernières heures sous le direct.
+    expect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')), findsOneWidget);
+    expect(find.textContaining('Activité indisponible'), findsNothing);
     await tester.tap(find.byTooltip('Plus').last);
     await settle(tester);
     await tester.tap(find.text('Réglages caméra'));
@@ -620,6 +623,14 @@ void main() {
     await settle(tester);
     expect(find.text('Détection : désactivé'), findsOneWidget);
     expect(requests, contains('WS porte/detect/set OFF'));
+    await tester.tapAt(const Offset(10, 10)); // ferme la feuille des réglages
+    await settle(tester);
+
+    // Toucher la frise ouvre l'enregistrement de cet instant, avec sa propre frise.
+    final strip = tester.getRect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')));
+    await tester.tapAt(Offset(strip.right - 40, strip.top + 20));
+    await settle(tester);
+    expect(find.textContaining(' – '), findsOneWidget, reason: 'plage lue dans le sous-titre');
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
@@ -696,7 +707,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: HourTimeline(
+            child: ActivityTimeline(
               server: server,
               camera: 'porte',
               from: now - 1800,
@@ -709,7 +720,7 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(find.bySemanticsLabel('Chronologie : mouvement et événements'), findsOneWidget);
+    expect(find.bySemanticsLabel('Chronologie'), findsOneWidget);
     expect(find.textContaining('indisponible'), findsNothing, reason: 'mouvement et reviews lus');
     expect(requests, contains('/api/review/activity/motion'));
 

@@ -1892,6 +1892,7 @@ fn wire__crate__api__motion__motion_activity_impl(
             let api_after = <f64>::sse_decode(&mut deserializer);
             let api_before = <f64>::sse_decode(&mut deserializer);
             let api_scale = <u32>::sse_decode(&mut deserializer);
+            let api_camera = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::core::CoreError>(
@@ -1901,6 +1902,7 @@ fn wire__crate__api__motion__motion_activity_impl(
                             api_after,
                             api_before,
                             api_scale,
+                            api_camera,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)

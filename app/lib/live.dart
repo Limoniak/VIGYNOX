@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +12,7 @@ import 'debug.dart';
 import 'lock.dart' show pipMode;
 import 'player.dart' show ZoomView;
 import 'recordings.dart';
+import 'timeline.dart';
 import 'servers.dart' show describeError, platform, savePref, uiPrefs;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
@@ -347,6 +349,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   PtzInfo? _ptz; // capacités PTZ, si la caméra en a
   bool _showPtz = false;
   late String _stream = widget.camera.stream; // flux go2rtc affiché (principal, secondaire…)
+  static const _history = 12 * 3600.0; // durée de la chronologie sous le direct
+  static double _nowSecs() => DateTime.now().millisecondsSinceEpoch / 1000;
+  double _historyTo = _nowSecs();
+  // Avance la chronologie chaque minute (et la recharge).
+  late final Timer _historyTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+    if (!_disposed) setState(() => _historyTo = _nowSecs());
+  });
 
   @override
   void initState() {
@@ -355,6 +364,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     platform.invokeMethod('keepScreenOn', true);
     platform.invokeMethod('setPip', true); // en quittant l'app, le direct continue en petite fenêtre
     _start();
+    _historyTimer;
     ptzInfo(serverId: widget.server.id, camera: widget.camera.name).then((p) {
       if (!_disposed && (p.features.isNotEmpty || p.presets.isNotEmpty)) setState(() => _ptz = p);
     }, onError: (_) {}); // pas de PTZ : rien à afficher
@@ -508,6 +518,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       platform.invokeMethod('setPip', false);
     }
     _disposed = true;
+    _historyTimer.cancel();
     _closeWebRtc().whenComplete(() => _rendererReady.then((_) => _renderer.dispose(), onError: (_) {}));
     _video?.dispose();
     super.dispose();
@@ -541,6 +552,14 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       builder: (context, pip, _) => pip ? ColoredBox(color: Colors.black, child: player) : _full(player),
     );
   }
+
+  /// En portrait, la vidéo prend une hauteur 16:9 et la chronologie le reste ; sinon tout l'écran.
+  /// Commandes PTZ ouvertes : la vidéo garde toute la place (la croix ne tiendrait pas en 16:9).
+  bool _withTimeline(BuildContext context) =>
+      MediaQuery.orientationOf(context) == Orientation.portrait && !(_showPtz && _ptz != null);
+
+  Widget _portrait(BuildContext context, Widget video) =>
+      _withTimeline(context) ? AspectRatio(aspectRatio: 16 / 9, child: video) : Expanded(child: video);
 
   Widget _full(Widget player) {
     return Scaffold(
@@ -672,14 +691,43 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       ),
       extendBodyBehindAppBar: true,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            Positioned.fill(child: player),
-            if (_showPtz && _ptz != null)
-              Positioned(
-                right: 16,
-                bottom: 16,
-                child: PtzPad(server: widget.server, camera: widget.camera, info: _ptz!),
+            // La barre du haut est transparente, posée sur le corps : la vidéo calée en haut passe dessous.
+            if (_withTimeline(context)) const SizedBox(height: kToolbarHeight),
+            _portrait(
+              context,
+              Stack(
+                children: [
+                  Positioned.fill(child: player),
+                  if (_showPtz && _ptz != null)
+                    Positioned(
+                      right: 16,
+                      bottom: 16,
+                      child: PtzPad(server: widget.server, camera: widget.camera, info: _ptz!),
+                    ),
+                ],
+              ),
+            ),
+            // Portrait : les dernières heures sous le direct, comme dans Frigate ; toucher pour revoir.
+            if (_withTimeline(context))
+              Expanded(
+                child: ActivityTimeline(
+                  server: widget.server,
+                  camera: widget.camera.name,
+                  from: _historyTo - _history,
+                  to: _historyTo,
+                  now: _historyTo,
+                  minutePx: 4,
+                  scale: 60,
+                  onSeek: (at) => openRecording(
+                    context,
+                    widget.server,
+                    widget.camera.name,
+                    at - 10, // un peu avant l'instant touché
+                    math.min(at + 3600, DateTime.now().millisecondsSinceEpoch / 1000),
+                  ),
+                ),
               ),
           ],
         ),

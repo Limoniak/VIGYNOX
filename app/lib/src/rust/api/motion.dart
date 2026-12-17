@@ -11,16 +11,19 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 // These functions are ignored because they are not marked as `pub`: `activity_view`, `motion_points`, `polygon_points`, `search_view`
 
 /// Activité de mouvement de toutes les caméras entre `after` et `before`, par pas de `scale` secondes.
+/// `camera` : une seule caméra (Frigate filtre), sinon toutes.
 Future<List<MotionPoint>> motionActivity({
   required PlatformInt64 serverId,
   required double after,
   required double before,
   required int scale,
+  String? camera,
 }) => RustLib.instance.api.crateApiMotionMotionActivity(
   serverId: serverId,
   after: after,
   before: before,
   scale: scale,
+  camera: camera,
 );
 
 /// Image enregistrée d'une caméra à un instant (vue Mouvement).

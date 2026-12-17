@@ -15,13 +15,24 @@ pub struct MotionPoint {
 }
 
 /// Activité de mouvement de toutes les caméras entre `after` et `before`, par pas de `scale` secondes.
-pub async fn motion_activity(server_id: i64, after: f64, before: f64, scale: u32) -> Result<Vec<MotionPoint>, CoreError> {
+/// `camera` : une seule caméra (Frigate filtre), sinon toutes.
+pub async fn motion_activity(
+    server_id: i64,
+    after: f64,
+    before: f64,
+    scale: u32,
+    camera: Option<String>,
+) -> Result<Vec<MotionPoint>, CoreError> {
+    if let Some(c) = &camera {
+        super::control::check_camera(c)?;
+    }
     let core = core()?;
     run(async move {
         let q = query_string(&[
             ("after", after.to_string()),
             ("before", before.to_string()),
             ("scale", scale.clamp(1, 3600).to_string()),
+            ("cameras", camera.unwrap_or_else(|| "all".into())),
         ]);
         let rows: Vec<serde_json::Value> = core.conn(server_id)?.get_json(&format!("/api/review/activity/motion?{q}")).await?;
         Ok(motion_points(&rows))
