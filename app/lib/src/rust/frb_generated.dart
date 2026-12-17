@@ -3614,14 +3614,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   CameraHealth dco_decode_camera_health(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return CameraHealth(
       name: dco_decode_String(arr[0]),
       online: dco_decode_bool(arr[1]),
       disabled: dco_decode_bool(arr[2]),
       cameraFps: dco_decode_f_64(arr[3]),
       detectionFps: dco_decode_f_64(arr[4]),
+      skippedFps: dco_decode_f_64(arr[5]),
     );
   }
 
@@ -4659,12 +4660,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_disabled = sse_decode_bool(deserializer);
     var var_cameraFps = sse_decode_f_64(deserializer);
     var var_detectionFps = sse_decode_f_64(deserializer);
+    var var_skippedFps = sse_decode_f_64(deserializer);
     return CameraHealth(
       name: var_name,
       online: var_online,
       disabled: var_disabled,
       cameraFps: var_cameraFps,
       detectionFps: var_detectionFps,
+      skippedFps: var_skippedFps,
     );
   }
 
@@ -5964,6 +5967,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.disabled, serializer);
     sse_encode_f_64(self.cameraFps, serializer);
     sse_encode_f_64(self.detectionFps, serializer);
+    sse_encode_f_64(self.skippedFps, serializer);
   }
 
   @protected

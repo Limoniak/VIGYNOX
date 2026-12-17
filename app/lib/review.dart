@@ -26,6 +26,9 @@ String dayLabel(DateTime d, DateTime now) {
   return '${_weekdays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}$year';
 }
 
+/// Nombre à une décimale, à la française : « 1,5 ».
+String decimal(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+
 String hourMinute(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
 /// « 45 s », « 3 min 05 », « 1 h 02 ».

@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'player.dart';
-import 'review.dart' show dayLabel, hourMinute, localTime;
+import 'review.dart' show dayLabel, decimal, hourMinute, localTime;
 import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/motion.dart';
@@ -615,7 +615,7 @@ class _MotionSearchScreenState extends State<MotionSearchScreen> {
             ListTile(
               leading: const Icon(Icons.play_circle_outline),
               title: Text('${dayLabel(localTime(h.time), DateTime.now())} · ${wallClock(localTime(h.time))}'),
-              subtitle: Text('${h.change.toStringAsFixed(1)} % de la zone a changé'),
+              subtitle: Text('${decimal(h.change)} % de la zone a changé'),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => VodScreen(

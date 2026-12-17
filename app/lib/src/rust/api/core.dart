@@ -195,12 +195,16 @@ class CameraHealth {
   final double cameraFps;
   final double detectionFps;
 
+  /// Images sautées par la détection, par seconde (détecteur saturé).
+  final double skippedFps;
+
   const CameraHealth({
     required this.name,
     required this.online,
     required this.disabled,
     required this.cameraFps,
     required this.detectionFps,
+    required this.skippedFps,
   });
 
   @override
@@ -209,7 +213,8 @@ class CameraHealth {
       online.hashCode ^
       disabled.hashCode ^
       cameraFps.hashCode ^
-      detectionFps.hashCode;
+      detectionFps.hashCode ^
+      skippedFps.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -220,7 +225,8 @@ class CameraHealth {
           online == other.online &&
           disabled == other.disabled &&
           cameraFps == other.cameraFps &&
-          detectionFps == other.detectionFps;
+          detectionFps == other.detectionFps &&
+          skippedFps == other.skippedFps;
 }
 
 class CameraStorage {

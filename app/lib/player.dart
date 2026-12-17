@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import 'review.dart' show decimal;
 import 'servers.dart' show describeError, platform;
 
 const _speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
@@ -290,7 +291,7 @@ class _VodPlayerState extends State<VodPlayer> {
   }
 }
 
-String _speedText(double s) => s.toStringAsFixed(s % 1 == 0 ? 0 : 1);
+String _speedText(double s) => s % 1 == 0 ? s.toStringAsFixed(0) : decimal(s);
 
 /// Écran noir avec un lecteur : enregistrements, clips d'objets, exports. En paysage, la vidéo seule.
 class VodScreen extends StatelessWidget {
@@ -389,7 +390,7 @@ class _ZoomViewState extends State<ZoomView> {
             right: 8,
             child: ActionChip(
               avatar: const Icon(Icons.zoom_out_map, size: 18),
-              label: Text('×${_zoom.value.getMaxScaleOnAxis().toStringAsFixed(1)}'),
+              label: Text('×${decimal(_zoom.value.getMaxScaleOnAxis())}'),
               tooltip: 'Vue entière',
               onPressed: () => _zoom.value = Matrix4.identity(),
             ),

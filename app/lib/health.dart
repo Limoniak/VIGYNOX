@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'actions.dart';
 import 'config_editor.dart';
 import 'logs.dart';
+import 'review.dart' show decimal;
 import 'src/rust/api/control.dart';
 
 import 'servers.dart' show describeError;
@@ -20,7 +21,7 @@ String uptimeLabel(int secs) {
 
 /// Mio → « 512 Mo », « 1,5 Go », « 2,3 To ».
 String sizeLabel(double mb) {
-  String fr(double v) => v.toStringAsFixed(1).replaceAll('.', ',');
+  const fr = decimal;
   if (mb >= 1024 * 1024) return '${fr(mb / (1024 * 1024))} To';
   if (mb >= 1024) return '${fr(mb / 1024)} Go';
   return '${mb.round()} Mo';
@@ -225,7 +226,11 @@ class _HealthScreenState extends State<HealthScreen> {
               title: Text(c.name),
               subtitle: Text(
                 c.online
-                    ? '${c.cameraFps.toStringAsFixed(1)} i/s · détection ${c.detectionFps.toStringAsFixed(1)} i/s'
+                    ? [
+                        '${decimal(c.cameraFps)} i/s',
+                        'détection ${decimal(c.detectionFps)} i/s',
+                        if (c.skippedFps > 0) '${decimal(c.skippedFps)} i/s sautées (détecteur saturé)',
+                      ].join(' · ')
                     : c.disabled
                     ? 'désactivée'
                     : 'aucune image reçue',
@@ -240,7 +245,7 @@ class _HealthScreenState extends State<HealthScreen> {
                 dense: true,
                 leading: const Icon(Icons.memory),
                 title: Text(d.name),
-                subtitle: Text('${d.inferenceMs.toStringAsFixed(1)} ms par analyse'),
+                subtitle: Text('${decimal(d.inferenceMs)} ms par analyse'),
               ),
           ]),
         ],
@@ -313,12 +318,12 @@ class _Curve extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text(label, style: text.bodyMedium)),
-              Text('${last.toStringAsFixed(1)} $unit', style: text.labelLarge?.copyWith(color: color)),
+              Text('${decimal(last)} $unit', style: text.labelLarge?.copyWith(color: color)),
             ],
           ),
           const SizedBox(height: 4),
           Semantics(
-            label: '$label : ${last.toStringAsFixed(1)} $unit',
+            label: '$label : ${decimal(last)} $unit',
             child: SizedBox(
               height: 40,
               width: double.infinity,

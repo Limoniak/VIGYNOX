@@ -341,6 +341,9 @@ pub struct CameraStats {
     pub process_fps: f64,
     #[serde(default)]
     pub detection_fps: f64,
+    /// Images que la détection n'a pas pu traiter (détecteur saturé).
+    #[serde(default)]
+    pub skipped_fps: f64,
     #[serde(default)]
     pub detection_enabled: Option<bool>,
 }

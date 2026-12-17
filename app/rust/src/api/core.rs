@@ -574,6 +574,8 @@ pub struct CameraHealth {
     pub disabled: bool,
     pub camera_fps: f64,
     pub detection_fps: f64,
+    /// Images sautées par la détection, par seconde (détecteur saturé).
+    pub skipped_fps: f64,
 }
 
 pub struct DetectorHealth {
@@ -737,6 +739,7 @@ fn health_view(st: frigate_core::model::Stats, disabled: &[String]) -> HealthVie
                 disabled: disabled.contains(&name),
                 camera_fps: c.camera_fps,
                 detection_fps: c.detection_fps,
+                skipped_fps: c.skipped_fps,
                 name,
             })
             .collect(),

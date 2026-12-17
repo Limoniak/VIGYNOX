@@ -62,7 +62,7 @@ Map<String, Object> frigateApi(double now) {
     },
     '/api/stats': {
       'cameras': {
-        'porte': {'camera_fps': 5.0, 'detection_fps': 1.2},
+        'porte': {'camera_fps': 5.0, 'detection_fps': 1.2, 'skipped_fps': 0.8},
         'cour': {'camera_fps': 0.0},
         'garage': {'camera_fps': 0.0},
       },
@@ -365,6 +365,7 @@ void main() {
     expect(find.text('Frigate 0.19.0-abc'), findsOneWidget);
     expect(find.text('Hors ligne : cour'), findsOneWidget, reason: 'garage est désactivée, pas en panne');
     expect(find.text('désactivée'), findsOneWidget);
+    expect(find.textContaining('5,0 i/s · détection 1,2 i/s · 0,8 i/s sautées (détecteur saturé)'), findsOneWidget);
     expect(find.textContaining('Historique'), findsOneWidget);
     await tester.drag(find.byType(ListView).last, const Offset(0, -2000));
     await settle(tester);
