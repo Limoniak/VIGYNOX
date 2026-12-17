@@ -166,7 +166,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       children: [
                         _chip('Tous les objets', _label == null, () => _set(() => _label = null)),
-                        for (final l in labels) _chip(l, _label == l, () => _set(() => _label = l)),
+                        for (final l in labels) _chip(labelName(label: l), _label == l, () => _set(() => _label = l)),
                       ],
                     ),
                   ),
@@ -423,7 +423,8 @@ class _EventScreenState extends State<EventScreen> {
   @override
   Widget build(BuildContext context) {
     final e = widget.event;
-    final title = _subLabel == null ? e.label : '${e.label} ($_subLabel)';
+    final name = labelName(label: e.label);
+    final title = _subLabel == null ? name : '$name ($_subLabel)';
     final text = Theme.of(context).textTheme;
     final start = localTime(e.startTime);
     final end = e.endTime;

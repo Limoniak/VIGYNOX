@@ -341,15 +341,15 @@ void main() {
     expect(find.text('garage'), findsNothing);
     expect(find.text('exterieur'), findsOneWidget);
     // Objets en mouvement : la personne, pas la voiture garée.
-    expect(find.text('person'), findsOneWidget);
-    expect(find.text('car'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('porte, en ce moment : person')), findsOneWidget);
+    expect(find.text('personne'), findsOneWidget);
+    expect(find.text('voiture'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('porte, en ce moment : personne')), findsOneWidget);
     // Badge : 3 alertes dont 1 vue.
     expect(find.text('2'), findsOneWidget);
 
     await tester.tap(find.text('Review').last);
     await settle(tester);
-    expect(find.textContaining('person'), findsWidgets, reason: 'carte de la review');
+    expect(find.textContaining('personne'), findsWidgets, reason: 'carte de la review');
 
     await tester.tap(find.text('Explore').last);
     await settle(tester);

@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frigate_mobile/rules.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
 
@@ -105,5 +106,28 @@ void main() {
 
   test('lien de notification : id de review refusé', () async {
     await expectLater(getReview(serverId: 1, reviewId: '../config'), throwsA(isA<CoreError>()));
+  });
+
+  // Résumé affiché dans Serveurs : objets nommés en français par le cœur.
+  test('résumé d\'une règle', () {
+    const all = RuleDto(id: 1, severity: RuleSeverityDto.alert, minScore: 0, daysMask: 127, enabled: true);
+    expect(ruleSummary(all, {}), 'Alertes · tous les serveurs · toutes les caméras · tous les jours');
+    final r = RuleDto(
+      id: 2,
+      serverId: 1,
+      camera: 'portail',
+      labels: ['person'],
+      zones: ['allee'],
+      severity: RuleSeverityDto.any,
+      minScore: 0.7,
+      quietFrom: '22:00',
+      quietTo: '07:00',
+      daysMask: 0x1F,
+      enabled: true,
+    );
+    expect(
+      ruleSummary(r, {1: 'Maison'}),
+      'Alertes et détections · Maison · portail · personne · zones allee · score ≥ 70 % · lun–ven · silence 22:00–07:00',
+    );
   });
 }

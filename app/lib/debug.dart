@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/motion.dart';
+import 'src/rust/api/browse.dart' show labelName;
 
 const _layers = {
   'bbox': 'Cadres',
@@ -141,7 +142,9 @@ class _DebugScreenState extends State<DebugScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(o.stationary ? Icons.local_parking : Icons.directions_walk),
-              title: Text(o.subLabel == null ? o.label : '${o.label} (${o.subLabel})'),
+              title: Text(
+                o.subLabel == null ? labelName(label: o.label) : '${labelName(label: o.label)} (${o.subLabel})',
+              ),
               subtitle: Text(
                 [
                   if (o.score != null) '${(o.score! * 100).round()} %',

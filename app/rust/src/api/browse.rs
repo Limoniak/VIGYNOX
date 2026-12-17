@@ -89,6 +89,12 @@ pub async fn list_events(
     events_at(server_id, format!("/api/events?{}", query_string(&q))).await
 }
 
+/// Nom français d'un objet de Frigate (« person » → « personne »), pour l'affichage.
+#[flutter_rust_bridge::frb(sync)]
+pub fn label_name(label: String) -> String {
+    frigate_core::model::label_name(&label)
+}
+
 /// Étape du parcours d'un objet suivi (`/api/timeline`).
 pub struct TimelineStep {
     /// Secondes Unix.
@@ -119,16 +125,20 @@ fn timeline_steps(rows: &[serde_json::Value]) -> Vec<TimelineStep> {
             let time = r["timestamp"].as_f64()?;
             let kind = r["class_type"].as_str()?.to_owned();
             let d = &r["data"];
-            let label = d["sub_label"].as_str().filter(|s| !s.is_empty()).or(d["label"].as_str()).unwrap_or("objet");
+            // Sous-libellé (nom d'une personne, plaque) tel quel ; sinon l'objet en français.
+            let label = match d["sub_label"].as_str().filter(|s| !s.is_empty()) {
+                Some(sub) => sub.to_owned(),
+                None => d["label"].as_str().map_or_else(|| "objet".to_owned(), frigate_core::model::label_name),
+            };
             let zones = d["zones"].as_array().map(|z| z.iter().filter_map(|z| z.as_str()).collect::<Vec<_>>().join(", "));
             let text = match kind.as_str() {
-                "visible" => format!("{label} détecté"),
+                "visible" => format!("Repéré : {label}"),
                 "entered_zone" => format!("Entre dans {}", zones.filter(|z| !z.is_empty()).as_deref().unwrap_or("une zone")),
                 "active" => "Se remet en mouvement".to_owned(),
                 "stationary" => "Immobile".to_owned(),
-                "attribute" => format!("{} reconnu", d["attribute"].as_str().unwrap_or("attribut")),
+                "attribute" => format!("Reconnu : {}", d["attribute"].as_str().map_or_else(|| "attribut".to_owned(), frigate_core::model::label_name)),
                 "gone" => "Sort du champ".to_owned(),
-                "heard" => format!("{label} entendu"),
+                "heard" => format!("Entendu : {label}"),
                 "external" => format!("{label} (signalé par une intégration)"),
                 other => other.to_owned(),
             };
@@ -292,7 +302,7 @@ mod tests {
         .unwrap();
         let steps = super::timeline_steps(&rows);
         let texts: Vec<_> = steps.iter().map(|s| s.text.as_str()).collect();
-        assert_eq!(texts, ["person détecté", "Entre dans allée, porte", "face reconnu", "Sort du champ"]);
+        assert_eq!(texts, ["Repéré : personne", "Entre dans allée, porte", "Reconnu : visage", "Sort du champ"]);
         assert_eq!(steps[1].time, 12.5);
     }
 

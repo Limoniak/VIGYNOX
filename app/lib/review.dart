@@ -330,7 +330,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           _camera = v;
           _zone = null; // les zones dépendent de la caméra
         }),
-        _menu('Objet', Icons.category_outlined, _label, labels, (v) => _label = v),
+        _menu('Objet', Icons.category_outlined, _label, labels, (v) => _label = v, show: (l) => labelName(label: l)),
         if (zones.isNotEmpty || _zone != null) _menu('Zone', Icons.crop_free, _zone, zones, (v) => _zone = v),
         Padding(
           padding: const EdgeInsets.only(right: 8),
@@ -374,7 +374,14 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   /// Puce à menu : « Tous » efface le filtre.
-  Widget _menu(String name, IconData icon, String? value, List<String> options, void Function(String?) set) {
+  Widget _menu(
+    String name,
+    IconData icon,
+    String? value,
+    List<String> options,
+    void Function(String?) set, {
+    String Function(String) show = _same,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: PopupMenuButton<String>(
@@ -385,11 +392,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
         },
         itemBuilder: (_) => [
           PopupMenuItem(value: '', child: Text('$name : tous')),
-          for (final o in options) PopupMenuItem(value: o, child: Text(o)),
+          for (final o in options) PopupMenuItem(value: o, child: Text(show(o))),
         ],
         child: Chip(
           avatar: Icon(icon, size: 18),
-          label: Text(value ?? name),
+          label: Text(value == null ? name : show(value)),
           backgroundColor: value == null ? null : Theme.of(context).colorScheme.secondaryContainer,
         ),
       ),
@@ -504,7 +511,7 @@ class _ReviewCard extends StatelessWidget {
     final start = localTime(r.startTime);
     final end = r.endTime;
     final meta = [r.camera, hourMinute(start), if (end != null) durationLabel(end - r.startTime)].join(' · ');
-    final title = r.title ?? (r.labels.isEmpty ? 'Activité' : r.labels.join(', '));
+    final title = r.title ?? (r.labels.isEmpty ? 'Activité' : r.labels.map((l) => labelName(label: l)).join(', '));
     final thumb = r.thumbUrl;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -802,7 +809,12 @@ class _Details extends StatelessWidget {
 }
 
 /// « personne (Alice) ».
-String eventTitle(EventView e) => e.subLabel == null ? e.label : '${e.label} (${e.subLabel})';
+String eventTitle(EventView e) {
+  final name = labelName(label: e.label);
+  return e.subLabel == null ? name : '$name (${e.subLabel})';
+}
+
+String _same(String s) => s;
 
 /// « 87 % · allée, porte ».
 String eventMeta(EventView e) =>

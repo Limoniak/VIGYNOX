@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
+import 'src/rust/api/browse.dart' show labelName;
 
 const _dayShort = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
 const _dayLetter = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
@@ -28,7 +29,7 @@ String ruleSummary(RuleDto r, Map<PlatformInt64, String> serverNames) {
     },
     r.serverId == null ? 'tous les serveurs' : (serverNames[r.serverId] ?? 'serveur supprimé'),
     r.camera ?? 'toutes les caméras',
-    if (r.labels != null) r.labels!.join(', '),
+    if (r.labels != null) r.labels!.map((l) => labelName(label: l)).join(', '),
     if (r.zones != null) 'zones ${r.zones!.join(', ')}',
     if (r.minScore > 0) 'score ≥ ${(r.minScore * 100).round()} %',
     daysLabel(r.daysMask),
@@ -252,7 +253,8 @@ class _RuleFormState extends State<RuleForm> {
     );
     final zoneChoices = _choices(camera?.zones ?? const [], _zones);
 
-    Widget chips(List<String> choices, Set<String> selected, String none) => choices.isEmpty
+    Widget chips(List<String> choices, Set<String> selected, String none, {String Function(String)? show}) =>
+        choices.isEmpty
         ? Text(none, style: text.bodySmall)
         : Wrap(
             spacing: 8,
@@ -260,7 +262,7 @@ class _RuleFormState extends State<RuleForm> {
             children: [
               for (final c in choices)
                 FilterChip(
-                  label: Text(c),
+                  label: Text(show?.call(c) ?? c),
                   selected: selected.contains(c),
                   onSelected: (on) => setState(() => on ? selected.add(c) : selected.remove(c)),
                 ),
@@ -322,7 +324,7 @@ class _RuleFormState extends State<RuleForm> {
                   }),
           ),
           section('Objets (aucun choisi = tous)'),
-          chips(labelChoices, _labels, 'Liste indisponible : serveur injoignable.'),
+          chips(labelChoices, _labels, 'Liste indisponible : serveur injoignable.', show: (l) => labelName(label: l)),
           section('Zones (aucune choisie = toutes)'),
           chips(zoneChoices, _zones, 'Choisissez une caméra pour filtrer par zone.'),
           section('Score minimum : ${_minScore == 0 ? 'aucun' : '${(_minScore * 100).round()} %'}'),

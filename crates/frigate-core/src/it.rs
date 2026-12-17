@@ -158,7 +158,7 @@ async fn notifies_once_then_updates_with_genai() {
     let n = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 10.0, now).await.unwrap().unwrap();
     assert!(!n.update_only);
     assert_eq!(n.image.as_deref(), Some(&[1u8, 2, 3][..]));
-    assert_eq!(n.title, "portail : person");
+    assert_eq!(n.title, "portail : personne");
     assert_eq!(n.deep_link, "frigate://review/1/1718000000.5-xyz");
 
     let again = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::End, false), 11.0, now).await.unwrap();
@@ -323,7 +323,7 @@ async fn websocket_frame_from_frigate_becomes_notification() {
     assert_eq!(*seen_origin.lock().unwrap(), Some(false), "aucun en-tête Origin");
     let got = sink.0.lock().unwrap();
     assert_eq!(got.len(), 1, "seul le topic reviews notifie");
-    assert_eq!(got[0].title, "garage : car");
+    assert_eq!(got[0].title, "garage : voiture");
 }
 
 struct NoSink;

@@ -186,8 +186,8 @@ async fn review_score(conn: &ServerConn, review: &Review) -> Option<f64> {
 async fn build(conn: &ServerConn, review: &Review, update_only: bool) -> NotificationRequest {
     let meta = review.data.metadata.clone().unwrap_or_default();
     let camera = review.camera.replace('_', " ");
-    // shortcut: libellés en français codés en dur, à passer par l'i18n de l'app à l'étape 4.
-    let title = meta.title.unwrap_or_else(|| format!("{camera} : {}", review.labels().join(", ")));
+    let labels: Vec<String> = review.labels().into_iter().map(crate::model::label_name).collect();
+    let title = meta.title.unwrap_or_else(|| format!("{camera} : {}", labels.join(", ")));
     let body = meta.short_summary.unwrap_or_else(|| match (review.data.zones.is_empty(), review.severity) {
         (false, _) => format!("Zones : {}", review.data.zones.join(", ")),
         (true, Severity::Alert) => "Alerte".into(),

@@ -226,6 +226,8 @@ class _CameraTileState extends State<_CameraTile> {
     super.dispose();
   }
 
+  String _active() => widget.active.map((l) => labelName(label: l)).join(', ');
+
   ImageProvider _current() {
     final base = snapshotUrl(serverId: widget.server.id, camera: widget.camera.name, height: 360);
     final url = '$base&t=${widget.tick}'; // nouvelle URL à chaque tick : contourne le cache
@@ -243,7 +245,7 @@ class _CameraTileState extends State<_CameraTile> {
       button: true,
       label: [
         'Caméra ${widget.camera.name}',
-        if (widget.active.isNotEmpty) 'en ce moment : ${widget.active.join(', ')}',
+        if (widget.active.isNotEmpty) 'en ce moment : ${_active()}',
         'ouvrir le direct',
       ].join(', '),
       child: Material(
@@ -294,7 +296,7 @@ class _CameraTileState extends State<_CameraTile> {
                             const SizedBox(width: 4),
                             Flexible(
                               child: Text(
-                                widget.active.join(', '),
+                                _active(),
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: colors.onError),
                               ),

@@ -21,6 +21,8 @@ utilisé ; un compte viewer reste en lecture.
 | Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible ; courbes des 20 dernières minutes (processeur, mémoire, inférence) et place prise par chaque caméra (compte admin) ; journaux de Frigate, go2rtc et nginx (500 dernières lignes, filtre, erreurs en couleur ; compte admin) ; redémarrage de Frigate (avec confirmation) ; éditeur du fichier de configuration YAML (validé par Frigate, enregistrer ou enregistrer et redémarrer) |
 | Serveurs | Serveurs, état de la surveillance, notifications et leurs règles (mise en pause d'une règle sans la supprimer) ; verrou de l'app (empreinte, visage ou code) |
 
+Objets et sons nommés en français à l'affichage et dans les notifications (« personne », « voiture », « colis »…) ; les filtres et les règles gardent les noms de Frigate.
+
 Android :
 - **Verrou** : demandé au lancement et après une minute en arrière-plan ; aperçu masqué dans les apps récentes (Android 13+).
 - **Tablette et pliable** : barre de navigation latérale dès 600 dp de large.

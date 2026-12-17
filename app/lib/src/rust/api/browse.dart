@@ -36,6 +36,10 @@ Future<List<EventView>> listEvents({
   limit: limit,
 );
 
+/// Nom français d'un objet de Frigate (« person » → « personne »), pour l'affichage.
+String labelName({required String label}) =>
+    RustLib.instance.api.crateApiBrowseLabelName(label: label);
+
 /// Parcours d'un objet suivi, dans l'ordre.
 Future<List<TimelineStep>> eventTimeline({
   required PlatformInt64 serverId,

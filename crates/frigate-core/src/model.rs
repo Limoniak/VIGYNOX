@@ -87,6 +87,49 @@ impl Review {
 }
 
 /// Chemin disque Frigate → chemin servi par nginx, s'il est sous `prefix` (`/clips/`, `/exports/`).
+/// Nom français d'un objet ou d'un son de Frigate, pour l'affichage seulement
+/// (filtres et règles gardent le nom de Frigate). Inconnu : le nom, `_` en espaces.
+pub fn label_name(label: &str) -> String {
+    let label = label.trim_end_matches("-verified");
+    let fr = match label {
+        "person" => "personne",
+        "face" => "visage",
+        "license_plate" => "plaque",
+        "car" => "voiture",
+        "motorcycle" => "moto",
+        "bicycle" => "vélo",
+        "truck" => "camion",
+        "boat" => "bateau",
+        "package" => "colis",
+        "dog" => "chien",
+        "cat" => "chat",
+        "bird" => "oiseau",
+        "horse" => "cheval",
+        "sheep" => "mouton",
+        "cow" => "vache",
+        "bear" => "ours",
+        "deer" => "cerf",
+        "fox" => "renard",
+        "rabbit" => "lapin",
+        "raccoon" => "raton laveur",
+        "squirrel" => "écureuil",
+        "umbrella" => "parapluie",
+        "waste_bin" => "poubelle",
+        "robot_lawnmower" => "robot tondeuse",
+        "speech" => "parole",
+        "bark" => "aboiement",
+        "scream" | "yell" => "cri",
+        "crying" | "baby_cry" => "pleurs",
+        "fire_alarm" => "alarme incendie",
+        "smoke_detector" => "détecteur de fumée",
+        "glass" => "verre brisé",
+        "doorbell" => "sonnette",
+        "car_alarm" => "alarme de voiture",
+        other => return other.replace('_', " "),
+    };
+    fr.to_owned()
+}
+
 pub fn media_url_path<'a>(disk_path: &'a str, prefix: &str) -> Option<&'a str> {
     disk_path
         .strip_prefix(MEDIA_BASE_DIR)
@@ -390,6 +433,15 @@ pub struct Storage {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn labels_are_named_in_french() {
+        assert_eq!(super::label_name("person"), "personne");
+        assert_eq!(super::label_name("person-verified"), "personne");
+        assert_eq!(super::label_name("license_plate"), "plaque");
+        assert_eq!(super::label_name("ups"), "ups");
+        assert_eq!(super::label_name("garden_gnome"), "garden gnome");
+    }
+
     use super::*;
 
     #[test]
