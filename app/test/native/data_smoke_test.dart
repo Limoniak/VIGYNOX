@@ -676,25 +676,25 @@ void main() {
     final strip = tester.getRect(find.byType(SingleChildScrollView).last);
     await tester.tapAt(Offset(strip.center.dx, strip.center.dy + 100));
     await settle(tester);
-    expect(find.text('Retour au direct'), findsOneWidget);
+    expect(find.byTooltip('Retour au direct'), findsOneWidget);
     expect(find.text('Réglages · porte'), findsNothing);
-    await tester.tap(find.text('Retour au direct'));
+    await tester.tap(find.byTooltip('Retour au direct'));
     await settle(tester);
-    expect(find.text('Retour au direct'), findsNothing, reason: 'direct relancé');
+    expect(find.byTooltip('Retour au direct'), findsNothing, reason: 'direct relancé');
     // Comme Tender : depuis le direct, faire défiler la frise sous le curseur fixe revoit l'instant atteint,
     // la remonter tout en haut revient au direct.
     await tester.dragFrom(strip.center, const Offset(0, -200));
     await settle(tester);
-    expect(find.text('Retour au direct'), findsOneWidget, reason: 'revue à l\'instant sous le curseur');
+    expect(find.byTooltip('Retour au direct'), findsOneWidget, reason: 'revue à l\'instant sous le curseur');
     await tester.dragFrom(strip.center, const Offset(0, 3000));
     await settle(tester);
-    expect(find.text('Retour au direct'), findsNothing, reason: 'remontée en haut : direct');
+    expect(find.byTooltip('Retour au direct'), findsNothing, reason: 'remontée en haut : direct');
     // Toucher un événement de la liste le revoit, avec le jour et l'heure sur la vidéo.
     await tester.tap(find.text('Événements'));
     await settle(tester);
     await tester.tap(find.widgetWithText(ListTile, 'personne').first);
     await settle(tester);
-    expect(find.text('Retour au direct'), findsOneWidget);
+    expect(find.byTooltip('Retour au direct'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp("^Aujourd'hui · ")), findsOneWidget);
     // En revue, faire défiler la frise (vers le passé) déplace la lecture à l'instant du milieu.
     String stamp() => tester.getSemantics(find.bySemanticsLabel(RegExp("^Aujourd'hui · "))).label;
@@ -705,7 +705,7 @@ void main() {
     await tester.dragFrom(tester.getCenter(find.byType(SingleChildScrollView).last), const Offset(0, -300));
     await settle(tester);
     expect(stamp(), isNot(played));
-    expect(find.text('Retour au direct'), findsOneWidget);
+    expect(find.byTooltip('Retour au direct'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

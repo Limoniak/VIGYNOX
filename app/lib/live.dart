@@ -632,36 +632,19 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     final video = _video;
     final at = _replayAt;
     final Widget player = at != null
-        ? Stack(
-            fit: StackFit.expand,
-            children: [
-              VodPlayer(
-                key: ValueKey(at),
-                url: reviewClipUrl(
-                  serverId: widget.server.id,
-                  camera: widget.camera.name,
-                  startTime: at,
-                  endTime: _replayEnd,
-                ),
-                startTime: at - clipPadding,
-                seek: _seek,
-                onTime: (t) {
-                  if (!_disposed) _replayTime.value = t;
-                },
-              ),
-              Positioned(
-                left: 12,
-                // Paysage : la vidéo commence sous la barre du haut (transparente).
-                top:
-                    (MediaQuery.orientationOf(context) == Orientation.portrait ? 12 : kToolbarHeight + 8) +
-                    36, // sous l'heure
-                child: FilledButton.icon(
-                  onPressed: _backToLive,
-                  icon: const Icon(Icons.sensors),
-                  label: const Text('Retour au direct'),
-                ),
-              ),
-            ],
+        ? VodPlayer(
+            key: ValueKey(at),
+            url: reviewClipUrl(
+              serverId: widget.server.id,
+              camera: widget.camera.name,
+              startTime: at,
+              endTime: _replayEnd,
+            ),
+            startTime: at - clipPadding,
+            seek: _seek,
+            onTime: (t) {
+              if (!_disposed) _replayTime.value = t;
+            },
           )
         : switch (_mode) {
             _Mode.webrtc => ZoomView(child: RTCVideoView(_renderer)),
@@ -851,7 +834,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       final when = at == null || t == null
           ? 'Direct'
           : '${dayLabel(localTime(t), DateTime.now())} · ${wallClock(localTime(t))}';
-      return Semantics(
+      final stamp = Semantics(
         label: labels.isEmpty ? when : '$when, ${labels.map((l) => labelName(label: l)).join(', ')}',
         child: ExcludeSemantics(
           child: Row(
@@ -874,6 +857,42 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             ],
           ),
         ),
+      );
+      if (at == null) return stamp;
+      // En revue : petite pastille pour revenir au direct, à côté de l'heure (sans masquer la vidéo).
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          stamp,
+          // Zone de toucher plus grande que la pastille (48 px environ), sans agrandir ce qu'on voit.
+          Tooltip(
+            message: 'Retour au direct',
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _backToLive,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: Colors.redAccent, borderRadius: BorderRadius.circular(8)),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.sensors, size: 14, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text('Direct', style: TextStyle(color: Colors.white, fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       );
     },
   );
