@@ -41,6 +41,8 @@ class _LiveScreenState extends State<LiveScreen> {
   int _tick = 0;
   int _beats = 0;
   Map<String, List<String>> _active = {}; // objets en mouvement par caméra
+  Map<String, CameraHealth> _health = {}; // état de chaque caméra (désactivée, sans image)
+  bool _unreachable = false; // serveur injoignable : la grille garde les dernières images
   late final Timer _timer = Timer.periodic(_refresh, (_) async {
     final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!widget.visible || !foreground || !mounted) return;
@@ -55,6 +57,17 @@ class _LiveScreenState extends State<LiveScreen> {
   Future<void> _loadActivity() async {
     final s = widget.server;
     if (s == null) return;
+    try {
+      final h = await serverHealth(serverId: s.id);
+      if (mounted && widget.server?.id == s.id) {
+        setState(() {
+          _health = {for (final c in h.cameras) c.name: c};
+          _unreachable = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && widget.server?.id == s.id) setState(() => _unreachable = true);
+    }
     try {
       final list = await activeObjects(serverId: s.id);
       if (mounted && widget.server?.id == s.id) setState(() => _active = {for (final a in list) a.camera: a.labels});
@@ -88,6 +101,8 @@ class _LiveScreenState extends State<LiveScreen> {
     _cameras = s == null ? null : listCameras(serverId: s.id);
     _groups = [];
     _active = {};
+    _health = {};
+    _unreachable = false;
     _group = s == null ? null : uiPrefs['group/${s.id}'];
     if (s == null) return;
     _loadActivity();
@@ -103,10 +118,19 @@ class _LiveScreenState extends State<LiveScreen> {
   @override
   Widget build(BuildContext context) {
     final server = widget.server;
+    // Téléphone : une ou deux caméras par ligne au choix ; tablette : autant que la largeur le permet.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final twoColumns = uiPrefs['gridColumns'] == '2';
     return Scaffold(
       appBar: AppBar(
         title: widget.title,
         actions: [
+          if (server != null && narrow)
+            IconButton(
+              tooltip: twoColumns ? 'Une caméra par ligne' : 'Deux caméras par ligne',
+              icon: Icon(twoColumns ? Icons.view_agenda_outlined : Icons.grid_view),
+              onPressed: () => setState(() => savePref('gridColumns', twoColumns ? null : '2')),
+            ),
           if (server != null)
             IconButton(
               tooltip: 'Groupes de caméras',
@@ -150,11 +174,11 @@ class _LiveScreenState extends State<LiveScreen> {
                       )
                     : GridView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 520,
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: narrow && twoColumns ? MediaQuery.sizeOf(context).width / 2 - 16 : 520,
                           childAspectRatio: 16 / 9,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
+                          mainAxisSpacing: narrow && twoColumns ? 8 : 12,
+                          crossAxisSpacing: narrow && twoColumns ? 8 : 12,
                         ),
                         itemCount: cams.length,
                         itemBuilder: (context, i) => _CameraTile(
@@ -163,10 +187,18 @@ class _LiveScreenState extends State<LiveScreen> {
                           cameras: cams,
                           tick: _tick,
                           active: _active[cams[i].name] ?? const [],
+                          health: _health[cams[i].name],
+                          compact: narrow && twoColumns,
                         ),
                       );
                 return Column(
                   children: [
+                    if (_unreachable)
+                      MaterialBanner(
+                        leading: const Icon(Icons.cloud_off_outlined),
+                        content: const Text('Serveur injoignable : dernières images connues.'),
+                        actions: [TextButton(onPressed: _loadActivity, child: const Text('Réessayer'))],
+                      ),
                     if (_groups.isNotEmpty)
                       SizedBox(
                         height: 48,
@@ -210,12 +242,16 @@ class _CameraTile extends StatefulWidget {
     required this.cameras,
     required this.tick,
     required this.active,
+    this.health,
+    this.compact = false,
   });
   final ServerView server;
   final CameraView camera;
   final List<CameraView> cameras;
   final int tick;
   final List<String> active;
+  final CameraHealth? health;
+  final bool compact; // deux colonnes sur téléphone : textes plus petits
 
   @override
   State<_CameraTile> createState() => _CameraTileState();
@@ -223,10 +259,12 @@ class _CameraTile extends StatefulWidget {
 
 class _CameraTileState extends State<_CameraTile> {
   NetworkImage? _image;
+  NetworkImage? _good; // dernière image affichée : reste visible si la suivante échoue
 
   @override
   void dispose() {
     _image?.evict();
+    if (_good != _image) _good?.evict();
     super.dispose();
   }
 
@@ -236,7 +274,7 @@ class _CameraTileState extends State<_CameraTile> {
     final base = snapshotUrl(serverId: widget.server.id, camera: widget.camera.name, height: 360);
     final url = '$base&t=${widget.tick}'; // nouvelle URL à chaque tick : contourne le cache
     if (_image?.url != url) {
-      _image?.evict(); // une seule image en mémoire par caméra
+      if (_image != _good) _image?.evict(); // au plus deux images en mémoire par caméra
       _image = NetworkImage(url);
     }
     return _image!;
@@ -245,10 +283,13 @@ class _CameraTileState extends State<_CameraTile> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final h = widget.health;
+    final status = h == null || h.online ? null : (h.disabled ? 'Désactivée' : 'Pas d\'image');
     return Semantics(
       button: true,
       label: [
         'Caméra ${widget.camera.name}',
+        ?status,
         if (widget.active.isNotEmpty) 'en ce moment : ${_active()}',
         'ouvrir le direct',
       ].join(', '),
@@ -269,24 +310,58 @@ class _CameraTileState extends State<_CameraTile> {
                 image: _current(),
                 fit: BoxFit.cover,
                 gaplessPlayback: true, // garde l'image précédente pendant le chargement
-                errorBuilder: (_, _, _) => Icon(Icons.videocam_off_outlined, color: colors.outline, size: 40),
+                frameBuilder: (context, child, frame, _) {
+                  if (frame != null && _good != _image) {
+                    if (_good != null) _good!.evict();
+                    _good = _image;
+                  }
+                  return child;
+                },
+                errorBuilder: (_, _, _) => _good == null
+                    ? Icon(Icons.videocam_off_outlined, color: colors.outline, size: 40)
+                    : Image(image: _good!, fit: BoxFit.cover),
               ),
+              if (status != null)
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      child: Text(
+                        status,
+                        style: TextStyle(color: Colors.white, fontSize: widget.compact ? 11 : 13),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
-                left: 12,
-                bottom: 12,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    child: Text(widget.camera.name, style: const TextStyle(color: Colors.white)),
+                left: widget.compact ? 6 : 12,
+                right: widget.compact ? 6 : 12,
+                bottom: widget.compact ? 6 : 12,
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
+                    child: Padding(
+                      padding: widget.compact
+                          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
+                          : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      child: Text(
+                        widget.camera.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white, fontSize: widget.compact ? 12 : null),
+                      ),
+                    ),
                   ),
                 ),
               ),
               if (widget.active.isNotEmpty)
                 Positioned(
-                  left: 56,
-                  right: 12,
-                  top: 12,
+                  left: status == null ? (widget.compact ? 6 : 56) : 96,
+                  right: widget.compact ? 6 : 12,
+                  top: widget.compact ? 6 : 12,
                   child: Align(
                     alignment: Alignment.topRight,
                     child: DecoratedBox(
@@ -297,14 +372,15 @@ class _CameraTileState extends State<_CameraTile> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(Icons.directions_run, size: 16, color: colors.onError),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                _active(),
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: colors.onError),
+                            if (!widget.compact) const SizedBox(width: 4),
+                            if (!widget.compact)
+                              Flexible(
+                                child: Text(
+                                  _active(),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: colors.onError),
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),

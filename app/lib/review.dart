@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'actions.dart';
 import 'motion.dart';
 import 'player.dart';
-import 'servers.dart' show describeError, NoServer;
+import 'servers.dart' show describeError, EmptyList, NoServer;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -464,7 +464,22 @@ class _ReviewScreenState extends State<ReviewScreen> {
     } else if (_loading) {
       footer = const Center(child: CircularProgressIndicator());
     } else if (_items.isEmpty) {
-      footer = const Center(child: Text('Rien à afficher.'));
+      final filtered = _camera != null || _label != null || _zone != null || _unreviewed || _day != null;
+      footer = EmptyList(
+        filtered
+            ? 'Aucune review avec ces filtres.'
+            : _severity == SeverityDto.alert
+            ? 'Aucune alerte pour le moment.'
+            : 'Aucune détection pour le moment.',
+        onClear: filtered
+            ? () {
+                _camera = _label = _zone = null;
+                _unreviewed = false;
+                _day = null;
+                _reset();
+              }
+            : null,
+      );
     } else {
       footer = const SizedBox.shrink();
     }

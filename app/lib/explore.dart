@@ -8,7 +8,7 @@ import 'classification.dart';
 import 'faces.dart';
 import 'player.dart';
 import 'review.dart';
-import 'servers.dart' show describeError, NoServer;
+import 'servers.dart' show describeError, EmptyList, NoServer;
 import 'src/rust/api/admin.dart';
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
@@ -33,6 +33,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
   DateTime? _day;
   List<CameraView> _cameras = [];
   int _generation = 0;
+  final _search = TextEditingController();
+
+  bool get _filtered => _camera != null || _label != null || _query.isNotEmpty || _day != null;
+
+  void _clearFilters() => _set(() {
+    _camera = _label = null;
+    _query = '';
+    _search.clear();
+    _day = null;
+  });
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -46,6 +62,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (widget.server?.id != old.server?.id) {
       _camera = _label = null;
       _query = '';
+      _search.clear();
       _day = null;
       _loadCameras();
     }
@@ -116,6 +133,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: SearchBar(
+                    controller: _search,
                     hintText: 'Rechercher (ex. « voiture rouge »)',
                     leading: const Icon(Icons.search),
                     onSubmitted: (q) => _set(() => _query = q.trim()),
@@ -124,7 +142,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         IconButton(
                           tooltip: 'Effacer la recherche',
                           icon: const Icon(Icons.close),
-                          onPressed: () => _set(() => _query = ''),
+                          onPressed: () => _set(() {
+                            _query = '';
+                            _search.clear();
+                          }),
                         ),
                     ],
                   ),
@@ -174,6 +195,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   child: EventGrid(
                     key: ValueKey('${server.id}/$_generation'),
                     server: server,
+                    onClearFilters: _filtered ? _clearFilters : null,
                     load: (before) => _query.isNotEmpty
                         ? (before == null
                               ? searchEvents(serverId: server.id, query: _query, limit: 50)
@@ -218,8 +240,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
 /// Grille d'objets suivis chargée page par page. `load(before)` : page plus ancienne que `before`.
 class EventGrid extends StatefulWidget {
-  const EventGrid({super.key, required this.server, required this.load});
+  const EventGrid({super.key, required this.server, required this.load, this.onClearFilters});
   final ServerView server;
+
+  /// Filtres actifs : la liste vide le dit et propose de les effacer.
+  final VoidCallback? onClearFilters;
   final Future<List<EventView>> Function(double? before) load;
 
   @override
@@ -279,7 +304,10 @@ class _EventGridState extends State<EventGrid> {
     } else if (_loading) {
       footer = const Center(child: CircularProgressIndicator());
     } else if (_items.isEmpty) {
-      footer = const Center(child: Text('Rien à afficher.'));
+      footer = EmptyList(
+        widget.onClearFilters == null ? 'Aucun objet suivi pour le moment.' : 'Aucun objet avec ces filtres.',
+        onClear: widget.onClearFilters,
+      );
     } else {
       footer = const SizedBox.shrink();
     }

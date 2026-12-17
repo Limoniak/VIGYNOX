@@ -357,6 +357,21 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('porte, en ce moment : personne')), findsOneWidget);
     // Badge : 3 alertes dont 1 vue.
     expect(find.text('2'), findsOneWidget);
+    // État de la caméra d'après les statistiques : cour ne reçoit plus d'image.
+    expect(find.text('Pas d\'image'), findsOneWidget);
+    // Deux caméras par ligne, puis retour à une.
+    final oneColumn = tester.getSize(find.text('porte').first);
+    await tester.tap(find.byTooltip('Deux caméras par ligne'));
+    await settle(tester);
+    expect(find.byTooltip('Une caméra par ligne'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('cour')).dy,
+      tester.getTopLeft(find.text('porte').first).dy,
+      reason: 'même ligne',
+    );
+    await tester.tap(find.byTooltip('Une caméra par ligne'));
+    await settle(tester);
+    expect(tester.getSize(find.text('porte').first), oneColumn);
 
     await tester.tap(find.text('Review').last);
     await settle(tester);

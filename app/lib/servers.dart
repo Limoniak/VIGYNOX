@@ -39,6 +39,31 @@ String describeError(Object e) {
 final serversChanged = ValueNotifier<int>(0);
 
 /// Aucun serveur encore : accueil du premier lancement, avec l'ajout à portée de main.
+/// Liste vide : la raison, et « Effacer les filtres » quand des filtres la vident.
+class EmptyList extends StatelessWidget {
+  const EmptyList(this.message, {super.key, this.onClear});
+  final String message;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 32),
+    child: Column(
+      children: [
+        Text(message, textAlign: TextAlign.center),
+        if (onClear != null) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: onClear,
+            icon: const Icon(Icons.filter_alt_off),
+            label: const Text('Effacer les filtres'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
 class NoServer extends StatelessWidget {
   const NoServer({super.key});
 

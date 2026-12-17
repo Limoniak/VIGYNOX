@@ -41,3 +41,35 @@ ne sont vérifiables que sur un vrai appareil.
 - [x] Écran de démarrage : fond blanc fixe, donc un flash blanc en thème sombre. Suivre le thème.
 - [x] Nettoyer le commentaire « TODO » du gabarit Flutter dans `build.gradle.kts` (l'identifiant de l'app est déjà le bon).
 - [x] Barre du haut du direct surchargée (nom de la caméra tronqué en « entr… ») : Image dans l'image et le choix du flux passent dans le menu, l'indication MP4 rejoint la pastille de la vidéo.
+
+---
+
+# Audit 2 : ergonomie et fonctionnalités (après essai sur téléphone)
+
+Méthode : relecture des 25 écrans (code), captures téléphone et tablette, comparaison avec l'interface de Frigate et avec Tender. Classé par priorité dans chaque section.
+
+## a) Bugs
+
+- [x] Grille du direct hors ligne : vignettes vides avec une simple icône barrée. Corrigé : bandeau « Serveur injoignable » avec Réessayer, dernière image connue gardée, pastille « Pas d'image » ou « Désactivée » d'après les statistiques de Frigate.
+
+## b) Fonctionnalités manquantes
+
+- [x] Grille du direct sur téléphone : une seule colonne, imposée. Avec 6 caméras ou plus, il faut beaucoup défiler. Choix 1 ou 2 colonnes.
+- [ ] Ordre et masquage des caméras dans la grille (réglage local) : aujourd'hui l'ordre de Frigate, impossible de cacher une caméra.
+- [ ] Appui long sur une vignette : actions rapides (réglages de la caméra, silence 1 h, enregistrements) sans ouvrir le direct.
+- [ ] Changer de caméra en glissant vers la gauche ou la droite sur la vidéo du direct (le bandeau de miniatures oblige à viser).
+- [ ] Réglages de l'app : thème clair, sombre ou système ; onglet ouvert au démarrage ; son du direct activé par défaut ou non ; colonnes de la grille.
+- [ ] Birdseye (vue combinée de Frigate) dans la grille quand elle est activée et diffusée. À vérifier : nom du flux go2rtc côté Frigate.
+- [ ] Noms d'affichage des caméras (`friendly_name`) quand Frigate en fournit. À vérifier selon la version de Frigate.
+- [ ] Décision de l'utilisateur : vidéo en direct dans la grille au lieu d'images rafraîchies toutes les 10 s (consomme beaucoup plus de données).
+
+## c) Ergonomie et flux utilisateur
+
+- [x] Explore : « Effacer la recherche » relançait la liste mais laissait l'ancien texte dans le champ.
+- [x] Review et Explore vides : « Rien à afficher. » sans raison. Dire si des filtres sont actifs et proposer « Effacer les filtres ».
+- [x] Vignettes du direct : caméra figée indiscernable. Corrigé par la pastille « Pas d'image » (Frigate ne reçoit plus d'images de la caméra), plus fiable qu'un âge d'image.
+- [ ] Retour haptique sur les actions qui écrivent dans Frigate (marquer vu, enregistrer, bascules), pour sentir que c'est pris en compte.
+
+## d) Design
+
+- [x] Bande noire au-dessus de la vidéo des caméras très larges (Reolink Duo) : jugée normale par l'utilisateur, on garde le cadre 16/9.
