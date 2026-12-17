@@ -817,6 +817,56 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Grille : appui long, masquer puis annuler, organiser, glisser entre caméras', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    expect(find.text('cour'), findsOneWidget);
+
+    await tester.longPress(find.text('cour'));
+    await settle(tester);
+    await tester.tap(find.text('Masquer de la grille'));
+    await settle(tester);
+    expect(find.text('cour'), findsNothing, reason: 'masquée');
+    await tester.tap(find.text('Annuler'));
+    await settle(tester);
+    expect(find.text('cour'), findsOneWidget, reason: 'annulé');
+
+    // Organiser : porte avant cour, puis cour masquée.
+    final before = tester.getTopLeft(find.text('cour')).dy < tester.getTopLeft(find.text('porte').first).dy;
+    await tester.tap(find.byTooltip('Organiser la grille'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'cour'));
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('cour'), findsNothing);
+    await tester.tap(find.byTooltip('Organiser la grille'));
+    await settle(tester);
+    await tester.tap(find.text('Ordre de Frigate'));
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('cour'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('cour')).dy < tester.getTopLeft(find.text('porte').first).dy, before);
+
+    // Direct : glisser vers la gauche passe à la caméra suivante.
+    await tester.tap(find.text('cour'));
+    await settle(tester);
+    expect(find.descendant(of: find.byTooltip('Changer de caméra'), matching: find.text('cour')), findsOneWidget);
+    await tester.flingFrom(const Offset(300, 250), const Offset(-250, 0), 1000);
+    await settle(tester);
+    expect(
+      find.descendant(of: find.byTooltip('Changer de caméra'), matching: find.text('porte')),
+      findsOneWidget,
+      reason: 'caméra suivante',
+    );
+    tester.takeException(); // plugin WebRTC absent en test : exception attendue
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Clip de review en paysage : barre gardée sur tablette, plein écran sur téléphone', (tester) async {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);

@@ -55,9 +55,9 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 ## b) Fonctionnalités manquantes
 
 - [x] Grille du direct sur téléphone : une seule colonne, imposée. Avec 6 caméras ou plus, il faut beaucoup défiler. Choix 1 ou 2 colonnes.
-- [ ] Ordre et masquage des caméras dans la grille (réglage local) : aujourd'hui l'ordre de Frigate, impossible de cacher une caméra.
-- [ ] Appui long sur une vignette : actions rapides (réglages de la caméra, silence 1 h, enregistrements) sans ouvrir le direct.
-- [ ] Changer de caméra en glissant vers la gauche ou la droite sur la vidéo du direct (le bandeau de miniatures oblige à viser).
+- [x] Ordre et masquage des caméras dans la grille (réglage local) : aujourd'hui l'ordre de Frigate, impossible de cacher une caméra.
+- [x] Appui long sur une vignette : actions rapides (réglages de la caméra, silence 1 h, enregistrements) sans ouvrir le direct.
+- [x] Changer de caméra en glissant vers la gauche ou la droite sur la vidéo du direct (le bandeau de miniatures oblige à viser).
 - [ ] Réglages de l'app : thème clair, sombre ou système ; onglet ouvert au démarrage ; son du direct activé par défaut ou non ; colonnes de la grille.
 - [ ] Birdseye (vue combinée de Frigate) dans la grille quand elle est activée et diffusée. À vérifier : nom du flux go2rtc côté Frigate.
 - [ ] Noms d'affichage des caméras (`friendly_name`) quand Frigate en fournit. À vérifier selon la version de Frigate.

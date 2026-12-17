@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -15,7 +16,7 @@ import 'recordings.dart';
 import 'live_panel.dart';
 import 'review.dart' show dayLabel, localTime;
 import 'timeline.dart' show labelIcon;
-import 'servers.dart' show describeError, platform, savePref, uiPrefs, NoServer;
+import 'servers.dart' show describeError, platform, savePref, uiPrefs, EmptyList, NoServer;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -133,6 +134,12 @@ class _LiveScreenState extends State<LiveScreen> {
             ),
           if (server != null)
             IconButton(
+              tooltip: 'Organiser la grille',
+              icon: const Icon(Icons.swap_vert),
+              onPressed: () async => _arrange(server, await _cameras ?? []),
+            ),
+          if (server != null)
+            IconButton(
               tooltip: 'Groupes de caméras',
               icon: const Icon(Icons.dashboard_customize_outlined),
               onPressed: () async {
@@ -162,14 +169,17 @@ class _LiveScreenState extends State<LiveScreen> {
                 final all = snap.data;
                 if (all == null) return const Center(child: CircularProgressIndicator());
                 final members = _groups.where((g) => g.name == _group).firstOrNull?.cameras;
-                final cams = members == null ? all : all.where((c) => members.contains(c.name)).toList();
+                final cams = arrange(server.id, members == null ? all : all.where((c) => members.contains(c.name)));
+                final hiddenAll = cams.isEmpty && all.isNotEmpty && members == null;
                 final grid = cams.isEmpty
                     ? ListView(
-                        children: const [
-                          Padding(
-                            padding: EdgeInsets.all(48),
-                            child: Center(child: Text('Aucune caméra active.')),
-                          ),
+                        children: [
+                          hiddenAll
+                              ? EmptyList('Toutes les caméras sont masquées.', onClear: () => _arrange(server, all))
+                              : const Padding(
+                                  padding: EdgeInsets.all(48),
+                                  child: Center(child: Text('Aucune caméra active.')),
+                                ),
                         ],
                       )
                     : GridView.builder(
@@ -189,6 +199,7 @@ class _LiveScreenState extends State<LiveScreen> {
                           active: _active[cams[i].name] ?? const [],
                           health: _health[cams[i].name],
                           compact: narrow && twoColumns,
+                          onLongPress: () => _quickActions(server, cams[i], all),
                         ),
                       );
                 return Column(
@@ -221,6 +232,84 @@ class _LiveScreenState extends State<LiveScreen> {
     );
   }
 
+  Future<void> _arrange(ServerView server, List<CameraView> all) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ArrangeCameras(server: server, cameras: all),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// Appui long sur une vignette : actions courantes sans ouvrir le direct.
+  Future<void> _quickActions(ServerView server, CameraView camera, List<CameraView> all) async {
+    final choice = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(camera.name, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (final (i, icon, label) in [
+              (0, Icons.tune, 'Réglages caméra'),
+              (1, Icons.history, 'Enregistrements'),
+              (2, Icons.download_outlined, 'Enregistrer une capture'),
+              (3, Icons.notifications_paused_outlined, 'Silence des alertes 1 h'),
+              (4, Icons.visibility_off_outlined, 'Masquer de la grille'),
+              (5, Icons.swap_vert, 'Organiser la grille'),
+            ])
+              ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(context, i)),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    switch (choice) {
+      case 0:
+        await showCameraSwitches(context, server, camera);
+      case 1:
+        await Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => RecordingsScreen(server: server, camera: camera),
+          ),
+        );
+      case 2:
+        await shareMedia(
+          context,
+          mediaFileUrl(serverId: server.id, kind: 'latest', id: camera.name),
+          '${camera.name}-${DateTime.now().millisecondsSinceEpoch ~/ 1000}.jpg',
+          'image/jpeg',
+          save: true,
+        );
+      case 3:
+        await runAction(
+          context,
+          () => silenceCamera(serverId: server.id, camera: camera.name, minutes: 60),
+          'Pas d\'alerte de ${camera.name} pendant 1 h (annulable dans Serveurs)',
+        );
+      case 4:
+        setState(() => savePref('hidden/${server.id}', {...prefList('hidden/${server.id}'), camera.name}.join('\n')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${camera.name} masquée'),
+            action: SnackBarAction(
+              label: 'Annuler',
+              onPressed: () => setState(
+                () => savePref(
+                  'hidden/${server.id}',
+                  prefList('hidden/${server.id}').where((n) => n != camera.name).join('\n'),
+                ),
+              ),
+            ),
+          ),
+        );
+      case 5:
+        await _arrange(server, all);
+    }
+  }
+
   Widget _groupChip(String label, String? group, String? icon) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: ChoiceChip(
@@ -244,6 +333,7 @@ class _CameraTile extends StatefulWidget {
     required this.active,
     this.health,
     this.compact = false,
+    this.onLongPress,
   });
   final ServerView server;
   final CameraView camera;
@@ -252,6 +342,7 @@ class _CameraTile extends StatefulWidget {
   final List<String> active;
   final CameraHealth? health;
   final bool compact; // deux colonnes sur téléphone : textes plus petits
+  final VoidCallback? onLongPress;
 
   @override
   State<_CameraTile> createState() => _CameraTileState();
@@ -298,6 +389,7 @@ class _CameraTileState extends State<_CameraTile> {
         borderRadius: BorderRadius.circular(24),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          onLongPress: widget.onLongPress,
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => LivePlayerScreen(server: widget.server, camera: widget.camera, cameras: widget.cameras),
@@ -809,6 +901,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final video = _video;
+    final swipe = widget.cameras.length > 1 ? _swipeCamera : null;
     final at = _replayAt;
     final Widget player = at != null
         ? VodPlayer(
@@ -826,23 +919,27 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             },
           )
         : switch (_mode) {
-            _Mode.webrtc => ZoomView(child: RTCVideoView(_renderer)),
+            _Mode.webrtc => ZoomView(onSwipe: swipe, child: RTCVideoView(_renderer)),
             _Mode.mp4 when video != null => ZoomView(
+              onSwipe: swipe,
               child: Center(
                 child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
               ),
             ),
-            _Mode.failed => Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_error ?? 'Flux indisponible', style: const TextStyle(color: Colors.white)),
-                  const SizedBox(height: 12),
-                  FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
-                ],
+            _Mode.failed => _swipeArea(
+              swipe,
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_error ?? 'Flux indisponible', style: const TextStyle(color: Colors.white)),
+                    const SizedBox(height: 12),
+                    FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
+                  ],
+                ),
               ),
             ),
-            _ => const Center(child: CircularProgressIndicator()),
+            _ => _swipeArea(swipe, const Center(child: CircularProgressIndicator())),
           };
     return ValueListenableBuilder(
       valueListenable: pipMode,
@@ -987,6 +1084,26 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       extendBodyBehindAppBar: true,
       body: SafeArea(child: _body(player)),
     );
+  }
+
+  /// Sans vidéo (connexion, panne) : glisser change aussi de caméra.
+  Widget _swipeArea(void Function(int)? swipe, Widget child) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onHorizontalDragEnd: swipe == null
+        ? null
+        : (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v.abs() > 300) swipe(v < 0 ? 1 : -1);
+          },
+    child: child,
+  );
+
+  /// Glisser sur la vidéo : caméra suivante ou précédente de la grille.
+  void _swipeCamera(int direction) {
+    final cams = widget.cameras;
+    final i = cams.indexWhere((c) => c.name == widget.camera.name);
+    if (cams.length < 2 || i < 0) return;
+    _switchTo(cams[(i + direction) % cams.length]);
   }
 
   void _switchTo(CameraView c) => Navigator.of(context).pushReplacement(
@@ -1199,4 +1316,100 @@ bool sdpHasAudio(String sdp) {
     return true;
   }
   return false;
+}
+
+List<String> prefList(String key) => (uiPrefs[key] ?? '').split('\n').where((n) => n.isNotEmpty).toList();
+
+/// Caméras dans l'ordre choisi par l'utilisateur (les nouvelles à la fin, dans l'ordre de Frigate), sans les masquées.
+List<CameraView> arrange(PlatformInt64 serverId, Iterable<CameraView> cameras) {
+  final order = prefList('order/$serverId');
+  final hidden = prefList('hidden/$serverId').toSet();
+  final list = cameras.where((c) => !hidden.contains(c.name)).toList();
+  int rank(CameraView c) {
+    final i = order.indexOf(c.name);
+    return i < 0 ? order.length + list.indexOf(c) : i;
+  }
+
+  final ranks = {for (final c in list) c.name: rank(c)};
+  return list..sort((a, b) => ranks[a.name]!.compareTo(ranks[b.name]!));
+}
+
+/// Ordre et visibilité des caméras de la grille, gardés sur le téléphone.
+class ArrangeCameras extends StatefulWidget {
+  const ArrangeCameras({super.key, required this.server, required this.cameras});
+  final ServerView server;
+  final List<CameraView> cameras;
+
+  @override
+  State<ArrangeCameras> createState() => _ArrangeCamerasState();
+}
+
+class _ArrangeCamerasState extends State<ArrangeCameras> {
+  late final String _orderKey = 'order/${widget.server.id}', _hiddenKey = 'hidden/${widget.server.id}';
+  late List<String> _names;
+  late Set<String> _hidden;
+
+  @override
+  void initState() {
+    super.initState();
+    final hidden = prefList(_hiddenKey).toSet();
+    // Ordre courant, masquées comprises (« arrange » les retire : on les remet à leur place d'origine).
+    final order = prefList(_orderKey);
+    _names = widget.cameras.map((c) => c.name).toList()
+      ..sort((a, b) {
+        int r(String n) =>
+            order.contains(n) ? order.indexOf(n) : order.length + widget.cameras.indexWhere((c) => c.name == n);
+        return r(a).compareTo(r(b));
+      });
+    _hidden = hidden.intersection(_names.toSet());
+  }
+
+  void _save() {
+    savePref(_orderKey, _names.join('\n'));
+    savePref(_hiddenKey, _hidden.isEmpty ? null : _hidden.join('\n'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Organiser la grille'),
+        actions: [
+          TextButton(
+            onPressed: () => setState(() {
+              _names = widget.cameras.map((c) => c.name).toList();
+              _hidden.clear();
+              savePref(_orderKey, null);
+              savePref(_hiddenKey, null);
+            }),
+            child: const Text('Ordre de Frigate'),
+          ),
+        ],
+      ),
+      body: ReorderableListView(
+        header: const Padding(
+          padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Text('Glissez une caméra pour la déplacer. Décochez-la pour la masquer de la grille.'),
+        ),
+        onReorderItem: (from, to) => setState(() {
+          _names.insert(to, _names.removeAt(from));
+          _save();
+        }),
+        children: [
+          for (final n in _names)
+            CheckboxListTile(
+              key: ValueKey(n),
+              value: !_hidden.contains(n),
+              title: Text(n),
+              secondary: const Icon(Icons.drag_handle),
+              controlAffinity: ListTileControlAffinity.leading,
+              onChanged: (v) => setState(() {
+                v == true ? _hidden.remove(n) : _hidden.add(n);
+                _save();
+              }),
+            ),
+        ],
+      ),
+    );
+  }
 }

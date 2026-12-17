@@ -392,9 +392,12 @@ bool videoFullscreen(BuildContext context) =>
 /// Zoom d'une vidéo : pincer, double toucher pour zoomer ×3 sur le point touché (ou revenir),
 /// bouton pour revenir à la vue entière. `onSideDoubleTap` peut prendre le double toucher (vrai = traité).
 class ZoomView extends StatefulWidget {
-  const ZoomView({super.key, required this.child, this.onSideDoubleTap});
+  const ZoomView({super.key, required this.child, this.onSideDoubleTap, this.onSwipe});
   final Widget child;
   final bool Function(double x)? onSideDoubleTap;
+
+  /// Glissement horizontal d'un doigt sans zoom : 1 vers la gauche (suivant), -1 vers la droite.
+  final void Function(int direction)? onSwipe;
 
   @override
   State<ZoomView> createState() => _ZoomViewState();
@@ -403,6 +406,8 @@ class ZoomView extends StatefulWidget {
 class _ZoomViewState extends State<ZoomView> {
   final _zoom = TransformationController();
   Offset _tapAt = Offset.zero;
+  Offset _swipe = Offset.zero;
+  bool _oneFinger = true;
 
   bool get _zoomed => _zoom.value.getMaxScaleOnAxis() > 1.01;
 
@@ -436,7 +441,25 @@ class _ZoomViewState extends State<ZoomView> {
         GestureDetector(
           onDoubleTapDown: (d) => _tapAt = d.localPosition,
           onDoubleTap: _doubleTap,
-          child: InteractiveViewer(transformationController: _zoom, maxScale: 8, child: widget.child),
+          child: InteractiveViewer(
+            transformationController: _zoom,
+            maxScale: 8,
+            onInteractionStart: (d) {
+              _swipe = Offset.zero;
+              _oneFinger = d.pointerCount == 1;
+            },
+            onInteractionUpdate: (d) {
+              _swipe += d.focalPointDelta;
+              if (d.pointerCount > 1) _oneFinger = false;
+            },
+            onInteractionEnd: (_) {
+              final dx = _swipe.dx;
+              if (widget.onSwipe != null && _oneFinger && !_zoomed && dx.abs() > 80 && dx.abs() > 2 * _swipe.dy.abs()) {
+                widget.onSwipe!(dx < 0 ? 1 : -1);
+              }
+            },
+            child: widget.child,
+          ),
         ),
         if (_zoomed)
           Positioned(
