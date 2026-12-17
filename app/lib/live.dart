@@ -36,13 +36,29 @@ class _LiveScreenState extends State<LiveScreen> {
   String? _group; // groupe Frigate affiché, sinon toutes les caméras
   int _tick = 0;
   int _beats = 0;
+  Map<String, List<String>> _active = {}; // objets en mouvement par caméra
   late final Timer _timer = Timer.periodic(_refresh, (_) async {
     final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     if (!widget.visible || !foreground || !mounted) return;
     // Réseau facturé à l'usage : une image toutes les 30 s au lieu de 10.
     final metered = await platform.invokeMethod<bool>('metered') ?? false;
-    if (mounted && (!metered || ++_beats % 3 == 0)) setState(() => _tick++);
+    if (mounted && (!metered || ++_beats % 3 == 0)) {
+      setState(() => _tick++);
+      _loadActivity();
+    }
   });
+
+  Future<void> _loadActivity() async {
+    final s = widget.server;
+    if (s == null) return;
+    try {
+      final list = await activeObjects(serverId: s.id);
+      if (mounted && widget.server?.id == s.id) setState(() => _active = {for (final a in list) a.camera: a.labels});
+    } catch (_) {
+      // Sans état temps réel (proxy sans WebSocket…), la grille reste sans indicateur.
+      if (mounted && _active.isNotEmpty) setState(() => _active = {});
+    }
+  }
 
   @override
   void initState() {
@@ -67,8 +83,10 @@ class _LiveScreenState extends State<LiveScreen> {
     final s = widget.server;
     _cameras = s == null ? null : listCameras(serverId: s.id);
     _groups = [];
+    _active = {};
     _group = s == null ? null : uiPrefs['group/${s.id}'];
     if (s == null) return;
+    _loadActivity();
     cameraGroups(serverId: s.id).then((g) {
       if (!mounted || widget.server?.id != s.id) return;
       setState(() {
@@ -135,8 +153,13 @@ class _LiveScreenState extends State<LiveScreen> {
                           crossAxisSpacing: 12,
                         ),
                         itemCount: cams.length,
-                        itemBuilder: (context, i) =>
-                            _CameraTile(server: server, camera: cams[i], cameras: cams, tick: _tick),
+                        itemBuilder: (context, i) => _CameraTile(
+                          server: server,
+                          camera: cams[i],
+                          cameras: cams,
+                          tick: _tick,
+                          active: _active[cams[i].name] ?? const [],
+                        ),
                       );
                 return Column(
                   children: [
@@ -177,11 +200,18 @@ class _LiveScreenState extends State<LiveScreen> {
 }
 
 class _CameraTile extends StatefulWidget {
-  const _CameraTile({required this.server, required this.camera, required this.cameras, required this.tick});
+  const _CameraTile({
+    required this.server,
+    required this.camera,
+    required this.cameras,
+    required this.tick,
+    required this.active,
+  });
   final ServerView server;
   final CameraView camera;
   final List<CameraView> cameras;
   final int tick;
+  final List<String> active;
 
   @override
   State<_CameraTile> createState() => _CameraTileState();
@@ -211,7 +241,11 @@ class _CameraTileState extends State<_CameraTile> {
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
-      label: 'Caméra ${widget.camera.name}, ouvrir le direct',
+      label: [
+        'Caméra ${widget.camera.name}',
+        if (widget.active.isNotEmpty) 'en ce moment : ${widget.active.join(', ')}',
+        'ouvrir le direct',
+      ].join(', '),
       child: Material(
         color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(24),
@@ -242,6 +276,35 @@ class _CameraTileState extends State<_CameraTile> {
                   ),
                 ),
               ),
+              if (widget.active.isNotEmpty)
+                Positioned(
+                  left: 56,
+                  right: 12,
+                  top: 12,
+                  child: Align(
+                    alignment: Alignment.topRight,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: colors.error, borderRadius: BorderRadius.circular(100)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.directions_run, size: 16, color: colors.onError),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                widget.active.join(', '),
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: colors.onError),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

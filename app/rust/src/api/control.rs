@@ -26,6 +26,22 @@ pub async fn camera_switches(server_id: i64, camera: String) -> Result<Vec<Switc
     .await
 }
 
+/// Objets en mouvement d'une caméra, à l'instant.
+pub struct CameraActivity {
+    pub camera: String,
+    pub labels: Vec<String>,
+}
+
+/// Objets en mouvement de chaque caméra (seules celles qui en ont).
+pub async fn active_objects(server_id: i64) -> Result<Vec<CameraActivity>, CoreError> {
+    let core = core()?;
+    run(async move {
+        let activity = core.conn(server_id)?.camera_activity().await?;
+        Ok(ctl::active_labels(&activity).into_iter().map(|(camera, labels)| CameraActivity { camera, labels }).collect())
+    })
+    .await
+}
+
 pub async fn set_switch(server_id: i64, camera: String, command: String, enabled: bool) -> Result<(), CoreError> {
     let (topic, payload) = ctl::switch_command(&camera, &command, enabled)?;
     ws(server_id, topic, payload).await

@@ -150,6 +150,10 @@ Map<String, Object> frigateApi(double now) {
     'camera_activity': {
       'porte': {
         'config': {'enabled': true, 'detect': true, 'record': false, 'snapshots': true},
+        'objects': [
+          {'label': 'person', 'stationary': false},
+          {'label': 'car', 'stationary': true},
+        ],
       },
     },
     '/api/exports': [
@@ -316,6 +320,10 @@ void main() {
     expect(find.text('cour'), findsWidgets);
     expect(find.text('garage'), findsNothing);
     expect(find.text('exterieur'), findsOneWidget);
+    // Objets en mouvement : la personne, pas la voiture garée.
+    expect(find.text('person'), findsOneWidget);
+    expect(find.text('car'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('porte, en ce moment : person')), findsOneWidget);
     // Badge : 3 alertes dont 1 vue.
     expect(find.text('2'), findsOneWidget);
 

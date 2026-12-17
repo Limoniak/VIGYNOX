@@ -19,6 +19,10 @@ Future<List<SwitchView>> cameraSwitches({
   camera: camera,
 );
 
+/// Objets en mouvement de chaque caméra (seules celles qui en ont).
+Future<List<CameraActivity>> activeObjects({required PlatformInt64 serverId}) =>
+    RustLib.instance.api.crateApiControlActiveObjects(serverId: serverId);
+
 Future<void> setSwitch({
   required PlatformInt64 serverId,
   required String camera,
@@ -114,6 +118,25 @@ Future<void> deleteExports({
   serverId: serverId,
   ids: ids,
 );
+
+/// Objets en mouvement d'une caméra, à l'instant.
+class CameraActivity {
+  final String camera;
+  final List<String> labels;
+
+  const CameraActivity({required this.camera, required this.labels});
+
+  @override
+  int get hashCode => camera.hashCode ^ labels.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CameraActivity &&
+          runtimeType == other.runtimeType &&
+          camera == other.camera &&
+          labels == other.labels;
+}
 
 class PtzInfo {
   /// `pt`, `zoom`, `pt-r`, `zoom-r`, `zoom-a`, `pt-r-fov`, `focus`.

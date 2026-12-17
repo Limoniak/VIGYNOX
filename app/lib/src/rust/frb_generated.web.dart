@@ -56,6 +56,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_8(dynamic raw);
 
   @protected
+  CameraActivity dco_decode_camera_activity(dynamic raw);
+
+  @protected
   CameraActivityView dco_decode_camera_activity_view(dynamic raw);
 
   @protected
@@ -132,6 +135,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<CameraActivity> dco_decode_list_camera_activity(dynamic raw);
 
   @protected
   List<CameraCrop> dco_decode_list_camera_crop(dynamic raw);
@@ -377,6 +383,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
+  CameraActivity sse_decode_camera_activity(SseDeserializer deserializer);
+
+  @protected
   CameraActivityView sse_decode_camera_activity_view(
     SseDeserializer deserializer,
   );
@@ -457,6 +466,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<CameraActivity> sse_decode_list_camera_activity(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<CameraCrop> sse_decode_list_camera_crop(SseDeserializer deserializer);
@@ -741,6 +755,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_camera_activity(
+    CameraActivity self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_camera_activity_view(
     CameraActivityView self,
     SseSerializer serializer,
@@ -835,6 +855,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_camera_activity(
+    List<CameraActivity> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_camera_crop(

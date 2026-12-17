@@ -209,9 +209,49 @@ pub fn switch_states(activity: &serde_json::Map<String, serde_json::Value>, came
         .collect()
 }
 
+/// Objets en mouvement de chaque caméra (`camera_activity[camera].objects`), sans les immobiles,
+/// comme l'interface de Frigate. Libellés triés, sans doublon ni suffixe `-verified`.
+pub fn active_labels(activity: &serde_json::Map<String, serde_json::Value>) -> BTreeMap<String, Vec<String>> {
+    activity
+        .iter()
+        .map(|(camera, status)| {
+            let mut labels: Vec<String> = status
+                .get("objects")
+                .and_then(|o| o.as_array())
+                .into_iter()
+                .flatten()
+                .filter(|o| !o.get("stationary").and_then(|s| s.as_bool()).unwrap_or(false))
+                .filter_map(|o| o.get("label")?.as_str())
+                .map(|l| l.trim_end_matches("-verified").to_owned())
+                .collect();
+            labels.sort();
+            labels.dedup();
+            (camera.clone(), labels)
+        })
+        .filter(|(_, labels)| !labels.is_empty())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn active_labels_skip_stationary_objects() {
+        let activity = serde_json::json!({
+            "porte": {"objects": [
+                {"label": "person", "stationary": false},
+                {"label": "person-verified", "stationary": false},
+                {"label": "car", "stationary": true},
+                {"label": "dog"}
+            ]},
+            "cour": {"objects": [{"label": "car", "stationary": true}]},
+            "garage": {"config": {}}
+        });
+        let out = active_labels(activity.as_object().unwrap());
+        assert_eq!(out.len(), 1);
+        assert_eq!(out["porte"], ["dog", "person"]);
+    }
 
     #[test]
     fn switch_commands_are_validated() {
