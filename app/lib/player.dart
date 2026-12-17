@@ -27,12 +27,15 @@ String wallClock(DateTime t) => [t.hour, t.minute, t.second].map((v) => v.toStri
 /// - double toucher à gauche / à droite : −10 s / +10 s ; au milieu ou pincer : zoom ;
 /// - barre de lecture avec l'heure réelle si `startTime` est connu ; vitesse ; plein écran.
 class VodPlayer extends StatefulWidget {
-  const VodPlayer({super.key, required this.url, this.hls = true, this.startTime});
+  const VodPlayer({super.key, required this.url, this.hls = true, this.startTime, this.timeline});
   final String url;
   final bool hls;
 
   /// Heure Unix de la première image, pour afficher l'heure réelle.
   final double? startTime;
+
+  /// Frise sous la vidéo (en portrait, avec [startTime]) : reçoit l'heure lue et de quoi s'y déplacer.
+  final Widget Function(double now, void Function(double at) seek)? timeline;
 
   @override
   State<VodPlayer> createState() => _VodPlayerState();
@@ -151,6 +154,25 @@ class _VodPlayerState extends State<VodPlayer> {
       );
     }
     if (video == null || !video.value.isInitialized) return const Center(child: CircularProgressIndicator());
+    final start = widget.startTime, timeline = widget.timeline;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    if (start == null || timeline == null || !portrait || _fullscreen) return _view(video);
+    return Column(
+      children: [
+        Expanded(child: _view(video)),
+        ValueListenableBuilder(
+          valueListenable: video,
+          builder: (context, v, _) => timeline(
+            start + v.position.inMilliseconds / 1000,
+            (at) =>
+                video.seekTo(Duration(milliseconds: ((at - start) * 1000).round().clamp(0, v.duration.inMilliseconds))),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _view(VideoPlayerController video) {
     return LayoutBuilder(
       builder: (context, box) => GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -303,6 +325,7 @@ class VodScreen extends StatelessWidget {
     this.hls = true,
     this.startTime,
     this.actions = const [],
+    this.timeline,
   });
   final String title;
   final String subtitle;
@@ -310,6 +333,7 @@ class VodScreen extends StatelessWidget {
   final bool hls;
   final double? startTime;
   final List<Widget> actions;
+  final Widget Function(double now, void Function(double at) seek)? timeline;
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +353,7 @@ class VodScreen extends StatelessWidget {
               ),
             ),
       body: SafeArea(
-        child: VodPlayer(url: url, hls: hls, startTime: startTime),
+        child: VodPlayer(url: url, hls: hls, startTime: startTime, timeline: timeline),
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/main.dart';
+import 'package:frigate_mobile/recordings.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart';
@@ -679,6 +680,44 @@ void main() {
     await tester.tap(find.byTooltip('Review suivante'));
     await settle(tester);
     expect(find.text('Plus de review dans la liste chargée'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Enregistrements : chronologie du mouvement et des alertes, toucher pour se déplacer', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = (await tester.runAsync(listServers))!.firstWhere((s) => s.name == 'Maison');
+    final now = DateTime.now().millisecondsSinceEpoch / 1000;
+    double? seeked;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: HourTimeline(
+              server: server,
+              camera: 'porte',
+              from: now - 1800,
+              to: now,
+              now: now - 900,
+              onSeek: (t) => seeked = t,
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(tester);
+    expect(find.bySemanticsLabel('Chronologie : mouvement et événements'), findsOneWidget);
+    expect(find.textContaining('indisponible'), findsNothing, reason: 'mouvement et reviews lus');
+    expect(requests, contains('/api/review/activity/motion'));
+
+    // Toucher aux trois quarts de la frise : trois quarts de la demi-heure.
+    final box = tester.getRect(find.byType(CustomPaint).last);
+    await tester.tapAt(Offset(box.left + box.width * 0.75, box.center.dy));
+    await tester.pump();
+    expect(seeked, closeTo(now - 450, 5));
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());
