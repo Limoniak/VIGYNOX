@@ -1,7 +1,8 @@
 # frigate-mobile
 
-Client mobile **en lecture seule** pour Frigate NVR (0.18 / 0.19) : live, review, notifications locales, santé.
-Le téléphone n'envoie aucune commande à Frigate.
+Client mobile pour Frigate NVR (0.18 / 0.19) : live, review, explore, notifications locales, santé.
+Les écritures dans Frigate (marquer vu, bascules, exports, configuration…) passent par les droits du compte
+utilisé ; un compte viewer reste en lecture.
 
 ## Contenu
 
@@ -17,8 +18,7 @@ Le téléphone n'envoie aucune commande à Frigate.
 | Live | Dernière image de chaque caméra (toutes les 10 s, 30 s sur données mobiles), groupes de caméras Frigate (création, modification, suppression) ; choix du flux (principal, secondaire…) ; direct en WebRTC, repli MP4, zoom (pincer ou double toucher, jusqu'à ×8) ; enregistrements par jour et par heure ; réglages de la caméra (détection, enregistrement, captures, audio, alertes, suivi PTZ), commandes PTZ et presets, interphone ; vue debug (calques Frigate, objets suivis en direct) |
 | Review | Alertes et détections par jour ; badge des alertes non vues des dernières 24 h sur l'onglet ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones) ; marquer vu / non vu, tout marquer vu, exporter, supprimer ; vue Mouvement (image de chaque caméra au même instant, frise d'activité, lecture ×4 à ×16, mouvement suivant / précédent) et recherche de mouvement dans une zone |
 | Explore | Objets suivis par caméra, par objet et jusqu'à une date, parcours de l'objet (détecté, zones, immobile, sorti, avec l'image de chaque étape), recherche sémantique, objets semblables, clip, suppression, description IA (modifier, régénérer), sous-libellé ; exports Frigate (lecture, renommage, suppression, dossiers) ; visages (récents à trier, personnes, photo depuis le téléphone, renommer, déplacer, supprimer) ; classification (assistant de création de modèle d'état ou d'objet, images récentes, catégories, entraînement) ; chat avec l'IA de Frigate (accord demandé avant toute action) |
-| Santé | Redémarrage de Frigate (avec confirmation) ; éditeur du fichier de configuration YAML (validé par Frigate, enregistrer ou enregistrer et redémarrer) |
-| Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible ; courbes des 20 dernières minutes (processeur, mémoire, inférence) et place prise par chaque caméra (compte admin) |
+| Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible ; courbes des 20 dernières minutes (processeur, mémoire, inférence) et place prise par chaque caméra (compte admin) ; redémarrage de Frigate (avec confirmation) ; éditeur du fichier de configuration YAML (validé par Frigate, enregistrer ou enregistrer et redémarrer) |
 | Serveurs | Serveurs, état de la surveillance, notifications et leurs règles (mise en pause d'une règle sans la supprimer) ; verrou de l'app (empreinte, visage ou code) |
 
 Android :
@@ -131,9 +131,8 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Widget, tuile, image dans l'image, raccourcis du lanceur, actions « Marquer vue » et « Silence 1 h » : non testés sur un téléphone (pas d'émulateur ici).
 - Exclusion de l'optimisation de batterie : fenêtre système selon le constructeur.
 - Stockage par caméra (`/api/recordings/storage`) et badge des alertes non vues (`/api/review/summary`) : formats lus dans le code de Frigate.
-- Les écrans principaux sont couverts par des tests de fumée contre un faux Frigate (police ×1,3, téléphone et tablette) ; le lecteur vidéo et WebRTC ne le sont pas.
+- Les écrans principaux sont couverts par des tests de fumée contre un faux Frigate (police ×1,3, téléphone et tablette), lecteur en repli MP4 compris ; WebRTC ne l'est pas.
 - Tuile : Android peut refuser de lancer la surveillance depuis le volet ; l'app s'ouvre alors et la relance.
-- Dossiers d'exports : nom de la clé du dossier dans `/api/exports` (`export_case` ou `export_case_id`).
 - Groupes : suppression par valeur nulle dans `config_data`, renommage ; icônes Lucide proposées (`LuHouse`…).
 - Chat IA : réponses longues (délai de 3 min), demandes d'accord.
 - Jeton Pangolin faux ou révoqué : « Connexion SSO requise », aucune donnée (302 attendu).
@@ -147,7 +146,6 @@ Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » 
 - Alerte « caméra hors ligne » : `camera_fps` à 0 dans les `stats` du WebSocket, comme l'interface de Frigate ; jamais vue sur un vrai serveur.
 - Courbes de Santé : clés de `/api/stats/history` relues dans le code de Frigate, jamais vues sur un vrai serveur.
 - Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
-- Champ `date` des exports : nombre attendu ; une date texte n'est pas affichée.
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.
 - Bascules, PTZ et redémarrage sur un vrai Frigate (compte admin), et refus propre avec un compte viewer.
 - Vue Mouvement sur une journée chargée (fluidité des images à ×16) ; recherche de mouvement (Frigate 0.18+).
