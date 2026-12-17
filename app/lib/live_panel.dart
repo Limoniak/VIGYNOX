@@ -79,31 +79,47 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
           brightness: Brightness.dark,
         ),
       ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: SegmentedButton<int>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Événements')),
-                ButtonSegment(value: 1, label: Text('Chronologie')),
-                ButtonSegment(value: 2, label: Text('Détail')),
-              ],
-              selected: {_tab},
-              onSelectionChanged: (s) => setState(() => _tab = s.first),
+      // Texte clair sur le fond sombre du direct (le style hérité vient du thème de l'app).
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              // Colonne étroite (paysage) : icônes seules, le nom en info-bulle.
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final narrow = box.maxWidth < 380;
+                  ButtonSegment<int> tab(int v, IconData icon, String name) => ButtonSegment(
+                    value: v,
+                    tooltip: name,
+                    icon: narrow ? Icon(icon) : null,
+                    label: narrow ? null : Text(name, maxLines: 1, softWrap: false),
+                  );
+                  return SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    segments: [
+                      tab(0, Icons.view_list_outlined, 'Événements'),
+                      tab(1, Icons.timeline, 'Chronologie'),
+                      tab(2, Icons.info_outline, 'Détail'),
+                    ],
+                    selected: {_tab},
+                    onSelectionChanged: (s) => setState(() => _tab = s.first),
+                  );
+                },
+              ),
             ),
-          ),
-          _filters(),
-          Expanded(
-            // Tous les onglets restent montés : la frise lit les données des deux autres.
-            child: IndexedStack(
-              index: _tab,
-              sizing: StackFit.expand,
-              children: [_events(shown), timeline, _detail(shown)],
+            _filters(),
+            Expanded(
+              // Tous les onglets restent montés : la frise lit les données des deux autres.
+              child: IndexedStack(
+                index: _tab,
+                sizing: StackFit.expand,
+                children: [_events(shown), timeline, _detail(shown)],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

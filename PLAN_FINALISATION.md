@@ -1,0 +1,34 @@
+# Plan de finalisation
+
+Audit du 17 déc. 2026 : `flutter analyze`, `cargo clippy` et les tests sont propres. Le build release ne donne
+qu'un avertissement, venu du plugin flutter_webrtc. Toutes les images réseau ont un `errorBuilder`.
+Captures de tous les écrans (téléphone 412×915, tablette 1280×800) prises dans les tests, avec les vraies polices.
+
+Limite : pas d'émulateur ni de téléphone ici. Le WebRTC, la lecture vidéo et les fonctions Android natives
+ne sont vérifiables que sur un vrai appareil.
+
+## a) Bugs bloquants et erreurs de build ou d'exécution
+
+- [x] Les jours d'enregistrement ne se chargeaient jamais : le fuseau « Europe/Paris » encodé était refusé par le contrôle des chemins (corrigé dans c9d99db).
+- [x] Icône de l'app : c'est encore le logo Flutter par défaut. Il faut une icône adaptative (caméra), avec une version monochrome pour Android 13+.
+- [x] Texte presque illisible dans le panneau du direct : texte gris foncé sur fond noir (état vide de « Détail », liste). Le style de texte hérité vient du thème clair.
+- [x] Une même review renvoyée deux fois (alertes et détections) apparaît en double dans la liste et sur la frise : dédoublonner par identifiant.
+
+## b) Fonctionnalités incomplètes ou manquantes
+
+- [ ] Bouton « Enregistrer » du direct, comme Tender : créer un événement manuel dans Frigate (`POST /api/events/<caméra>/<objet>/create`), puis l'arrêter (`PUT /api/events/<id>/end`). Durée plafonnée par sécurité.
+- [ ] Bandeau des caméras sous le direct : les miniatures ne se rafraîchissent pas après l'ouverture.
+- [ ] Décision de l'utilisateur, à faire plus tard : clé de signature de release (la mécanique est prête, il manque la clé dans les secrets GitHub).
+- [ ] Bloqué (dépôt privé) : vérification des mises à jour dans l'app. Elle demanderait un jeton GitHub stocké sur le téléphone ; à revoir si les releases deviennent publiques.
+
+## c) Ergonomie et flux utilisateur
+
+- [ ] Premier lancement sans serveur : simple texte « Ajoutez un serveur dans l'onglet Serveurs ». Il faut un état vide avec une icône et un bouton qui ouvre l'ajout de serveur.
+- [ ] Panneau du direct, onglet Détail sans événement sous le curseur : proposer d'aller à l'événement précédent ou suivant plutôt qu'un texte seul.
+- [ ] Bouton « Enregistrer » : retour visible pendant l'enregistrement (pastille rouge, durée), et arrêt automatique en quittant l'écran.
+
+## d) Design et cohérence visuelle
+
+- [x] Onglets du direct en paysage et sur tablette : les libellés se coupent en deux (« Événement / s »). Passer en icônes avec info-bulle quand la colonne est étroite, et élargir la colonne sur tablette.
+- [x] Écran de démarrage : fond blanc fixe, donc un flash blanc en thème sombre. Suivre le thème.
+- [x] Nettoyer le commentaire « TODO » du gabarit Flutter dans `build.gradle.kts` (l'identifiant de l'app est déjà le bon).

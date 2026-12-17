@@ -180,10 +180,20 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
       // Alertes peintes par-dessus les détections.
       if (mounted && n == _loads) {
         setState(() {
-          _data = _Activity(track, [...detections, ...alerts]);
+          // Une review présente dans les deux listes n'est gardée qu'une fois (sa version alerte).
+          _data = _Activity(
+            track,
+            {
+              for (final r in [...detections, ...alerts]) r.id: r,
+            }.values.toList(),
+          );
           _error = null;
         });
-        w.onReviews?.call([...alerts, ...detections]..sort((a, b) => b.startTime.compareTo(a.startTime)));
+        // Une review n'apparaît qu'une fois, même si les deux listes la renvoient.
+        final unique = {
+          for (final r in [...detections, ...alerts]) r.id: r,
+        }.values.toList()..sort((a, b) => b.startTime.compareTo(a.startTime));
+        w.onReviews?.call(unique);
       }
     } on ParallelWaitError<
       (List<MotionPoint>?, List<ReviewView>?, List<ReviewView>?),

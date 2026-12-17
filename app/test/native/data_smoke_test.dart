@@ -652,7 +652,7 @@ void main() {
     await settle(tester);
     final side = tester.getRect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')));
     expect(side.left, greaterThan(550), reason: 'à droite');
-    expect(find.text('Événements'), findsOneWidget, reason: 'onglets aussi en paysage');
+    expect(find.byTooltip('Événements'), findsOneWidget, reason: 'onglets aussi en paysage (icônes)');
     expect(tester.takeException(), isNull);
     tester.view.physicalSize = const Size(412, 915);
     await settle(tester);

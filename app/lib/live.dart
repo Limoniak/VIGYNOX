@@ -1007,7 +1007,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       children: [
         Expanded(child: video),
         SizedBox(
-          width: 320,
+          width: (MediaQuery.sizeOf(context).width * 0.32).clamp(320, 420), // onglets nommés sur tablette
           child: Padding(
             padding: const EdgeInsets.only(top: kToolbarHeight),
             child: timeline,
