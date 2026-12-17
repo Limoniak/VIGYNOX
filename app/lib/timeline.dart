@@ -56,6 +56,27 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
   Object? _error;
   double? _drag; // heure visée pendant un glissement
   int _loads = 0; // ignore une réponse dépassée par une plus récente
+  late double? _px = widget.minutePx; // zoom de la frise verticale (pixels par minute)
+  final _scroll = ScrollController();
+  static const _zooms = [1.0, 2.0, 4.0, 8.0, 16.0];
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Zoom d'un cran ; l'instant en haut de l'écran reste en haut.
+  void _zoom(int dir) {
+    final i = _zooms.indexOf(_px!) + dir;
+    if (i < 0 || i >= _zooms.length) return;
+    final factor = _zooms[i] / _px!;
+    final offset = _scroll.hasClients ? _scroll.offset * factor : 0.0;
+    setState(() => _px = _zooms[i]);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(offset.clamp(0, _scroll.position.maxScrollExtent));
+    });
+  }
 
   @override
   void initState() {
@@ -165,10 +186,33 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
           if (!scrolls) LayoutBuilder(builder: (context, box) => strip(Size(box.maxWidth, 76))),
           if (scrolls)
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) => SingleChildScrollView(
-                  child: strip(Size(box.maxWidth, math.max(box.maxHeight, span / 60 * widget.minutePx!))),
-                ),
+              child: Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, box) => SingleChildScrollView(
+                      controller: _scroll,
+                      child: strip(Size(box.maxWidth, math.max(box.maxHeight, span / 60 * _px!))),
+                    ),
+                  ),
+                  Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: Column(
+                      children: [
+                        IconButton.filledTonal(
+                          tooltip: 'Zoomer la chronologie',
+                          onPressed: _px == _zooms.last ? null : () => _zoom(1),
+                          icon: const Icon(Icons.zoom_in),
+                        ),
+                        IconButton.filledTonal(
+                          tooltip: 'Dézoomer la chronologie',
+                          onPressed: _px == _zooms.first ? null : () => _zoom(-1),
+                          icon: const Icon(Icons.zoom_out),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           if (_error != null)

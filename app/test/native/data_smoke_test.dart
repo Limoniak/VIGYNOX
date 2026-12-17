@@ -611,6 +611,14 @@ void main() {
     // Chronologie des dernières heures sous le direct.
     expect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')), findsOneWidget);
     expect(find.textContaining('Activité indisponible'), findsNothing);
+    // Zoom : deux fois plus de pixels par minute.
+    final chrono = find.bySemanticsLabel(RegExp('Chronologie : toucher un instant'));
+    final before = tester.getSize(chrono).height;
+    await tester.tap(find.byTooltip('Zoomer la chronologie'));
+    await tester.pump();
+    expect(tester.getSize(chrono).height, closeTo(before * 2, 1));
+    await tester.tap(find.byTooltip('Dézoomer la chronologie'));
+    await tester.pump();
     // Paysage : la chronologie passe à droite de la vidéo.
     tester.view.physicalSize = const Size(915, 412);
     await settle(tester);
