@@ -103,6 +103,19 @@ Map<String, Object> frigateApi(double now) {
           'zones': ['allee'],
         },
       },
+      {
+        'id': '1717990000.5-r2',
+        'camera': 'cour',
+        'start_time': now - 7200,
+        'end_time': now - 7100,
+        'severity': 'alert',
+        'has_been_reviewed': true,
+        'data': {
+          'detections': <String>[],
+          'objects': ['car'],
+          'zones': <String>[],
+        },
+      },
     ],
     '/api/review/summary': {
       'last24Hours': {'total_alert': 3, 'reviewed_alert': 1},
@@ -622,6 +635,31 @@ void main() {
     expect(find.text('Enregistré : effet au prochain redémarrage'), findsOneWidget);
     expect(find.text('Configuration'), findsOneWidget, reason: 'plus de modification en attente');
     expect(requests, contains('POST /api/config/save mqtt:\n  enabled: true\n'));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Review : enchaîner les clips avec « Review suivante »', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(find.text('Review').last);
+    await settle(tester);
+    await tester.tap(find.textContaining('porte · ').first);
+    await settle(tester);
+    expect(find.textContaining('porte · '), findsWidgets, reason: 'clip de la première review');
+
+    await tester.tap(find.byTooltip('Review suivante'));
+    await settle(tester);
+    expect(find.textContaining('cour · '), findsWidgets, reason: 'clip de la suivante');
+    expect(find.byTooltip('Marquer comme non vue'), findsOneWidget, reason: 'état « vue » de la suivante');
+
+    await tester.tap(find.byTooltip('Review suivante'));
+    await settle(tester);
+    expect(find.text('Plus de review dans la liste chargée'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox());

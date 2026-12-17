@@ -216,6 +216,23 @@ class _ReviewScreenState extends State<ReviewScreen> {
     );
   }
 
+  /// Lecteur d'une review de la liste, avec « suivante » (la plus ancienne d'après, au moment du toucher).
+  Widget _clip(ServerView server, ReviewView r) {
+    final at = _items.indexWhere((x) => x.id == r.id);
+    return ClipPlayerScreen(
+      server: server,
+      review: r,
+      reviewed: _isReviewed(r),
+      onChanged: ({reviewed, deleted = false}) => _changed(r, reviewed: reviewed, deleted: deleted),
+      next: () {
+        final i = _items.indexWhere((x) => x.id == r.id);
+        // Review supprimée entre-temps : la suivante a pris sa place.
+        final n = i < 0 ? at : i + 1;
+        return n >= 0 && n < _items.length ? _clip(server, _items[n]) : null;
+      },
+    );
+  }
+
   void _changed(ReviewView r, {bool? reviewed, bool deleted = false}) {
     if (!mounted) return;
     setState(() {
@@ -418,13 +435,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
             ),
           ),
           child: _ReviewCard(
-            server: server,
             review: r,
             reviewed: reviewed,
             selected: _selected.contains(r.id),
             selecting: _selected.isNotEmpty,
             onSelect: () => _toggleSelected(r),
-            onChanged: ({reviewed, deleted = false}) => _changed(r, reviewed: reviewed, deleted: deleted),
+            onOpen: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _clip(server, r))),
           ),
         ),
       );
@@ -461,18 +477,16 @@ typedef ReviewChanged = void Function({bool? reviewed, bool deleted});
 
 class _ReviewCard extends StatelessWidget {
   const _ReviewCard({
-    required this.server,
     required this.review,
     required this.reviewed,
-    required this.onChanged,
+    required this.onOpen,
     this.selected = false,
     this.selecting = false,
     this.onSelect,
   });
-  final ServerView server;
   final ReviewView review;
   final bool reviewed;
-  final ReviewChanged onChanged;
+  final VoidCallback onOpen;
   final bool selected;
 
   /// Une sélection est en cours : un toucher sélectionne au lieu d'ouvrir.
@@ -495,13 +509,7 @@ class _ReviewCard extends StatelessWidget {
       color: selected ? colors.secondaryContainer : null,
       child: InkWell(
         onLongPress: onSelect,
-        onTap: selecting
-            ? onSelect
-            : () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ClipPlayerScreen(server: server, review: r, reviewed: reviewed, onChanged: onChanged),
-                ),
-              ),
+        onTap: selecting ? onSelect : onOpen,
         child: Padding(
           padding: const EdgeInsets.all(8),
           child: Row(
@@ -579,9 +587,19 @@ class _Tag extends StatelessWidget {
 
 /// Clip d'une review (HLS des enregistrements Frigate), avec son résumé et ses objets suivis.
 class ClipPlayerScreen extends StatefulWidget {
-  const ClipPlayerScreen({super.key, required this.server, required this.review, this.reviewed, this.onChanged});
+  const ClipPlayerScreen({
+    super.key,
+    required this.server,
+    required this.review,
+    this.reviewed,
+    this.onChanged,
+    this.next,
+  });
   final ServerView server;
   final ReviewView review;
+
+  /// Écran de la review suivante de la liste (null : c'était la dernière chargée).
+  final Widget? Function()? next;
 
   /// État « vue » connu de la liste ; sinon celui de la review.
   final bool? reviewed;
@@ -645,6 +663,21 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
             mime: 'video/mp4',
           ),
         ]),
+      if (widget.next != null)
+        IconButton(
+          tooltip: 'Review suivante',
+          icon: const Icon(Icons.skip_next),
+          onPressed: () {
+            final screen = widget.next!();
+            if (screen == null) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(const SnackBar(content: Text('Plus de review dans la liste chargée')));
+            } else {
+              Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => screen));
+            }
+          },
+        ),
       IconButton(
         tooltip: _reviewed ? 'Marquer comme non vue' : 'Marquer comme vue',
         onPressed: _toggleReviewed,
