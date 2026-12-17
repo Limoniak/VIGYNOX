@@ -62,6 +62,7 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 - [ ] Décision de l'utilisateur : Birdseye (vue combinée de Frigate). L'accès au flux et à l'image n'est pas documenté de façon sûre ; à faire seulement si Birdseye est utilisé, en vérifiant sur son serveur.
 - [x] Noms d'affichage des caméras (`friendly_name` de Frigate, versions récentes) : grille, direct, filtres, Review, Explore. Sans nom d'affichage, le nom de la caméra.
 - [x] Vidéo en direct dans la grille (choix de l'utilisateur) : WebRTC muet par vignette (faible latence, comme le plein écran), repli MP4, le flux secondaire s'il existe. Coupée sur données mobiles, en arrière-plan, sur un autre onglet ou quand un écran la recouvre ; image rafraîchie dessous en secours ; interrupteur dans les préférences.
+- [x] Au-delà de Tender (à vérifier : liste des fonctions de Tender non confirmée) : statistiques des 7 ou 30 derniers jours (par jour, heures les plus actives, caméras, objets) depuis Review ; écran mural (toutes les caméras en plein écran, sans mise en veille, toucher pour agrandir) depuis la grille ; « Garder les dernières minutes » (export Frigate de 1, 5 ou 15 min) depuis le menu du direct.
 
 ## c) Ergonomie et flux utilisateur
 

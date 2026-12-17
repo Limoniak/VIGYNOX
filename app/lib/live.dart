@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
+import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
@@ -147,6 +148,23 @@ class _LiveScreenState extends State<LiveScreen> {
               tooltip: twoColumns ? 'Une caméra par ligne' : 'Deux caméras par ligne',
               icon: Icon(twoColumns ? Icons.view_agenda_outlined : Icons.grid_view),
               onPressed: () => setState(() => savePref('gridColumns', twoColumns ? null : '2')),
+            ),
+          if (server != null)
+            IconButton(
+              tooltip: 'Écran mural',
+              icon: const Icon(Icons.tv),
+              onPressed: () async {
+                final all = await _cameras ?? [];
+                if (!context.mounted) return;
+                final members = _groups.where((g) => g.name == _group).firstOrNull?.cameras;
+                final cams = arrange(server.id, members == null ? all : all.where((c) => members.contains(c.name)));
+                if (cams.isEmpty) return;
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => WallScreen(server: server, cameras: cams, metered: _metered),
+                  ),
+                );
+              },
             ),
           if (server != null)
             IconButton(
@@ -352,6 +370,7 @@ class _CameraTile extends StatefulWidget {
     this.compact = false,
     this.onLongPress,
     this.liveVideo = false,
+    this.onTap,
   });
   final ServerView server;
   final CameraView camera;
@@ -362,6 +381,7 @@ class _CameraTile extends StatefulWidget {
   final bool compact; // deux colonnes sur téléphone : textes plus petits
   final VoidCallback? onLongPress;
   final bool liveVideo; // flux vidéo à la place de l'image rafraîchie
+  final VoidCallback? onTap; // par défaut : ouvre le direct
 
   @override
   State<_CameraTile> createState() => _CameraTileState();
@@ -505,11 +525,14 @@ class _CameraTileState extends State<_CameraTile> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onLongPress: widget.onLongPress,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => LivePlayerScreen(server: widget.server, camera: widget.camera, cameras: widget.cameras),
-            ),
-          ),
+          onTap:
+              widget.onTap ??
+              () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      LivePlayerScreen(server: widget.server, camera: widget.camera, cameras: widget.cameras),
+                ),
+              ),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -1130,6 +1153,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               ),
               7 => platform.invokeMethod('enterPip'),
               8 => _pickStream(),
+              9 => _quickClip(),
               4 => runAction(
                 context,
                 () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
@@ -1156,6 +1180,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                   value: 8,
                   child: ListTile(leading: Icon(Icons.hd_outlined), title: Text('Flux')),
                 ),
+              const PopupMenuItem(
+                value: 9,
+                child: ListTile(
+                  leading: Icon(Icons.movie_creation_outlined),
+                  title: Text('Garder les dernières minutes'),
+                ),
+              ),
               const PopupMenuItem(
                 value: 5,
                 child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager une capture')),
@@ -1194,6 +1225,31 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       extendBodyBehindAppBar: true,
       body: SafeArea(child: _body(player)),
     );
+  }
+
+  /// Clip rapide : export Frigate des dernières minutes du direct, sans passer par les enregistrements.
+  Future<void> _quickClip() async {
+    final minutes = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Garder les dernières minutes', style: Theme.of(context).textTheme.titleMedium),
+            for (final m in const [1, 5, 15])
+              ListTile(
+                leading: const Icon(Icons.movie_creation_outlined),
+                title: Text(m == 1 ? 'La dernière minute' : 'Les $m dernières minutes'),
+                onTap: () => Navigator.pop(context, m),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (minutes == null || !mounted) return;
+    final now = DateTime.now().millisecondsSinceEpoch / 1000;
+    await exportRange(context, widget.server, widget.camera.name, now - minutes * 60, now);
   }
 
   /// Sans vidéo (connexion, panne) : glisser change aussi de caméra.
@@ -1419,6 +1475,110 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 }
 
 /// Vrai si la réponse SDP accepte une piste audio (ligne m=audio au port non nul, pas « inactive »).
+/// Nombre de colonnes qui donne les plus grandes vignettes 16/9 pour [n] caméras sur [size], sans défilement.
+int wallColumns(int n, Size size) {
+  var best = 1;
+  var bestWidth = 0.0;
+  for (var c = 1; c <= n; c++) {
+    final rows = (n + c - 1) ~/ c;
+    final width = math.min(size.width / c, size.height / rows * 16 / 9);
+    if (width > bestWidth) {
+      best = c;
+      bestWidth = width;
+    }
+  }
+  return best;
+}
+
+/// Écran mural : toutes les caméras sur un écran, en plein écran, sans mise en veille
+/// (vieille tablette en moniteur). Toucher une caméra l'agrandit, toucher encore revient à toutes.
+class WallScreen extends StatefulWidget {
+  const WallScreen({super.key, required this.server, required this.cameras, this.metered = false});
+  final ServerView server;
+  final List<CameraView> cameras;
+  final bool metered;
+
+  @override
+  State<WallScreen> createState() => _WallScreenState();
+}
+
+class _WallScreenState extends State<WallScreen> {
+  int _tick = 0;
+  String? _focus;
+  late final _lifecycle = AppLifecycleListener(onStateChange: (_) => mounted ? setState(() {}) : null);
+  late final Timer _timer = Timer.periodic(const Duration(seconds: 10), (_) {
+    if (!mounted) return;
+    // Le lecteur plein écran coupe ce réglage en se fermant : on le remet.
+    platform.invokeMethod('keepScreenOn', true);
+    setState(() => _tick++);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _timer;
+    _lifecycle;
+    platform.invokeMethod('keepScreenOn', true);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    _lifecycle.dispose();
+    platform.invokeMethod('keepScreenOn', false);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final liveVideo =
+        uiPrefs['gridVideo'] != '0' &&
+        !widget.metered &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    final shown = _focus == null ? widget.cameras : widget.cameras.where((c) => c.name == _focus).toList();
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final columns = wallColumns(shown.length, box.biggest);
+            final rows = (shown.length + columns - 1) ~/ columns;
+            final width = math.min(box.maxWidth / columns, box.maxHeight / rows * 16 / 9);
+            return Center(
+              child: Wrap(
+                children: [
+                  for (final c in shown)
+                    SizedBox(
+                      key: ValueKey(c.name),
+                      width: width,
+                      height: width * 9 / 16,
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: _CameraTile(
+                          server: widget.server,
+                          camera: c,
+                          cameras: widget.cameras,
+                          tick: _tick,
+                          active: const [],
+                          compact: columns > 2,
+                          liveVideo: liveVideo,
+                          onTap: () => setState(() => _focus = _focus == null ? c.name : null),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 bool sdpHasAudio(String sdp) {
   for (final section in sdp.split(RegExp(r'\r?\n(?=m=)')).skip(1)) {
     if (!section.startsWith('m=audio ')) continue;

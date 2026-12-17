@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'actions.dart';
 import 'motion.dart';
 import 'player.dart';
+import 'stats.dart';
 import 'servers.dart' show camLabel, describeError, rememberLabels, EmptyList, NoServer;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
@@ -273,6 +274,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
                       icon: const Icon(Icons.timeline),
                       onPressed: () =>
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => MotionScreen(server: server))),
+                    ),
+                  if (server != null)
+                    IconButton(
+                      tooltip: 'Statistiques',
+                      icon: const Icon(Icons.insights),
+                      onPressed: () =>
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatsScreen(server: server))),
                     ),
                   if (server != null && _items.isNotEmpty)
                     IconButton(

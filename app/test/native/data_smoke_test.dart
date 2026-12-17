@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frigate_mobile/live.dart' show WallScreen;
 import 'package:frigate_mobile/main.dart';
 import 'package:frigate_mobile/servers.dart' show uiPrefs;
 import 'package:frigate_mobile/timeline.dart';
@@ -373,10 +374,33 @@ void main() {
     await tester.tap(find.byTooltip('Une caméra par ligne'));
     await settle(tester);
     expect(tester.getSize(find.text('porte').first), oneColumn);
+    // Écran mural : toutes les caméras sans défilement ; toucher en agrandit une.
+    await tester.tap(find.byTooltip('Écran mural'));
+    await settle(tester);
+    expect(find.byType(WallScreen), findsOneWidget);
+    await tester.tap(find.text('cour').last);
+    await settle(tester);
+    expect(find.text('porte'), findsNothing, reason: 'cour seule');
+    await tester.tap(find.text('cour').last);
+    await settle(tester);
+    expect(find.text('porte'), findsOneWidget);
+    await tester.binding.handlePopRoute(); // geste retour (pas de barre en mode mural)
+    await settle(tester);
 
     await tester.tap(find.text('Review').last);
     await settle(tester);
     expect(find.textContaining('personne'), findsWidgets, reason: 'carte de la review');
+    // Statistiques : calculées à partir des reviews (le faux serveur renvoie les mêmes pour les deux types).
+    await tester.tap(find.byTooltip('Statistiques'));
+    await settle(tester);
+    expect(find.text('Heures les plus actives'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget, reason: 'alertes');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1500));
+    await settle(tester);
+    expect(find.text('voiture'), findsOneWidget, reason: 'classement des objets');
+    expect(tester.takeException(), isNull);
+    await tester.pageBack();
+    await settle(tester);
 
     await tester.tap(find.text('Explore').last);
     await settle(tester);
