@@ -5,6 +5,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'tv.dart';
+
 import 'package:video_player/video_player.dart';
 
 import 'actions.dart';
@@ -511,125 +514,128 @@ class _CameraTileState extends State<_CameraTile> {
     final colors = Theme.of(context).colorScheme;
     final h = widget.health;
     final status = h == null || h.online ? null : (h.disabled ? 'Désactivée' : 'Pas d\'image');
-    return Semantics(
-      button: true,
-      label: [
-        'Caméra ${widget.camera.label}',
-        ?status,
-        if (widget.active.isNotEmpty) 'en ce moment : ${_active()}',
-        'ouvrir le direct',
-      ].join(', '),
-      child: Material(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(24),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onLongPress: widget.onLongPress,
-          onTap:
-              widget.onTap ??
-              () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      LivePlayerScreen(server: widget.server, camera: widget.camera, cameras: widget.cameras),
+    return FocusRing(
+      radius: 24,
+      child: Semantics(
+        button: true,
+        label: [
+          'Caméra ${widget.camera.label}',
+          ?status,
+          if (widget.active.isNotEmpty) 'en ce moment : ${_active()}',
+          'ouvrir le direct',
+        ].join(', '),
+        child: Material(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(24),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onLongPress: widget.onLongPress,
+            onTap:
+                widget.onTap ??
+                () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        LivePlayerScreen(server: widget.server, camera: widget.camera, cameras: widget.cameras),
+                  ),
                 ),
-              ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image(
-                image: _current(),
-                fit: BoxFit.cover,
-                gaplessPlayback: true, // garde l'image précédente pendant le chargement
-                frameBuilder: (context, child, frame, _) {
-                  if (frame != null && _good != _image) {
-                    if (_good != null) _good!.evict();
-                    _good = _image;
-                  }
-                  return child;
-                },
-                errorBuilder: (_, _, _) => _good == null
-                    ? Icon(Icons.videocam_off_outlined, color: colors.outline, size: 40)
-                    : Image(image: _good!, fit: BoxFit.cover),
-              ),
-              if (_rtcReady && _renderer != null)
-                RTCVideoView(_renderer!, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
-              if (!_rtcReady && _videoReady && _video != null)
-                FittedBox(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image(
+                  image: _current(),
                   fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: _video!.value.size.width,
-                    height: _video!.value.size.height,
-                    child: VideoPlayer(_video!),
-                  ),
+                  gaplessPlayback: true, // garde l'image précédente pendant le chargement
+                  frameBuilder: (context, child, frame, _) {
+                    if (frame != null && _good != _image) {
+                      if (_good != null) _good!.evict();
+                      _good = _image;
+                    }
+                    return child;
+                  },
+                  errorBuilder: (_, _, _) => _good == null
+                      ? Icon(Icons.videocam_off_outlined, color: colors.outline, size: 40)
+                      : Image(image: _good!, fit: BoxFit.cover),
                 ),
-              if (status != null)
-                Positioned(
-                  left: 8,
-                  top: 8,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      child: Text(
-                        status,
-                        style: TextStyle(color: Colors.white, fontSize: widget.compact ? 11 : 13),
-                      ),
+                if (_rtcReady && _renderer != null)
+                  RTCVideoView(_renderer!, objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover),
+                if (!_rtcReady && _videoReady && _video != null)
+                  FittedBox(
+                    fit: BoxFit.cover,
+                    clipBehavior: Clip.hardEdge,
+                    child: SizedBox(
+                      width: _video!.value.size.width,
+                      height: _video!.value.size.height,
+                      child: VideoPlayer(_video!),
                     ),
                   ),
-                ),
-              Positioned(
-                left: widget.compact ? 6 : 12,
-                right: widget.compact ? 6 : 12,
-                bottom: widget.compact ? 6 : 12,
-                child: Align(
-                  alignment: Alignment.bottomLeft,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
-                    child: Padding(
-                      padding: widget.compact
-                          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
-                          : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      child: Text(
-                        widget.camera.label,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: Colors.white, fontSize: widget.compact ? 12 : null),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (widget.active.isNotEmpty)
-                Positioned(
-                  left: status == null ? (widget.compact ? 6 : 56) : 96,
-                  right: widget.compact ? 6 : 12,
-                  top: widget.compact ? 6 : 12,
-                  child: Align(
-                    alignment: Alignment.topRight,
+                if (status != null)
+                  Positioned(
+                    left: 8,
+                    top: 8,
                     child: DecoratedBox(
-                      decoration: BoxDecoration(color: colors.error, borderRadius: BorderRadius.circular(100)),
+                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.directions_run, size: 16, color: colors.onError),
-                            if (!widget.compact) const SizedBox(width: 4),
-                            if (!widget.compact)
-                              Flexible(
-                                child: Text(
-                                  _active(),
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(color: colors.onError),
-                                ),
-                              ),
-                          ],
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        child: Text(
+                          status,
+                          style: TextStyle(color: Colors.white, fontSize: widget.compact ? 11 : 13),
+                        ),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  left: widget.compact ? 6 : 12,
+                  right: widget.compact ? 6 : 12,
+                  bottom: widget.compact ? 6 : 12,
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
+                      child: Padding(
+                        padding: widget.compact
+                            ? const EdgeInsets.symmetric(horizontal: 8, vertical: 3)
+                            : const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: Text(
+                          widget.camera.label,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white, fontSize: widget.compact ? 12 : null),
                         ),
                       ),
                     ),
                   ),
                 ),
-            ],
+                if (widget.active.isNotEmpty)
+                  Positioned(
+                    left: status == null ? (widget.compact ? 6 : 56) : 96,
+                    right: widget.compact ? 6 : 12,
+                    top: widget.compact ? 6 : 12,
+                    child: Align(
+                      alignment: Alignment.topRight,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: colors.error, borderRadius: BorderRadius.circular(100)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.directions_run, size: 16, color: colors.onError),
+                              if (!widget.compact) const SizedBox(width: 4),
+                              if (!widget.compact)
+                                Flexible(
+                                  child: Text(
+                                    _active(),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: colors.onError),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1075,13 +1081,21 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             _Mode.failed => _swipeArea(
               swipe,
               Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error ?? 'Flux indisponible', style: const TextStyle(color: Colors.white)),
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
-                  ],
+                // Défilable : message long, police agrandie ou petit écran ne débordent pas.
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _error ?? 'Flux indisponible',
+                        style: const TextStyle(color: Colors.white),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1139,7 +1153,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             onPressed: _toggleMute,
             icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
           ),
-          if (_mode == _Mode.webrtc || _talk)
+          if ((_mode == _Mode.webrtc || _talk) && !isTv)
             IconButton(
               tooltip: _talk ? 'Couper l\'interphone' : 'Parler (interphone)',
               onPressed: _toggleTalk,
@@ -1220,14 +1234,16 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                   title: Text('Silence des alertes 1 h'),
                 ),
               ),
-              const PopupMenuItem(
-                value: 3,
-                child: ListTile(leading: Icon(Icons.widgets_outlined), title: Text('Widget sur l\'écran d\'accueil')),
-              ),
-              const PopupMenuItem(
-                value: 10,
-                child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Raccourci vers ce direct')),
-              ),
+              if (!isTv)
+                const PopupMenuItem(
+                  value: 3,
+                  child: ListTile(leading: Icon(Icons.widgets_outlined), title: Text('Widget sur l\'écran d\'accueil')),
+                ),
+              if (!isTv)
+                const PopupMenuItem(
+                  value: 10,
+                  child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Raccourci vers ce direct')),
+                ),
               const PopupMenuItem(
                 value: 0,
                 child: ListTile(leading: Icon(Icons.tune), title: Text('Réglages caméra')),
@@ -1310,40 +1326,43 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               button: true,
               selected: c.name == widget.camera.name,
               label: 'Caméra ${c.label}',
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: c.name == widget.camera.name ? null : () => _switchTo(c),
-                child: ExcludeSemantics(
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 96,
-                        height: 54,
-                        clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          border: c.name == widget.camera.name ? Border.all(color: Colors.white, width: 2) : null,
+              child: FocusRing(
+                radius: 8,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: c.name == widget.camera.name ? null : () => _switchTo(c),
+                  child: ExcludeSemantics(
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 96,
+                          height: 54,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: c.name == widget.camera.name ? Border.all(color: Colors.white, width: 2) : null,
+                          ),
+                          child: Image.network(
+                            '${snapshotUrl(serverId: widget.server.id, camera: c.name, height: 120)}&t=${_beats ~/ 3}',
+                            fit: BoxFit.cover,
+                            cacheWidth: 192,
+                            gaplessPlayback: true, // garde l'image précédente pendant le chargement
+                            errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white10),
+                          ),
                         ),
-                        child: Image.network(
-                          '${snapshotUrl(serverId: widget.server.id, camera: c.name, height: 120)}&t=${_beats ~/ 3}',
-                          fit: BoxFit.cover,
-                          cacheWidth: 192,
-                          gaplessPlayback: true, // garde l'image précédente pendant le chargement
-                          errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white10),
+                        const SizedBox(height: 2),
+                        SizedBox(
+                          width: 96,
+                          child: Text(
+                            c.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white70, fontSize: 11),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      SizedBox(
-                        width: 96,
-                        child: Text(
-                          c.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white70, fontSize: 11),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'tv.dart';
 import 'actions.dart';
 import 'motion.dart';
 import 'player.dart';
@@ -534,65 +535,70 @@ class _ReviewCard extends StatelessWidget {
     final meta = [r.camera, hourMinute(start), if (end != null) durationLabel(end - r.startTime)].join(' · ');
     final title = r.title ?? (r.labels.isEmpty ? 'Activité' : r.labels.map((l) => labelName(label: l)).join(', '));
     final thumb = r.thumbUrl;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      clipBehavior: Clip.antiAlias,
-      color: selected ? colors.secondaryContainer : null,
-      child: InkWell(
-        onLongPress: onSelect,
-        onTap: selecting ? onSelect : onOpen,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  width: 128,
-                  height: 72,
-                  child: thumb == null
-                      ? ColoredBox(color: colors.surfaceContainerHighest)
-                      : Image.network(
-                          thumb,
-                          fit: BoxFit.cover,
-                          cacheWidth: 256, // miniature : pas besoin de la pleine résolution en mémoire
-                          errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
-                        ),
+    return FocusRing(
+      radius: 12,
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        clipBehavior: Clip.antiAlias,
+        color: selected ? colors.secondaryContainer : null,
+        child: InkWell(
+          onLongPress: onSelect,
+          onTap: selecting ? onSelect : onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SizedBox(
+                    width: 128,
+                    height: 72,
+                    child: thumb == null
+                        ? ColoredBox(color: colors.surfaceContainerHighest)
+                        : Image.network(
+                            thumb,
+                            fit: BoxFit.cover,
+                            cacheWidth: 256, // miniature : pas besoin de la pleine résolution en mémoire
+                            errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
+                          ),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: reviewed ? text.titleSmall?.copyWith(color: colors.onSurfaceVariant) : text.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(meta, style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
-                    if (r.summary != null) ...[
-                      const SizedBox(height: 4),
-                      Text(r.summary!, style: text.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                    ],
-                    if (end == null || (r.threatLevel ?? 0) > 0) ...[
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          if (end == null) _Tag('En cours', colors.primaryContainer, colors.onPrimaryContainer),
-                          if (r.threatLevel == 1) _Tag('Suspect', colors.tertiaryContainer, colors.onTertiaryContainer),
-                          if ((r.threatLevel ?? 0) >= 2) _Tag('Menace', colors.errorContainer, colors.onErrorContainer),
-                        ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: reviewed ? text.titleSmall?.copyWith(color: colors.onSurfaceVariant) : text.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
+                      const SizedBox(height: 2),
+                      Text(meta, style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                      if (r.summary != null) ...[
+                        const SizedBox(height: 4),
+                        Text(r.summary!, style: text.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ],
+                      if (end == null || (r.threatLevel ?? 0) > 0) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            if (end == null) _Tag('En cours', colors.primaryContainer, colors.onPrimaryContainer),
+                            if (r.threatLevel == 1)
+                              _Tag('Suspect', colors.tertiaryContainer, colors.onTertiaryContainer),
+                            if ((r.threatLevel ?? 0) >= 2)
+                              _Tag('Menace', colors.errorContainer, colors.onErrorContainer),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

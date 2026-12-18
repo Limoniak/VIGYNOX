@@ -9,7 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/main.dart';
+import 'package:frigate_mobile/live.dart' show LivePlayerScreen;
 import 'package:frigate_mobile/servers.dart' show uiPrefs;
+import 'package:frigate_mobile/tv.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart';
@@ -170,4 +172,36 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(minutes: 5)));
   }
+
+  testWidgets('Android TV : tout à la télécommande (flèches, OK, retour)', skip: _url == null, (tester) async {
+    isTv = true;
+    addTearDown(() => isTv = false);
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester, 12);
+
+    Future<void> key(LogicalKeyboardKey k) async {
+      await tester.sendKeyEvent(k);
+      await settle(tester, 2);
+    }
+
+    // Descendre jusqu'à une vignette : son cadre de focus est visible, OK ouvre le direct.
+    FocusRing? ring() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<FocusRing>();
+    for (var i = 0; i < 12 && ring() == null; i++) {
+      await key(LogicalKeyboardKey.arrowDown);
+    }
+    expect(ring(), isNotNull, reason: 'une vignette sélectionnée à la télécommande');
+    final frame = find.ancestor(of: find.byWidget(ring()!.child), matching: find.byType(Container)).first;
+    expect(tester.widget<Container>(frame).foregroundDecoration, isNotNull, reason: 'cadre de focus visible');
+    await key(LogicalKeyboardKey.select);
+    expect(find.byType(LivePlayerScreen), findsOneWidget, reason: 'OK ouvre le direct');
+    expect(find.byTooltip('Parler (interphone)'), findsNothing, reason: 'pas de micro sur une télé');
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(LivePlayerScreen), findsNothing, reason: 'Retour revient à la grille');
+    clean(tester, 'télécommande');
+    await tester.pumpWidget(const SizedBox());
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

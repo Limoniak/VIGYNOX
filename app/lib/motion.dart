@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'tv.dart';
 import 'player.dart';
 import 'review.dart' show dayLabel, decimal, hourMinute, localTime;
 import 'servers.dart' show describeError;
@@ -402,47 +403,50 @@ class _MotionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Material(
-      color: colors.surfaceContainerHighest,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: moving ? colors.error : Colors.transparent, width: 3),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.network(
-              recordingFrameUrl(serverId: server.id, camera: camera.name, time: frameT, height: 270),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => Center(
-                child: Text('Pas d\'enregistrement', style: TextStyle(color: colors.outline)),
-              ),
-            ),
-            Positioned(
-              left: 8,
-              bottom: 8,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  child: Text(camera.label, style: const TextStyle(color: Colors.white)),
+    return FocusRing(
+      radius: 20,
+      child: Material(
+        color: colors.surfaceContainerHighest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: moving ? colors.error : Colors.transparent, width: 3),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.network(
+                recordingFrameUrl(serverId: server.id, camera: camera.name, time: frameT, height: 270),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => Center(
+                  child: Text('Pas d\'enregistrement', style: TextStyle(color: colors.outline)),
                 ),
               ),
-            ),
-            Positioned(
-              right: 4,
-              top: 4,
-              child: IconButton.filledTonal(
-                tooltip: 'Rechercher un mouvement dans une zone',
-                onPressed: onSearch,
-                icon: const Icon(Icons.manage_search),
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(100)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    child: Text(camera.label, style: const TextStyle(color: Colors.white)),
+                  ),
+                ),
               ),
-            ),
-          ],
+              Positioned(
+                right: 4,
+                top: 4,
+                child: IconButton.filledTonal(
+                  tooltip: 'Rechercher un mouvement dans une zone',
+                  onPressed: onSearch,
+                  icon: const Icon(Icons.manage_search),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

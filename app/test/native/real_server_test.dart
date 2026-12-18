@@ -259,9 +259,9 @@ void main() {
       final ev = (await listEvents(serverId: admin, limit: 5)).first;
       await setSubLabel(serverId: admin, eventId: ev.id, subLabel: 'Facteur');
       await setDescription(serverId: admin, eventId: ev.id, description: 'Passe devant la porte');
-      // Objet encore suivi : Frigate écrit le sous-libellé en base un peu plus tard.
+      // Objet encore suivi : Frigate écrit sous-libellé et description en base un peu plus tard.
       EventView? again;
-      for (var n = 0; n < 10 && again?.subLabel != 'Facteur'; n++) {
+      for (var n = 0; n < 15 && (again?.subLabel != 'Facteur' || again?.description == null); n++) {
         await Future<void>.delayed(const Duration(seconds: 1));
         again = (await listEvents(serverId: admin, limit: 50)).firstWhere((e) => e.id == ev.id);
       }

@@ -4,3 +4,4 @@ pub mod control;
 pub mod core;
 pub mod library;
 pub mod motion;
+pub mod pair;

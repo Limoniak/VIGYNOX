@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
+import 'pair.dart';
+import 'tv.dart';
 import 'brand.dart';
 import 'lock.dart';
 import 'review.dart' show hourMinute;
@@ -111,13 +113,22 @@ class NoServer extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
-            FilledButton.icon(
+            if (isTv) ...[
+              FilledButton.icon(
+                autofocus: true,
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TvPairScreen())),
+                icon: const Icon(Icons.phone_android),
+                label: const Text('Configurer depuis mon téléphone'),
+              ),
+              const SizedBox(height: 12),
+            ],
+            (isTv ? OutlinedButton.icon : FilledButton.icon)(
               onPressed: () async {
                 await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServerForm()));
                 serversChanged.value++;
               },
               icon: const Icon(Icons.add),
-              label: const Text('Ajouter un serveur'),
+              label: Text(isTv ? 'Saisir à la télécommande' : 'Ajouter un serveur'),
             ),
           ],
         ),
@@ -152,6 +163,15 @@ class _ServersScreenState extends State<ServersScreen> {
       appBar: AppBar(
         title: const Text('Réglages'),
         actions: [
+          if (isTv)
+            IconButton(
+              tooltip: 'Configurer depuis le téléphone',
+              icon: const Icon(Icons.phone_android),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TvPairScreen()));
+                _reload();
+              },
+            ),
           IconButton(
             tooltip: 'À propos',
             icon: const Icon(Icons.info_outline),
@@ -183,7 +203,7 @@ class _ServersScreenState extends State<ServersScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               _WatchSwitch(servers: list),
-              const _LockSwitch(),
+              if (isTv) const _TvPopupSwitch() else const _LockSwitch(),
               for (final s in list) _ServerCard(server: s, onTap: () => _edit(s)),
               const _AppPrefs(),
             ],
@@ -283,6 +303,72 @@ String watchLabel(WatchStatusView s) {
     WatchStateDto.authRequired => 'reconnexion Pangolin requise',
     WatchStateDto.failed => '${s.error ?? 'erreur'} ($at), nouvel essai automatique',
   };
+}
+
+/// Android TV : fenêtre d'alerte par-dessus l'image regardée. L'état suit l'autorisation Android,
+/// relue au retour dans l'app.
+class _TvPopupSwitch extends StatefulWidget {
+  const _TvPopupSwitch();
+
+  @override
+  State<_TvPopupSwitch> createState() => _TvPopupSwitchState();
+}
+
+class _TvPopupSwitchState extends State<_TvPopupSwitch> {
+  bool _on = false;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: _read);
+    _read();
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    final on = await platform.invokeMethod<bool>('overlayAllowed') ?? false;
+    if (mounted) setState(() => _on = on);
+  }
+
+  Future<void> _open() async {
+    if (await platform.invokeMethod<bool>('requestOverlay') ?? false) return;
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Autorisation à donner depuis un ordinateur'),
+        content: const SelectableText(
+          'Cette télé ne propose pas le réglage. Avec le débogage ADB activé, lancez :\n\n'
+          'adb shell appops set io.github.limoniak.frigatemobile SYSTEM_ALERT_WINDOW allow',
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    clipBehavior: Clip.antiAlias,
+    child: SwitchListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      secondary: const Icon(Icons.tv),
+      title: const Text('Alertes par-dessus l\'image'),
+      subtitle: Text(
+        _on
+            ? 'Une petite fenêtre s\'affiche 8 s en haut à droite, même devant une autre app.'
+            : 'Autorisez « Afficher par-dessus d\'autres apps » pour voir les alertes sur la télé.',
+      ),
+      value: _on,
+      onChanged: (_) => _open(), // retrait aussi dans les réglages Android
+    ),
+  );
 }
 
 /// Verrou de l'app par empreinte, visage ou code du téléphone.
@@ -497,7 +583,23 @@ class _ServerCardState extends State<_ServerCard> {
             return Text('Frigate ${st.version} · $route');
           },
         ),
-        trailing: s.active ? null : const Icon(Icons.warning_amber),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!s.active) const Icon(Icons.warning_amber),
+            if (!isTv)
+              PopupMenuButton<int>(
+                tooltip: 'Plus',
+                onSelected: (_) => sendServerToTv(context, s),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 0,
+                    child: ListTile(leading: Icon(Icons.tv), title: Text('Envoyer vers une télé')),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

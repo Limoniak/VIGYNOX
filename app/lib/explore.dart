@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'tv.dart';
 import 'actions.dart';
 import 'chat.dart';
 import 'classification.dart';
@@ -351,43 +352,46 @@ class _EventTile extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final start = localTime(e.startTime);
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => EventScreen(server: server, event: e),
+    return FocusRing(
+      radius: 12,
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => EventScreen(server: server, event: e),
+            ),
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Image.network(
-                e.imageUrl,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                cacheWidth: 400,
-                errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Image.network(
+                  e.imageUrl,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  cacheWidth: 400,
+                  errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(eventTitle(e), style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(
-                    '${camLabel(e.camera)} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}',
-                    style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(eventTitle(e), style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      '${camLabel(e.camera)} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}',
+                      style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

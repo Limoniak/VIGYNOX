@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
+import 'tv.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
@@ -207,36 +208,39 @@ class ImageGrid extends StatelessWidget {
         crossAxisSpacing: 6,
       ),
       itemCount: urls.length,
-      itemBuilder: (context, i) => Material(
-        color: colors.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => onTap(i),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Image.network(urls[i], fit: BoxFit.cover, cacheWidth: 240, errorBuilder: (_, _, _) => const SizedBox()),
-              if (captions != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: ColoredBox(
-                    color: Colors.black54,
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Text(
-                        captions![i],
-                        style: const TextStyle(color: Colors.white, fontSize: 11),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
+      itemBuilder: (context, i) => FocusRing(
+        radius: 12,
+        child: Material(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onTap(i),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.network(urls[i], fit: BoxFit.cover, cacheWidth: 240, errorBuilder: (_, _, _) => const SizedBox()),
+                if (captions != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: ColoredBox(
+                      color: Colors.black54,
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: Text(
+                          captions![i],
+                          style: const TextStyle(color: Colors.white, fontSize: 11),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

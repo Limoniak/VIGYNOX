@@ -94,6 +94,10 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 
 - [x] Widget « Alertes récentes » : trois dernières alertes avec image, toucher pour ouvrir. Testé sur le Frigate de démo (côté cœur) ; affichage sur un téléphone à vérifier.
 - [x] Raccourci épinglé vers le direct d'une caméra (menu ⋮ du direct).
-- [ ] Android TV : installable, utilisable à la télécommande.
-- [ ] Android TV : petites fenêtres d'alerte par-dessus l'image.
-- [ ] Android TV : configuration depuis le téléphone par QR code, secrets chiffrés de bout en bout.
+- [x] Android TV : installable (bannière, lanceur TV, aucune fonction matérielle exigée, APK 32 bits), utilisable à la télécommande (cadre de focus sur les vignettes). Testé à 1920×1080 sur le Frigate de démo ; sur une vraie TV à vérifier.
+- [x] Android TV : petites fenêtres d'alerte par-dessus l'image (8 s), autorisation depuis Réglages. Affichage sur une vraie TV à vérifier.
+- [x] Android TV : configuration depuis le téléphone par QR code, secrets chiffrés de bout en bout, usage unique, cookies SSO exclus. Testé de bout en bout hors appareil (intrus refusé) ; scan sur un vrai téléphone à vérifier.
+
+## a) Bugs trouvés pendant ce lot
+
+- [x] Direct et clip en échec : le message d'erreur débordait avec une police agrandie (zone vidéo plus petite). Message défilable.

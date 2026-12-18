@@ -7,6 +7,7 @@ pub mod control;
 pub mod model;
 pub mod net;
 pub mod notify;
+pub mod pair;
 pub mod proxy;
 pub mod realtime;
 pub mod store;

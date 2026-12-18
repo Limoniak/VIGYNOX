@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: aarch64-linux-android }
+        with: { targets: "aarch64-linux-android,armv7-linux-androideabi" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: subosito/flutter-action@v2
@@ -28,12 +28,17 @@ jobs:
           echo "$KEYSTORE" | base64 -d > app/android/release.jks
           printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > app/android/key.properties
-      - run: flutter build apk --release --split-per-abi --target-platform android-arm64
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
         working-directory: app
       - name: Release
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          apk=frigate-mobile-${GITHUB_REF_NAME}-arm64.apk
-          cp app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "$apk"
-          sha256sum "$apk" > "$apk.sha256"
-          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --generate-notes
+          # arm64 : téléphones ; armv7 : la plupart des Android TV.
+          files=()
+          for abi in arm64-v8a armeabi-v7a; do
+            apk=frigate-mobile-${GITHUB_REF_NAME}-$abi.apk
+            cp app/build/app/outputs/flutter-apk/app-$abi-release.apk "$apk"
+            sha256sum "$apk" > "$apk.sha256"
+            files+=("$apk" "$apk.sha256")
+          done
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --generate-notes

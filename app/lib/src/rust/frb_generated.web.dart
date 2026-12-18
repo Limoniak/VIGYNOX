@@ -12,6 +12,7 @@ import 'api/control.dart';
 import 'api/core.dart';
 import 'api/library.dart';
 import 'api/motion.dart';
+import 'api/pair.dart';
 
 import 'dart:async';
 import 'dart:convert';

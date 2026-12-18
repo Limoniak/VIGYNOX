@@ -166,17 +166,20 @@ class _VodPlayerState extends State<VodPlayer> {
     final video = _video;
     if (_error != null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              describeError(_error!),
-              style: const TextStyle(color: Colors.white),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            FilledButton.tonal(onPressed: _open, child: const Text('Réessayer')),
-          ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                describeError(_error!),
+                style: const TextStyle(color: Colors.white),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonal(onPressed: _open, child: const Text('Réessayer')),
+            ],
+          ),
         ),
       );
     }

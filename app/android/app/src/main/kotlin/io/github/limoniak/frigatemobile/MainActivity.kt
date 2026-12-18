@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Build
+import android.provider.Settings
 import android.webkit.CookieManager
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -173,6 +174,7 @@ class MainActivity : FlutterActivity() {
                         "dbPath" to NativeCore.dbPath(this),
                         "link" to intent?.dataString,
                         "lock" to lockOn(),
+                        "tv" to packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
                         "version" to packageManager.getPackageInfo(packageName, 0).versionName,
                         "ui" to getSharedPreferences(UI_PREFS, MODE_PRIVATE).all.mapValues { it.value.toString() },
                     )
@@ -261,6 +263,26 @@ class MainActivity : FlutterActivity() {
                 "pinWidget" -> result.success(
                     CameraWidget.pin(this, (call.argument<Number>("server") ?: -1).toLong(), call.argument<String>("camera") ?: ""),
                 )
+                "overlayAllowed" -> result.success(TvPopup.allowed(this))
+                // Autorisation « par-dessus d'autres apps » ; faux si la TV n'a pas cet écran (adb seulement).
+                "requestOverlay" -> result.success(
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+                        true
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        false
+                    },
+                )
+                // QR code d'une TV à configurer ; null si l'utilisateur annule.
+                "scanQr" -> com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(
+                    this,
+                    com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
+                        .build(),
+                ).startScan()
+                    .addOnSuccessListener { result.success(it.rawValue) }
+                    .addOnCanceledListener { result.success(null) }
+                    .addOnFailureListener { result.error("scan", it.message, null) }
                 "pinShortcut" -> result.success(
                     pinShortcut(
                         (call.argument<Number>("server") ?: -1).toLong(),

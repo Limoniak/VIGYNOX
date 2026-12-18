@@ -88,6 +88,7 @@ class Notifier(private val ctx: Context) {
         }
         nm.notify(id, builder.build())
         if (!updateOnly) {
+            TvPopup.show(ctx, title, body, bitmap)
             CameraWidget.refreshAll(ctx) // compteur d'alertes et image à jour
             RecentAlertsWidget.refreshAll(ctx)
         }

@@ -38,7 +38,7 @@ pub enum CoreErrorKind {
 }
 
 impl CoreError {
-    fn other(message: impl Into<String>) -> Self {
+    pub(crate) fn other(message: impl Into<String>) -> Self {
         Self { kind: CoreErrorKind::Other, message: message.into() }
     }
 }

@@ -14,6 +14,7 @@ import 'lock.dart';
 import 'review.dart';
 import 'servers.dart';
 import 'sso.dart';
+import 'tv.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/api/core.dart' show ServerView;
 import 'src/rust/frb_generated.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
   pendingLink.value = boot['link'] as String?;
   lockEnabled.value = boot['lock'] == true;
   appVersion = boot['version'] as String? ?? '';
+  isTv = boot['tv'] == true;
   uiPrefs.addAll((boot['ui'] as Map? ?? {}).cast<String, String>());
   themeMode.value = themeFromPref(uiPrefs['theme']);
   platform.setMethodCallHandler((call) async {

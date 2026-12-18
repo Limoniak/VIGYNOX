@@ -10,6 +10,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/main.dart';
+import 'package:frigate_mobile/tv.dart';
+import 'package:frigate_mobile/src/rust/api/pair.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart';
@@ -142,6 +145,61 @@ void main() {
     await open('Réglages', find.text('Règles de notification'));
     await open('Réglages', find.text('Ajouter'));
 
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('TV configurée depuis le téléphone par QR code', (tester) async {
+    await tester.runAsync(addServer);
+    final before = (await tester.runAsync(listServers))!.length;
+    isTv = true;
+    addTearDown(() => isTv = false);
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+
+    // TV : Réglages › « Configurer depuis le téléphone » affiche le QR code.
+    await tester.tap(navTab('Réglages'));
+    await settle(tester);
+    expect(find.text('Verrouiller l\'application'), findsNothing, reason: 'pas de verrou sur une télé');
+    expect(find.text('Alertes par-dessus l\'image'), findsOneWidget);
+    await tester.tap(find.byTooltip('Configurer depuis le téléphone'));
+    await settle(tester);
+    final qr = (tester.widget<QrImageView>(find.byType(QrImageView)).key! as ValueKey<String>).value;
+    expect(qr, startsWith('vigynox://pair?h='));
+
+    // Téléphone (même cœur ici) : envoie le serveur ; la TV l'enregistre et ferme l'écran.
+    final phoneServer = (await tester.runAsync(listServers))!.first;
+    await tester.runAsync(() => pairSend(serverId: phoneServer.id, qr: qr));
+    await settle(tester);
+    expect(find.byType(QrImageView), findsNothing, reason: 'écran fermé une fois le serveur reçu');
+    expect(find.text('Serveur ajouté depuis le téléphone.'), findsOneWidget);
+    expect((await tester.runAsync(listServers))!.length, before + 1);
+
+    // Côté téléphone : ⋮ du serveur › « Envoyer vers une télé », scan, confirmation.
+    isTv = false;
+    final tvQr = (await tester.runAsync(pairStart))!;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async => call.method == 'scanQr' ? tvQr : null,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(navTab('Réglages'));
+    await settle(tester);
+    final received = pairWait();
+    await tester.tap(find.byTooltip('Plus').first);
+    await settle(tester);
+    await tester.tap(find.text('Envoyer vers une télé'));
+    await settle(tester);
+    expect(find.text('Envoyer vers la télé ?'), findsOneWidget);
+    await tester.tap(find.text('Envoyer'));
+    await settle(tester);
+    await tester.runAsync(() => received);
+    await settle(tester);
+    expect(find.textContaining('est configuré sur la télé'), findsOneWidget);
+    expect((await tester.runAsync(listServers))!.length, before + 2);
     await tester.pumpWidget(const SizedBox());
   });
 }

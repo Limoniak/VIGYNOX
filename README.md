@@ -42,10 +42,21 @@ Android :
   galerie (dossier Frigate) sur Android 10+, sans permission.
 - **Tuile Réglages rapides** « Alertes Frigate » : pause ou reprise de la surveillance.
 - **Widget** : dernière image d'une caméra et alertes du jour ; toucher pour ouvrir le direct, bouton pour rafraîchir.
+  Rafraîchi toutes les 30 min et à chaque alerte. Caméra choisie depuis le direct (⋮ › Widget sur l'écran d'accueil).
+  Verrou actif : l'image n'est pas affichée.
 - **Widget « Alertes récentes »** : les trois dernières alertes avec leur image ; toucher une ligne ouvre l'alerte. Images masquées si le verrou est actif.
 - **Raccourci vers un direct** : menu ⋮ du direct › « Raccourci vers ce direct » ; une icône de l'écran d'accueil ouvre cette caméra.
-  Rafraîchi toutes les 30 min et à chaque alerte. Caméra choisie depuis le direct (⋮ › Ajouter à l'écran d'accueil).
-  Verrou actif : l'image n'est pas affichée.
+- **Android TV** : installable (APK `armeabi-v7a` pour la plupart des TV, `arm64-v8a` sinon), dans le lanceur des TV,
+  tout se pilote à la télécommande (flèches, OK, retour ; cadre bleu sur l'élément choisi). Sans micro ni widgets.
+  - **Alertes par-dessus l'image** : petite fenêtre (image, titre) 8 s en haut à droite, même devant une autre app.
+    Réglages › « Alertes par-dessus l'image » ouvre l'autorisation Android. Si la TV ne la propose pas :
+    `adb shell appops set io.github.limoniak.frigatemobile SYSTEM_ALERT_WINDOW allow`. Les alertes doivent être actives.
+  - **Configurer depuis le téléphone** : sur la TV, « Configurer depuis mon téléphone » (accueil) ou l'icône téléphone
+    de Réglages affiche un QR code. Sur le téléphone : Réglages › ⋮ du serveur › « Envoyer vers une télé », scan, confirmation.
+    Le serveur arrive sur la TV avec ses identifiants (mot de passe, jeton Pangolin, certificat client),
+    chiffrés de bout en bout (AES-256-GCM, clé de 256 bits affichée seulement dans le QR code). Usage unique, 5 min.
+    Les cookies SSO ne sont pas envoyés : la TV se connecte elle-même. Le téléphone n'envoie qu'à une adresse
+    du réseau local (ou 100.64.0.0/10, Tailscale). Scanner des services Google Play, sans permission caméra.
 
 Accès distant : jeton Pangolin en en-têtes, ou connexion SSO dans une WebView (bouton
 « Connexion SSO Pangolin » du serveur, ou notification « Reconnexion requise »).
@@ -197,9 +208,12 @@ Tests `real_server_test`, `real_app_test` et `real_frigate_*` :
 - Configuration YAML, journaux Frigate, go2rtc et nginx, visages, classification, chat (IA absente : message).
 - Notification d'une vraie alerte par le WebSocket, image comprise ; alerte « caméra hors ligne ».
 - Tous les écrans de l'app, téléphone et tablette, police ×1,3, sans erreur d'affichage.
+- Android TV (1920×1080) : navigation à la télécommande jusqu'au direct, cadre de focus visible, pas de micro.
+- Widget « Alertes récentes » : trois vraies alertes et leurs miniatures (côté cœur).
 
 ## À vérifier sur un vrai serveur
 
+- Sur une vraie TV : installation, télécommande, fenêtre d'alerte, scan du QR code depuis le téléphone (testés hors appareil).
 - Widgets, raccourci épinglé, tuile, image dans l'image, raccourcis du lanceur, actions « Marquer vue » et « Silence 1 h » : non testés sur un téléphone (pas d'émulateur ici).
 - Exclusion de l'optimisation de batterie : fenêtre système selon le constructeur.
 - Stockage par caméra (`/api/recordings/storage`) et badge des alertes non vues (`/api/review/summary`) : formats lus dans le code de Frigate.
