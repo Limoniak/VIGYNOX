@@ -91,34 +91,38 @@ APK (Flutter, SDK et NDK Android installés) :
 cd app && flutter build apk --release --split-per-abi   # un APK par architecture ; téléphone : arm64-v8a
 ```
 
-## Publier un APK signé
+## Publier et mettre à jour automatiquement
 
-Pousser un tag `v…` lance `.github/workflows/release.yml` : l'APK arm64 et son empreinte SHA-256 sont
-publiés dans les releases du dépôt. Sans clé, l'APK est signé avec la clé de debug (avertissement dans la CI).
+Après chaque push sur `main` dont les tests passent, `.github/workflows/release.yml` publie une release
+`v0.1.<n>` avec deux APK signés : `arm64-v8a` (téléphones) et `armeabi-v7a` (la plupart des TV), avec leur SHA-256.
+Le numéro de build augmente à chaque release, sinon Android refuse la mise à jour.
+Sans clé de signature dans les secrets, rien n'est publié (avertissement dans la CI).
 
-Clé de signature, une seule fois, sur ton ordinateur :
-
-- [ ] Créer la clé (garde le fichier et ses mots de passe dans ton gestionnaire de mots de passe : perdue, plus de mise à jour possible) :
-
-```bash
-keytool -genkeypair -keystore frigate-mobile.jks -alias frigate -keyalg RSA -keysize 4096 -validity 10000
-```
-
-- [ ] L'encoder pour GitHub :
+Clé de signature, une seule fois, sur ton ordinateur (Java 17+, `openssl`, `gh auth login` fait) :
 
 ```bash
-base64 -w0 frigate-mobile.jks > frigate-mobile.jks.b64
+tools/signing/creer-cle.sh
 ```
 
-- [ ] Dans GitHub, Settings → Secrets and variables → Actions, créer `ANDROID_KEYSTORE_BASE64` (contenu du `.b64`),
-  `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`frigate`) et `ANDROID_KEY_PASSWORD`, puis effacer le `.b64`.
-- [ ] Publier :
+Le script crée la clé avec un mot de passe aléatoire, remplit les quatre secrets `ANDROID_*` du dépôt
+et garde une copie dans `~/vigynox-signature` (`vigynox.jks`, `mot-de-passe.txt`).
 
-```bash
-git tag v0.2.0 && git push origin v0.2.0
-```
+:::warning
+Range ce dossier dans ton gestionnaire de mots de passe, puis efface-le du disque. Clé perdue : plus aucune mise à jour
+possible, il faudrait désinstaller l'app partout. Le script refuse d'écraser une clé existante.
+:::
 
-Passer de la clé de debug à la tienne demande de désinstaller l'app une fois (serveurs à ressaisir).
+Mises à jour automatiques sur le téléphone et la TV, avec [Obtainium](https://github.com/ImranR98/Obtainium) :
+
+- [ ] Créer un jeton GitHub en lecture seule : Settings › Developer settings › Fine-grained tokens,
+  dépôt `Limoniak/frigate-mobile` seulement, permission *Contents : Read-only*. Il ne sort pas du téléphone.
+- [ ] Dans Obtainium : Réglages › GitHub › jeton d'accès ; puis Ajouter une app, URL `https://github.com/Limoniak/frigate-mobile`.
+- [ ] Filtre d'APK : `arm64-v8a` sur le téléphone, `armeabi-v7a` sur la TV (ou `arm64-v8a` si elle est en 64 bits).
+- [ ] Activer les mises à jour en arrière-plan. Installation sans confirmation : Android 12 ou plus, et l'app installée
+  par Obtainium (à vérifier sur ta TV).
+
+Premier passage à la clé de release : désinstaller une fois l'app installée à la main (signature différente).
+Sur le téléphone, les serveurs sont à ressaisir ; sur la TV, « Configurer depuis mon téléphone » suffit ensuite.
 En local, `app/android/key.properties` (ignoré par git) active la même clé.
 
 ## Secrets

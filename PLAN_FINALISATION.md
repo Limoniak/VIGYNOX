@@ -25,8 +25,8 @@ ne sont vérifiables que sur un vrai appareil.
 
 - [x] Bouton « Enregistrer » du direct, comme Tender : créer un événement manuel dans Frigate (`POST /api/events/<caméra>/<objet>/create`), puis l'arrêter (`PUT /api/events/<id>/end`). Durée plafonnée par sécurité.
 - [x] Bandeau des caméras sous le direct : les miniatures ne se rafraîchissent pas après l'ouverture.
-- [ ] Décision de l'utilisateur, à faire plus tard : clé de signature de release (la mécanique est prête, il manque la clé dans les secrets GitHub).
-- [ ] Bloqué (dépôt privé) : vérification des mises à jour dans l'app. Elle demanderait un jeton GitHub stocké sur le téléphone ; à revoir si les releases deviennent publiques.
+- [ ] Clé de signature : script prêt (`tools/signing/creer-cle.sh`), à lancer par l'utilisateur sur son ordinateur (la session ne peut pas écrire les secrets GitHub). Releases automatiques après chaque push vert sur main.
+- [x] Mises à jour automatiques : par Obtainium (jeton GitHub en lecture seule, gardé dans Obtainium), pas de code dans l'app.
 
 ## c) Ergonomie et flux utilisateur
 
