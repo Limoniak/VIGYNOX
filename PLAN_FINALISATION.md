@@ -78,3 +78,22 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 ## d) Design
 
 - [x] Bande noire au-dessus de la vidéo des caméras très larges (Reolink Duo) : jugée normale par l'utilisateur, on garde le cadre 16/9.
+
+---
+
+# Lot 3 : bilan concurrence (design, widgets, Android TV)
+
+## d) Design
+
+- [x] Bandeau de caméras du direct : miniatures plus grandes (96×54) et noms lisibles.
+- [x] Onglet « Serveurs » renommé « Réglages » (il contient aussi les préférences).
+- [x] Groupes et Classification : la dernière ligne n'est plus cachée par le bouton « Ajouter ».
+- [x] Erreur inattendue : message clair, détail technique court.
+
+## b) Fonctionnalités
+
+- [x] Widget « Alertes récentes » : trois dernières alertes avec image, toucher pour ouvrir. Testé sur le Frigate de démo (côté cœur) ; affichage sur un téléphone à vérifier.
+- [x] Raccourci épinglé vers le direct d'une caméra (menu ⋮ du direct).
+- [ ] Android TV : installable, utilisable à la télécommande.
+- [ ] Android TV : petites fenêtres d'alerte par-dessus l'image.
+- [ ] Android TV : configuration depuis le téléphone par QR code, secrets chiffrés de bout en bout.

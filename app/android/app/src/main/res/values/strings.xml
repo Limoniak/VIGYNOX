@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="recent_widget_description">Les trois dernières alertes, avec leur image</string>
     <string name="widget_description">Dernière image d\'une caméra et alertes du jour</string>
     <string name="shortcut_live">Live</string>
     <string name="shortcut_review">Alertes</string>

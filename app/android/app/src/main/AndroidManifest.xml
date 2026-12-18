@@ -72,6 +72,12 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/camera_widget_info" />
         </receiver>
+        <receiver android:name=".RecentAlertsWidget" android:exported="false" android:label="Alertes récentes">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/recent_widget_info" />
+        </receiver>
         <receiver android:name=".SnoozeReceiver" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"

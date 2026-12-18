@@ -90,6 +90,7 @@ class MainActivity : FlutterActivity() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(KEY_LOCK, on).commit()
         applyPrivacy()
         CameraWidget.refreshAll(this) // image masquée ou réaffichée
+        RecentAlertsWidget.refreshAll(this)
         return true
     }
 
@@ -260,6 +261,13 @@ class MainActivity : FlutterActivity() {
                 "pinWidget" -> result.success(
                     CameraWidget.pin(this, (call.argument<Number>("server") ?: -1).toLong(), call.argument<String>("camera") ?: ""),
                 )
+                "pinShortcut" -> result.success(
+                    pinShortcut(
+                        (call.argument<Number>("server") ?: -1).toLong(),
+                        call.argument<String>("camera") ?: "",
+                        call.argument<String>("label") ?: "",
+                    ),
+                )
                 else -> result.notImplemented()
             }
         }
@@ -267,6 +275,21 @@ class MainActivity : FlutterActivity() {
         applyPrivacy()
         watchNetwork()
         WatchService.sync(this) // relance le service s'il a été arrêté
+    }
+
+    /** Raccourci épinglé `frigate://live/<serveur>/<caméra>` ; Android demande confirmation. */
+    private fun pinShortcut(server: Long, camera: String, label: String): Boolean {
+        val mgr = getSystemService(android.content.pm.ShortcutManager::class.java)
+        if (mgr == null || !mgr.isRequestPinShortcutSupported || camera.isEmpty()) return false
+        val link = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("frigate://live/$server/${android.net.Uri.encode(camera)}"))
+            .setClass(this, MainActivity::class.java)
+        val info = android.content.pm.ShortcutInfo.Builder(this, "live-$server-$camera")
+            .setShortLabel(label.ifEmpty { camera }.take(25))
+            .setLongLabel("Direct : ${label.ifEmpty { camera }}")
+            .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(link)
+            .build()
+        return mgr.requestPinShortcut(info, null)
     }
 
     private fun setWatching(on: Boolean, result: MethodChannel.Result) {

@@ -243,3 +243,96 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_markRevi
         Err(msg) => env.new_string(msg).map_or(std::ptr::null_mut(), |s| s.into_raw()),
     }
 }
+
+/// Widget « Alertes récentes » : les `count` dernières alertes du premier serveur joignable, miniatures
+/// écrites dans `dir/recent_<i>.webp`. Renvoie `{server_id, items: [{id, camera, label, start}]}` ou `{error}`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_recentAlerts<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    db_path: JString<'l>,
+    data_key: JByteArray<'l>,
+    count: jni::sys::jint,
+    dir: JString<'l>,
+) -> jstring {
+    let out = (|| -> Result<serde_json::Value, String> {
+        let db_path: String = env.get_string(&db_path).map_err(|e| e.to_string())?.into();
+        let key = env.convert_byte_array(&data_key).map_err(|e| e.to_string())?;
+        let dir: String = env.get_string(&dir).map_err(|e| e.to_string())?.into();
+        let core = RUNTIME.block_on(open_core(db_path, key)).map_err(|e| e.message)?;
+        let fut = recent_alerts(core, count.clamp(1, 5) as usize, dir);
+        RUNTIME
+            .block_on(async { tokio::time::timeout(std::time::Duration::from_secs(10), RUNTIME.spawn(fut)).await })
+            .map_err(|_| "délai dépassé".to_owned())?
+            .map_err(|e| e.to_string())?
+    })();
+    let json = out.unwrap_or_else(|e| serde_json::json!({ "error": e }));
+    env.new_string(json.to_string()).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+async fn recent_alerts(core: Arc<frigate_core::Core>, count: usize, dir: String) -> Result<serde_json::Value, String> {
+    let servers = core.servers().await.map_err(|e| e.to_string())?;
+    let server = servers.into_iter().find(|s| core.conn(s.id).is_ok()).ok_or("aucun serveur")?;
+    let conn = core.conn(server.id).map_err(|e| e.to_string())?;
+    let query = [("severity", "alert".to_owned()), ("limit", count.to_string())];
+    let reviews = core.reviews(server.id, &query).await.map_err(|e| e.to_string())?;
+    let mut items = Vec::new();
+    for (i, r) in reviews.iter().take(count).enumerate() {
+        let file = format!("{dir}/recent_{i}.webp");
+        // Miniature absente ou en échec : pas d'image périmée d'une autre alerte.
+        let thumb = match r.thumb_url_path() {
+            Some(p) => conn.get_bytes(p, 1 << 20).await.ok(),
+            None => None,
+        };
+        match thumb {
+            Some(bytes) => std::fs::write(&file, bytes).map_err(|e| e.to_string())?,
+            None => drop(std::fs::remove_file(&file)),
+        }
+        let label = r.labels().first().map(|l| frigate_core::model::label_name(l)).unwrap_or_default();
+        items.push(serde_json::json!({ "id": r.id, "camera": r.camera, "label": label, "start": r.start_time }));
+    }
+    Ok(serde_json::json!({ "server_id": server.id, "items": items }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::core::{save_server, tls_fingerprint, AuthKindDto, ServerInput};
+
+    /// Widget « Alertes récentes » sur le Frigate de démo (tools/frigate-demo) : ignoré sans FRIGATE_DEMO.
+    #[test]
+    fn recent_alerts_from_demo_frigate() {
+        let (Ok(url), Ok(dir)) = (std::env::var("FRIGATE_DEMO"), std::env::var("FRIGATE_DEMO_DIR")) else {
+            return;
+        };
+        let tmp = std::env::temp_dir().join(format!("recent-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let out = RUNTIME.block_on(async {
+            let core = open_core(tmp.join("t.db").display().to_string(), vec![7; 32]).await.unwrap();
+            let password = std::fs::read_to_string(format!("{dir}/viewer.pw")).unwrap().trim().to_owned();
+            save_server(ServerInput {
+                id: 0,
+                name: "Démo".into(),
+                local_url: Some(url.clone()),
+                remote_url: None,
+                auth_kind: AuthKindDto::Frigate,
+                username: Some("lecteur".into()),
+                local_tls_pin: Some(tls_fingerprint(url).await.unwrap()),
+                password: Some(password),
+                remote_headers: vec![],
+                client_identity_pem: None,
+            })
+            .await
+            .unwrap();
+            recent_alerts(core, 3, tmp.display().to_string()).await.unwrap()
+        });
+        let items = out["items"].as_array().unwrap();
+        assert!(!items.is_empty(), "aucune alerte sur la démo : {out}");
+        for (i, item) in items.iter().enumerate() {
+            assert!(item["camera"].is_string() && item["start"].as_f64().unwrap() > 0.0);
+            let image = std::fs::read(tmp.join(format!("recent_{i}.webp"))).unwrap();
+            assert!(image.starts_with(b"RIFF") || image.starts_with(&[0xFF, 0xD8]), "miniature {i} illisible");
+        }
+        std::fs::remove_dir_all(&tmp).ok();
+    }
+}

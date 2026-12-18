@@ -47,7 +47,11 @@ void savePref(String key, String? value) {
 }
 
 String describeError(Object e) {
-  if (e is! CoreError) return 'Erreur inattendue : $e';
+  if (e is! CoreError) {
+    // Détail gardé, court, pour un signalement ; la phrase d'abord.
+    final detail = e.toString().split('\n').first;
+    return 'Une erreur inattendue s\'est produite. Réessayez.\nDétail : ${detail.length > 120 ? '${detail.substring(0, 120)}…' : detail}';
+  }
   return switch (e.kind) {
     CoreErrorKind.authRequired => 'Connexion SSO requise (Pangolin).',
     CoreErrorKind.badCredentials => 'Identifiant ou mot de passe refusé.',
@@ -146,7 +150,7 @@ class _ServersScreenState extends State<ServersScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Serveurs'),
+        title: const Text('Réglages'),
         actions: [
           IconButton(
             tooltip: 'À propos',

@@ -278,7 +278,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   if (server != null)
                     IconButton(
                       tooltip: 'Statistiques',
-                      icon: const Icon(Icons.insights),
+                      icon: const Icon(Icons.bar_chart),
                       onPressed: () =>
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatsScreen(server: server))),
                     ),

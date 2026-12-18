@@ -104,6 +104,7 @@ class _CameraGroupsScreenState extends State<CameraGroupsScreen> {
               : groups.isEmpty
               ? const Padding(padding: EdgeInsets.all(24), child: Text('Aucun groupe.'))
               : ListView(
+                  padding: const EdgeInsets.only(bottom: 96), // le bouton flottant ne cache pas le dernier groupe
                   children: [
                     for (final g in groups)
                       ListTile(

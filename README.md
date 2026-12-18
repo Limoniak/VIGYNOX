@@ -22,7 +22,7 @@ palette Deep Navy #101827, Electric Blue #3185F5, Soft White #F4F6FA appliquée 
 | Review | Alertes et détections par jour ; badge des alertes non vues des dernières 24 h sur l'onglet ; filtres caméra, objet, zone, date, non vues ; clip HLS avec résumé GenAI et objets suivis (score, zones), bouton « Review suivante » pour enchaîner ; marquer vu / non vu, tout marquer vu, exporter, supprimer ; statistiques des 7 ou 30 derniers jours (alertes et détections par jour, heures les plus actives, caméras et objets les plus fréquents ; calculées sur le téléphone) ; vue Mouvement (image de chaque caméra au même instant, frise d'activité, lecture ×4 à ×16, mouvement suivant / précédent) et recherche de mouvement dans une zone |
 | Explore | Objets suivis par caméra, par objet et jusqu'à une date, parcours de l'objet (détecté, zones, immobile, sorti, avec l'image de chaque étape), recherche sémantique, objets semblables, clip, suppression, description IA (modifier, régénérer), sous-libellé ; exports Frigate (lecture, renommage, suppression, dossiers) ; visages (récents à trier, personnes, photo depuis le téléphone, renommer, déplacer, supprimer) ; classification (assistant de création de modèle d'état ou d'objet, images récentes, catégories, entraînement) ; chat avec l'IA de Frigate (accord demandé avant toute action) |
 | Santé | Version, caméras hors ligne, détecteurs, stockage, mise à jour disponible ; courbes des 20 dernières minutes (processeur, mémoire, inférence) et place prise par chaque caméra (compte admin) ; journaux de Frigate, go2rtc et nginx (500 dernières lignes, filtre, erreurs en couleur ; compte admin) ; redémarrage de Frigate (avec confirmation) ; éditeur du fichier de configuration YAML (validé par Frigate, enregistrer ou enregistrer et redémarrer) |
-| Serveurs | Au premier lancement, un écran d'accueil propose d'ajouter le serveur. Serveurs, préférences (thème clair, sombre ou système ; onglet à l'ouverture ; son du direct activé ou non), état de la surveillance, notifications et leurs règles (mise en pause d'une règle sans la supprimer) ; verrou de l'app (empreinte, visage ou code) |
+| Réglages | Au premier lancement, un écran d'accueil propose d'ajouter le serveur. Serveurs, préférences (thème clair, sombre ou système ; onglet à l'ouverture ; son du direct activé ou non), état de la surveillance, notifications et leurs règles (mise en pause d'une règle sans la supprimer) ; verrou de l'app (empreinte, visage ou code) |
 
 Objets et sons nommés en français à l'affichage et dans les notifications (« personne », « voiture », « colis »…) ; les filtres et les règles gardent les noms de Frigate.
 
@@ -33,15 +33,17 @@ Android :
 - **Changer de caméra** en plein écran : touchez son nom dans la barre du haut.
 - **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
 - **Raccourcis du lanceur** : appui long sur l'icône → « Live » ou « Alertes ».
-- **Batterie** : si Android optimise l'app, l'onglet Serveurs propose de l'exclure (certains constructeurs coupent sinon les alertes).
+- **Batterie** : si Android optimise l'app, l'onglet Réglages propose de l'exclure (certains constructeurs coupent sinon les alertes).
 - **Caméra hors ligne** : notification quand une caméra activée ne transmet plus d'image (une fois par heure au plus ; canal « Caméras hors ligne », à couper dans les réglages Android). Pas d'alerte pour une caméra déjà hors ligne à la connexion.
 - **Marquer vue** depuis la notification : la review est marquée vue dans Frigate sans ouvrir l'app ;
 - **Silence d'une caméra** : bouton « Silence 1 h » dans la notification, ou depuis le direct ; silences en cours
-  listés (et annulables) dans Serveurs. Local au téléphone : Frigate continue d'enregistrer et de détecter.
+  listés (et annulables) dans Réglages. Local au téléphone : Frigate continue d'enregistrer et de détecter.
 - **Partager / Enregistrer** : capture du direct (pleine définition), capture et clip d'un objet suivi, vidéo d'une review terminée, exports ;
   galerie (dossier Frigate) sur Android 10+, sans permission.
 - **Tuile Réglages rapides** « Alertes Frigate » : pause ou reprise de la surveillance.
 - **Widget** : dernière image d'une caméra et alertes du jour ; toucher pour ouvrir le direct, bouton pour rafraîchir.
+- **Widget « Alertes récentes »** : les trois dernières alertes avec leur image ; toucher une ligne ouvre l'alerte. Images masquées si le verrou est actif.
+- **Raccourci vers un direct** : menu ⋮ du direct › « Raccourci vers ce direct » ; une icône de l'écran d'accueil ouvre cette caméra.
   Rafraîchi toutes les 30 min et à chaque alerte. Caméra choisie depuis le direct (⋮ › Ajouter à l'écran d'accueil).
   Verrou actif : l'image n'est pas affichée.
 
@@ -116,10 +118,10 @@ La base et la clé sont exclues des sauvegardes : après une restauration, les s
 
 ## Notifications
 
-Diagnostic : l'onglet Serveurs affiche l'état de la connexion en direct de chaque serveur, et les
+Diagnostic : l'onglet Réglages affiche l'état de la connexion en direct de chaque serveur, et les
 journaux du core vont dans logcat (`adb logcat -s frigate`).
 
-Interrupteur « Notifications » dans l'onglet Serveurs. Il démarre un service Android au premier plan
+Interrupteur « Notifications » dans l'onglet Réglages. Il démarre un service Android au premier plan
 (`specialUse`) qui garde le WebSocket de Frigate ouvert et affiche les alertes, sans serveur push.
 Il redémarre seul après un reboot ou une mise à jour. Règle par défaut : toutes les alertes de tous les serveurs.
 Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » lance la vidéo.
@@ -198,7 +200,7 @@ Tests `real_server_test`, `real_app_test` et `real_frigate_*` :
 
 ## À vérifier sur un vrai serveur
 
-- Widget, tuile, image dans l'image, raccourcis du lanceur, actions « Marquer vue » et « Silence 1 h » : non testés sur un téléphone (pas d'émulateur ici).
+- Widgets, raccourci épinglé, tuile, image dans l'image, raccourcis du lanceur, actions « Marquer vue » et « Silence 1 h » : non testés sur un téléphone (pas d'émulateur ici).
 - Exclusion de l'optimisation de batterie : fenêtre système selon le constructeur.
 - Stockage par caméra (`/api/recordings/storage`) et badge des alertes non vues (`/api/review/summary`) : formats lus dans le code de Frigate.
 - Les écrans principaux sont couverts par des tests de fumée contre un faux Frigate (police ×1,3, téléphone et tablette), lecteur en repli MP4 compris ; WebRTC ne l'est pas.

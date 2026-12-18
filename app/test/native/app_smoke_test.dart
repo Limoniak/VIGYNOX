@@ -95,7 +95,7 @@ void main() {
       await settle(tester);
       expect(find.text('Maison'), findsWidgets, reason: 'serveur chargé dans le titre');
 
-      for (final tab in ['Review', 'Explore', 'Santé', 'Serveurs', 'Live']) {
+      for (final tab in ['Review', 'Explore', 'Santé', 'Réglages', 'Live']) {
         await tester.tap(navTab(tab));
         await settle(tester);
         expect(tester.takeException(), isNull, reason: 'onglet $tab');
@@ -139,8 +139,8 @@ void main() {
       await open('Explore', find.byTooltip('Plus'), menuItem: item);
     }
     await open('Santé', find.byTooltip('Configuration de Frigate'));
-    await open('Serveurs', find.text('Règles de notification'));
-    await open('Serveurs', find.text('Ajouter'));
+    await open('Réglages', find.text('Règles de notification'));
+    await open('Réglages', find.text('Ajouter'));
 
     await tester.pumpWidget(const SizedBox());
   });

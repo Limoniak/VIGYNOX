@@ -495,7 +495,7 @@ void main() {
     expect(find.textContaining('404'), findsWidgets, reason: 'journal absent du faux Frigate : erreur affichée');
     await back();
 
-    await tester.tap(find.text('Serveurs').last);
+    await tester.tap(find.text('Réglages').last);
     await settle(tester);
     await tester.tap(find.text('Règles de notification'));
     await settle(tester);
@@ -517,7 +517,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const FrigateApp());
     await settle(tester);
-    await tester.tap(find.text('Serveurs').last);
+    await tester.tap(find.text('Réglages').last);
     await settle(tester);
     await tester.tap(find.text('Ajouter'));
     await settle(tester);
@@ -898,7 +898,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const FrigateApp());
     await settle(tester);
-    await tester.tap(find.text('Serveurs').last);
+    await tester.tap(find.text('Réglages').last);
     await settle(tester);
     await tester.scrollUntilVisible(find.text('Sombre'), 200, scrollable: find.byType(Scrollable).last);
     await tester.drag(find.byType(ListView).last, const Offset(0, -300)); // au-dessus du bouton « Ajouter »

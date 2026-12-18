@@ -87,7 +87,10 @@ class Notifier(private val ctx: Context) {
             builder.setStyle(Notification.BigTextStyle().bigText(body))
         }
         nm.notify(id, builder.build())
-        if (!updateOnly) CameraWidget.refreshAll(ctx) // compteur d'alertes et image à jour
+        if (!updateOnly) {
+            CameraWidget.refreshAll(ctx) // compteur d'alertes et image à jour
+            RecentAlertsWidget.refreshAll(ctx)
+        }
     }
 
     @Keep

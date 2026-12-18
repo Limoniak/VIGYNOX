@@ -322,7 +322,7 @@ class _LiveScreenState extends State<LiveScreen> {
         await runAction(
           context,
           () => silenceCamera(serverId: server.id, camera: camera.name, minutes: 60),
-          'Pas d\'alerte de ${camera.label} pendant 1 h (annulable dans Serveurs)',
+          'Pas d\'alerte de ${camera.label} pendant 1 h (annulable dans Réglages)',
         );
       case 4:
         setState(() => savePref('hidden/${server.id}', {...prefList('hidden/${server.id}'), camera.name}.join('\n')));
@@ -814,6 +814,19 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     }
   }
 
+  /// Icône d'écran d'accueil qui ouvre directement le direct de cette caméra.
+  Future<void> _pinShortcut() async {
+    final ok = await platform.invokeMethod<bool>('pinShortcut', {
+      'server': widget.server.id.toInt(),
+      'camera': widget.camera.name,
+      'label': widget.camera.label,
+    });
+    if (ok != true && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Votre écran d\'accueil ne permet pas d\'ajouter de raccourci.')));
+    }
+  }
+
   /// Enregistrer : événement manuel dans Frigate (visible ensuite dans Review), arrêté au deuxième appui,
   /// en quittant l'écran, ou par Frigate au bout de [_recordingMax].
   Future<void> _toggleRecording() async {
@@ -1144,6 +1157,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             onSelected: (i) => switch (i) {
               0 => showCameraSwitches(context, widget.server, widget.camera),
               3 => _pinWidget(),
+              10 => _pinShortcut(),
               5 || 6 => shareMedia(
                 context,
                 mediaFileUrl(serverId: widget.server.id, kind: 'latest', id: widget.camera.name),
@@ -1157,7 +1171,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               4 => runAction(
                 context,
                 () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
-                'Pas d\'alerte de ${widget.camera.label} pendant 1 h (annulable dans Serveurs)',
+                'Pas d\'alerte de ${widget.camera.label} pendant 1 h (annulable dans Réglages)',
               ),
               _ => Navigator.of(context).push(
                 MaterialPageRoute(
@@ -1208,7 +1222,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
               ),
               const PopupMenuItem(
                 value: 3,
-                child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Ajouter à l\'écran d\'accueil')),
+                child: ListTile(leading: Icon(Icons.widgets_outlined), title: Text('Widget sur l\'écran d\'accueil')),
+              ),
+              const PopupMenuItem(
+                value: 10,
+                child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Raccourci vers ce direct')),
               ),
               const PopupMenuItem(
                 value: 0,
@@ -1280,7 +1298,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   /// Autres caméras de la grille, en miniatures sous la vidéo (comme Tender) : toucher pour y passer.
   Widget _cameraStrip() => SizedBox(
-    height: 76,
+    height: 96,
     child: ListView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -1299,8 +1317,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                   child: Column(
                     children: [
                       Container(
-                        width: 72,
-                        height: 44,
+                        width: 96,
+                        height: 54,
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(8),
@@ -1309,14 +1327,14 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                         child: Image.network(
                           '${snapshotUrl(serverId: widget.server.id, camera: c.name, height: 120)}&t=${_beats ~/ 3}',
                           fit: BoxFit.cover,
-                          cacheWidth: 144,
+                          cacheWidth: 192,
                           gaplessPlayback: true, // garde l'image précédente pendant le chargement
                           errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white10),
                         ),
                       ),
                       const SizedBox(height: 2),
                       SizedBox(
-                        width: 72,
+                        width: 96,
                         child: Text(
                           c.label,
                           maxLines: 1,

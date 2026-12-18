@@ -24,4 +24,7 @@ object NativeCore {
 
     /** Données d'un widget (JSON) ; l'image est écrite dans [imagePath]. */
     external fun widget(dbPath: String, dataKey: ByteArray, serverId: Long, camera: String, since: Double, imagePath: String): String
+
+    /** Widget « Alertes récentes » : JSON `{server_id, items}` ou `{error}` ; miniatures dans `dir/recent_<i>.webp`. */
+    external fun recentAlerts(dbPath: String, dataKey: ByteArray, count: Int, dir: String): String
 }

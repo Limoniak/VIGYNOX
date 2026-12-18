@@ -165,7 +165,7 @@ void main() {
       await tap(find.byTooltip('Configuration de Frigate'), 'configuration');
       await back();
 
-      await tap(navTab('Serveurs'), 'Serveurs');
+      await tap(navTab('Réglages'), 'Réglages');
       expect(find.text('Démo'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(minutes: 5)));

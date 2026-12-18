@@ -236,7 +236,7 @@ class _ShellState extends State<Shell> {
     (Icons.history, Icons.history, 'Review'),
     (Icons.travel_explore, Icons.travel_explore, 'Explore'),
     (Icons.monitor_heart_outlined, Icons.monitor_heart, 'Santé'),
-    (Icons.dns_outlined, Icons.dns, 'Serveurs'),
+    (Icons.settings_outlined, Icons.settings, 'Réglages'),
   ];
 
   // Garde l'état des onglets quand la barre passe du bas au côté (rotation, pliable).
@@ -244,7 +244,7 @@ class _ShellState extends State<Shell> {
 
   void _select(int i) {
     setState(() => _tab = i);
-    if (i != 4) _loadServers(); // les serveurs ont pu changer dans l'onglet Serveurs ; relit aussi le badge
+    if (i != 4) _loadServers(); // les serveurs ont pu changer dans l'onglet Réglages ; relit aussi le badge
   }
 
   /// Icône d'onglet, avec le nombre d'alertes non vues sur Review.

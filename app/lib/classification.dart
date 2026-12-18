@@ -63,6 +63,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
             );
           }
           return ListView(
+            padding: const EdgeInsets.only(bottom: 96), // le bouton flottant ne cache pas le dernier modèle
             children: [
               for (final m in models)
                 ListTile(
