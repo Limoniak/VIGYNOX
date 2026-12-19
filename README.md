@@ -114,9 +114,7 @@ possible, il faudrait désinstaller l'app partout. Le script refuse d'écraser u
 
 Mises à jour automatiques sur le téléphone et la TV, avec [Obtainium](https://github.com/ImranR98/Obtainium) :
 
-- [ ] Créer un jeton GitHub en lecture seule : Settings › Developer settings › Fine-grained tokens,
-  dépôt `Limoniak/frigate-mobile` seulement, permission *Contents : Read-only*. Il ne sort pas du téléphone.
-- [ ] Dans Obtainium : Réglages › GitHub › jeton d'accès ; puis Ajouter une app, URL `https://github.com/Limoniak/frigate-mobile`.
+- [ ] Dans Obtainium : Ajouter une app, URL `https://github.com/Limoniak/frigate-mobile` (dépôt public : aucun jeton).
 - [ ] Filtre d'APK : `arm64-v8a` sur le téléphone, `armeabi-v7a` sur la TV (ou `arm64-v8a` si elle est en 64 bits).
 - [ ] Activer les mises à jour en arrière-plan. Installation sans confirmation : Android 12 ou plus, et l'app installée
   par Obtainium (à vérifier sur ta TV).
