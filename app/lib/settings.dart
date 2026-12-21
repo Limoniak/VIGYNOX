@@ -313,9 +313,7 @@ class _WatchState extends State<_Watch> {
               padding: const EdgeInsets.only(top: 8),
               child: SegmentedButton<int>(
                 showSelectedIcon: false,
-                segments: [
-                  for (final (i, m) in alertModes.indexed) ButtonSegment(value: i, icon: Icon(m.$2), label: Text(m.$1)),
-                ],
+                segments: [for (final (i, m) in alertModes.indexed) ButtonSegment(value: i, label: Text(m.$1))],
                 selected: {_mode},
                 onSelectionChanged: (s) => _setMode(s.first),
               ),

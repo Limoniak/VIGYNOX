@@ -30,6 +30,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -129,10 +130,12 @@ object TvPopup {
         thumb: Bitmap?,
     ) {
         private val wm = ctx.getSystemService(WindowManager::class.java)
-        private val width = ctx.resources.displayMetrics.widthPixels * prefs.size / 100
+        // Pas « width » : dans un « View.apply », ce serait la largeur de la vue, soit 0.
+        private val popupWidth = ctx.resources.displayMetrics.widthPixels * prefs.size / 100
         private val media = prefs.media != "none"
         private val photo = ImageView(ctx).apply { setImageBitmap(thumb) }
-        private val video = TextureView(ctx).apply { visibility = View.INVISIBLE }
+        // Sous l'image, jamais masquée : Android ne donne pas de surface à une TextureView invisible.
+        private val video = TextureView(ctx)
         private var player: ExoPlayer? = null
         @Volatile private var closed = false
         private val root = FrameLayout(ctx).apply {
@@ -144,11 +147,11 @@ object TvPopup {
             clipToOutline = true
             alpha = prefs.opacity / 100f
             if (media) {
-                val fill = FrameLayout.LayoutParams(width, width * 9 / 16)
-                addView(photo, fill)
+                val fill = FrameLayout.LayoutParams(popupWidth, popupWidth * 9 / 16)
                 addView(video, fill)
+                addView(photo, fill)
             }
-            if (prefs.text || !media) addView(caption(title, body), FrameLayout.LayoutParams(width, -2, Gravity.BOTTOM))
+            if (prefs.text || !media) addView(caption(title, body), FrameLayout.LayoutParams(popupWidth, -2, Gravity.BOTTOM))
         }
 
         private fun dp(v: Int) =
@@ -162,7 +165,7 @@ object TvPopup {
             if (media) background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0xE6101827.toInt(), 0))
             fun text(s: String, share: Float, min: Int, color: Int) = TextView(ctx).apply {
                 text = s
-                setTextSize(TypedValue.COMPLEX_UNIT_PX, maxOf(width * share, dp(min).toFloat()))
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, maxOf(popupWidth * share, dp(min).toFloat()))
                 setTextColor(color)
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -225,10 +228,12 @@ object TvPopup {
             val live = urls.getString("live")
             if (prefs.media == "live" && live.isNotEmpty()) main.post { play(live) }
             do {
-                val image = runCatching { fetch(urls.getString("image")) }.getOrNull()
-                if (image != null) main.post { if (!closed) photo.setImageBitmap(image) }
+                if (photo.visibility == View.VISIBLE) {
+                    val image = runCatching { fetch(urls.getString("image")) }.getOrNull()
+                    if (image != null) main.post { if (!closed) photo.setImageBitmap(image) }
+                }
                 Thread.sleep(PHOTO_MS)
-            } while (prefs.media == "live" && !closed && video.visibility != View.VISIBLE)
+            } while (prefs.media == "live" && !closed)
         }
 
         private fun fetch(url: String): Bitmap? {
@@ -242,14 +247,15 @@ object TvPopup {
         private fun play(url: String) {
             if (closed) return
             player = ExoPlayer.Builder(ctx).build().apply {
-                volume = 0f
+                // Aucune piste son : même muette, elle couperait le son du film sur certaines télés.
+                trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
                 setVideoTextureView(video)
                 addListener(object : Player.Listener {
                     override fun onVideoSizeChanged(size: VideoSize) = fit(size)
-                    override fun onRenderedFirstFrame() { video.visibility = View.VISIBLE }
+                    override fun onRenderedFirstFrame() { photo.visibility = View.INVISIBLE }
                     override fun onPlayerError(error: PlaybackException) {
                         Log.w("frigate", "direct de la fenêtre : ${error.errorCodeName}")
-                        video.visibility = View.INVISIBLE // les images prennent la suite
+                        photo.visibility = View.VISIBLE // les images prennent la suite
                     }
                 })
                 setMediaItem(MediaItem.fromUri(url))

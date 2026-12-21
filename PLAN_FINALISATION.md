@@ -101,3 +101,27 @@ Méthode : relecture des 25 écrans (code), captures téléphone et tablette, co
 ## a) Bugs trouvés pendant ce lot
 
 - [x] Direct et clip en échec : le message d'erreur débordait avec une police agrandie (zone vidéo plus petite). Message défilable.
+
+---
+
+# Lot 4 : alertes réglables, télé, fausses alertes, cohérence
+
+## a) Bugs et robustesse
+
+- [x] « Marquer vue » depuis une notification fermait l'app.
+- [x] Une panne passagère du coffre de clés Android effaçait tous les serveurs.
+- [x] Fenêtre d'alerte TV large de 0 pixel, donc invisible : trouvé en l'essayant sur un vrai Android (émulateur), corrigé.
+- [x] Serveur injoignable ou surveillance en panne : désormais signalé.
+- [x] Base ou coffre illisible au démarrage : message clair au lieu d'un écran noir.
+
+## b) Fonctionnalités
+
+- [x] Règles : nom, style, son par règle, présence minimale, pause, personnes reconnues, modes, boutons, simulation.
+- [x] Fenêtres d'alerte TV : vidéo en direct, caméras, taille, position, durée, opacité, bip, réveil, télécommande, essai.
+- [x] Installation sur une Android TV depuis le téléphone, débogage classique ou sans fil. Débogage sans fil sur une vraie télé : à vérifier.
+- [x] « Ce n'était rien » : seuil ou masque proposés d'après les vraies détections, écrits dans Frigate.
+
+## d) Design
+
+- [x] Réglages en sections ; mêmes états de chargement, d'erreur et de liste vide partout ; un seul thème de cartes, champs et boutons.
+- [x] Champs de saisie : l'étiquette ne chevauche plus le bord, le champ choisi se voit (télécommande).

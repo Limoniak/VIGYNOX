@@ -84,7 +84,7 @@ class _TvInstallScreenState extends State<TvInstallScreen> {
 
   Future<void> _install(FoundTv tv) async {
     setState(() {
-      _step = 'Connexion à ${tv.name}…';
+      _step = 'Connexion à ${tv.name}… Si elle demande une autorisation, cochez « Toujours autoriser » et acceptez.';
       _done = null;
     });
     try {
@@ -139,20 +139,22 @@ class _TvInstallScreenState extends State<TvInstallScreen> {
       if (paired != true) return null;
       return (await tvConnect(host: tv.host, port: port), port);
     }
-    // La télé affiche « Autoriser le débogage ? » : une tentative attend 10 s, on laisse une minute.
-    setState(() => _step = 'Sur la télé, cochez « Toujours autoriser », puis acceptez le débogage…');
-    for (var i = 0; ; i++) {
+    // Pas d'essais en boucle : chacun rouvrirait la fenêtre de la télé et décocherait « Toujours autoriser ».
+    while (mounted &&
+        await confirmAction(
+          context,
+          'Accord à donner sur la télé',
+          'La télé demande « Autoriser le débogage ? ». Avec sa télécommande, cochez « Toujours autoriser », '
+              'puis acceptez. Si la fenêtre n\'est plus là, touchez « J\'ai accepté » : elle reviendra.',
+          action: 'J\'ai accepté',
+        )) {
       try {
         return (await tvConnect(host: tv.host, port: port), port);
       } on CoreError catch (e) {
         if (!_refused(e)) rethrow;
-        if (i == 5 || !mounted) {
-          if (mounted) say(context, 'La télé n\'a pas donné son accord. Touchez-la à nouveau pour réessayer.');
-          return null;
-        }
-        await Future<void>.delayed(const Duration(seconds: 1));
       }
     }
+    return null;
   }
 
   Future<void> _showHelp(FoundTv tv) => showDialog<void>(

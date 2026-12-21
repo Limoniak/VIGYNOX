@@ -111,7 +111,7 @@ class _FalseAlarmsScreenState extends State<FalseAlarmsScreen> {
           leading: const Icon(Icons.report_gmailerrorred_outlined),
           title: Text('$where : $label'),
           subtitle: Text(
-            '${a.falseCount} fausse${a.falseCount > 1 ? 's' : ''} alerte${a.falseCount > 1 ? 's' : ''}'
+            '${a.falseCount} détection${a.falseCount > 1 ? 's' : ''} signalée${a.falseCount > 1 ? 's' : ''}'
             '${a.falseMax == null ? '' : ', score jusqu\'à ${_percent(a.falseMax!)}'}. '
             'Seuil actuel : ${_percent(a.currentThreshold)}.',
           ),

@@ -72,7 +72,12 @@ ThemeData _theme(ColorScheme scheme) {
     colorScheme: scheme,
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      // « Underline » : l'étiquette reste dans le champ au lieu de chevaucher son bord.
+      border: UnderlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      focusedBorder: UnderlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: scheme.primary, width: 2),
+      ),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
@@ -88,6 +93,10 @@ ThemeData _theme(ColorScheme scheme) {
     listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 16)),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: button)),
     outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: button)),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+    ),
     chipTheme: ChipThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
@@ -104,15 +113,27 @@ class FrigateApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Palette de la charte VIGYNOX : accent Electric Blue, textes Deep Navy, fonds Soft White ou Deep Navy.
-    ColorScheme scheme(Brightness b) =>
-        ColorScheme.fromSeed(
-          seedColor: electricBlue,
-          brightness: b,
-          dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-        ).copyWith(
-          surface: b == Brightness.light ? softWhite : deepNavy,
-          onSurface: b == Brightness.light ? deepNavy : softWhite,
-        );
+    ColorScheme scheme(Brightness b) {
+      final light = b == Brightness.light;
+      final base = ColorScheme.fromSeed(
+        seedColor: electricBlue,
+        brightness: b,
+        dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
+      );
+      final surface = light ? softWhite : deepNavy;
+      // Cartes, menus et champs : le fond de la charte teinté de bleu, pas les gris neutres de Material.
+      Color tint(double t) => Color.lerp(surface, base.primary, t)!;
+      return base.copyWith(
+        surface: surface,
+        onSurface: light ? deepNavy : softWhite,
+        surfaceContainerLowest: tint(0.02),
+        surfaceContainerLow: tint(0.04),
+        surfaceContainer: tint(0.06),
+        surfaceContainerHigh: tint(0.09),
+        surfaceContainerHighest: tint(0.13),
+      );
+    }
+
     return ValueListenableBuilder(
       valueListenable: themeMode,
       builder: (context, mode, _) => MaterialApp(

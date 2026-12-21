@@ -49,15 +49,35 @@ Android :
 - **Raccourci vers un direct** : menu ⋮ du direct › « Raccourci vers ce direct » ; une icône de l'écran d'accueil ouvre cette caméra.
 - **Android TV** : installable (APK `armeabi-v7a` pour la plupart des TV, `arm64-v8a` sinon), dans le lanceur des TV,
   tout se pilote à la télécommande (flèches, OK, retour ; cadre bleu sur l'élément choisi). Sans micro ni widgets.
-  - **Alertes par-dessus l'image** : petite fenêtre (image, titre) 8 s en haut à droite, même devant une autre app.
-    Réglages › « Alertes par-dessus l'image » ouvre l'autorisation Android. Si la TV ne la propose pas :
-    `adb shell appops set io.github.limoniak.frigatemobile SYSTEM_ALERT_WINDOW allow`. Les alertes doivent être actives.
+  - **Installer depuis le téléphone** : Réglages › « Installer sur une télé ». L'app cherche les télés du réseau, se connecte
+    au débogage Android (port 5555, ou sans fil avec le code à 6 chiffres), télécharge la release adaptée, vérifie sa somme
+    SHA-256, l'installe et accorde les droits de fenêtre et de mise à jour. À activer d'abord sur la télé : Options pour
+    les développeurs › Débogage USB. À couper ensuite. Testé sur un émulateur Android 10 ; menus variables selon la marque.
+  - **Fenêtres d'alerte** : par-dessus l'app regardée, sans l'interrompre. Réglages › « Fenêtres d'alerte » : caméras,
+    vidéo en direct, image ou texte seul, taille (15 à 100 %), neuf positions, durée, opacité, bip, réveil de l'écran,
+    télécommande (OK ouvre la caméra, Retour ferme). « Voir la fenêtre maintenant » et « Simuler une vraie alerte » pour essayer.
+    Si la TV ne propose pas l'autorisation : `adb shell appops set io.github.limoniak.frigatemobile SYSTEM_ALERT_WINDOW allow`.
   - **Configurer depuis le téléphone** : sur la TV, « Configurer depuis mon téléphone » (accueil) ou l'icône téléphone
     de Réglages affiche un QR code. Sur le téléphone : Réglages › ⋮ du serveur › « Envoyer vers une télé », scan, confirmation.
     Le serveur arrive sur la TV avec ses identifiants (mot de passe, jeton Pangolin, certificat client),
     chiffrés de bout en bout (AES-256-GCM, clé de 256 bits affichée seulement dans le QR code). Usage unique, 5 min.
     Les cookies SSO ne sont pas envoyés : la TV se connecte elle-même. Le téléphone n'envoie qu'à une adresse
     du réseau local (ou 100.64.0.0/10, Tailscale). Scanner des services Google Play, sans permission caméra.
+
+## Alertes et fausses alertes
+
+**Règles** (Réglages › Règles de notification) : caméras, objets, zones, score, horaires, présence minimale, pause entre
+deux alertes, personnes reconnues ignorées, modes Maison / Absent / Nuit, style urgent, normal ou silencieux, son propre
+à chaque règle, boutons au choix. « Simuler une alerte » dit quelle règle s'applique, ou pourquoi aucune.
+
+**« Ce n'était rien »** (notification, ou ⋮ d'un clip) note la fausse alerte. Réglages › « Réduire les fausses alertes » propose alors,
+d'après vos vraies détections récentes :
+- un **seuil** juste au-dessus du pire faux, si au plus 20 % des vraies détections auraient été perdues ;
+- un **masque d'objet** quand les faux reviennent au même endroit.
+
+Rien n'est changé sans confirmation ; le réglage est écrit dans Frigate et appliqué sans redémarrage (compte admin).
+
+## Accès distant
 
 Accès distant : jeton Pangolin en en-têtes, ou connexion SSO dans une WebView (bouton
 « Connexion SSO Pangolin » du serveur, ou notification « Reconnexion requise »).

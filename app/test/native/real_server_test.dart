@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/live.dart' show sdpHasAudio;
 import 'package:frigate_mobile/servers.dart' show describeError;
 import 'package:frigate_mobile/src/rust/api/admin.dart';
+import 'package:frigate_mobile/src/rust/api/alerts.dart';
 import 'package:frigate_mobile/src/rust/api/browse.dart';
 import 'package:frigate_mobile/src/rust/api/control.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
@@ -330,4 +331,60 @@ void main() {
       }
     }
   }, skip: skip);
+
+  test(
+    'Fausses alertes : signaler, puis seuil, masque et zones écrits dans Frigate et appliqués à chaud',
+    () async {
+      final before = await configRaw(serverId: admin);
+      try {
+        final review = (await listReviews(
+          serverId: admin,
+          severity: SeverityDto.alert,
+          unreviewed: false,
+          limit: 50,
+        )).firstWhere((r) => r.camera == 'entree');
+        Future<AdviceView> advice() async {
+          await markFalseAlarm(serverId: admin, reviewId: review.id);
+          return (await falseAlarmAdvice(serverId: admin)).items
+              .firstWhere((a) => a.camera == 'entree' && a.label == 'person');
+        }
+
+        final first = await advice();
+        // ignore: avoid_print
+        print(
+          'conseil : seuil ${first.currentThreshold} → ${first.threshold}, ${first.realCount} vraies, faux max ${first.falseMax}',
+        );
+        expect(first.falseCount, greaterThan(0));
+        await setObjectThreshold(serverId: admin, camera: 'entree', label: 'person', threshold: 0.76);
+        expect((await advice()).currentThreshold, closeTo(0.76, 1e-9), reason: 'appliqué sans redémarrage');
+
+        await addObjectMask(
+          serverId: admin,
+          camera: 'entree',
+          label: 'person',
+          spot: Float64List.fromList([0.1, 0.1, 0.2, 0.3]),
+        );
+        expect(
+          await configRaw(serverId: admin),
+          allOf(contains('vigynox_'), contains('0.1,0.1,0.2,0.1,0.2,0.3,0.1,0.3')),
+        );
+        expect((await advice()).currentThreshold, closeTo(0.76, 1e-9), reason: 'le masque garde le seuil');
+
+        await setAlertZones(serverId: admin, camera: 'entree', zones: ['allee']);
+        final after = await falseAlarmAdvice(serverId: admin);
+        expect(after.zoneless.map((z) => z.camera), isNot(contains('entree')));
+        await expectLater(
+          setObjectThreshold(serverId: viewer, camera: 'entree', label: 'person', threshold: 0.8),
+          throwsA(isA<CoreError>()),
+        );
+        final sim = await simulateAlert(serverId: admin, camera: 'entree', label: 'person');
+        expect(jsonDecode(sim.json)['camera'], 'entree');
+        expect(sim.image, isNotNull);
+      } finally {
+        await saveConfig(serverId: admin, yaml: before, restart: false);
+      }
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 }
