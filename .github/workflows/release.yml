@@ -30,9 +30,10 @@ jobs:
       - if: steps.key.outputs.ok
         uses: dtolnay/rust-toolchain@stable
         with: { targets: "aarch64-linux-android,armv7-linux-androideabi" }
+      # Java 21 : le lint d'Android appelle List.removeLast(), absent de Java 17.
       - if: steps.key.outputs.ok
         uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
+        with: { distribution: temurin, java-version: 21 }
       - if: steps.key.outputs.ok
         uses: subosito/flutter-action@v2
         with: { flutter-version: 3.50.3, channel: stable, cache: true }
