@@ -9,6 +9,8 @@ on:
     branches: [main]
 permissions:
   contents: write
+# Un push plus récent remplace la construction en cours.
+concurrency: { group: release, cancel-in-progress: true }
 jobs:
   apk:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
@@ -69,4 +71,5 @@ jobs:
             sha256sum "$apk" > "$apk.sha256"
             files+=("$apk" "$apk.sha256")
           done
-          gh release create "$TAG" "${files[@]}" --target "$SHA" --generate-notes
+          # Pas de --target : GitHub refuse à ce jeton un tag sur un commit qui modifie les workflows (403).
+          gh release create "$TAG" "${files[@]}" --generate-notes --notes "Construit depuis $SHA."
