@@ -524,6 +524,14 @@ void main() {
   });
 
   testWidgets('ajout d\'un serveur avec compte Frigate : refus puis connexion', (tester) async {
+    final before = {for (final s in (await tester.runAsync(listServers))!) s.id};
+    addTearDown(
+      () => tester.runAsync(() async {
+        for (final s in await listServers()) {
+          if (!before.contains(s.id)) await deleteServer(id: s.id); // sinon les tests suivants ont deux serveurs
+        }
+      }),
+    );
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
