@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIGYNOX, l'app Android pour Frigate</title>
+<meta name="description" content="Le direct, les alertes et la recherche de votre Frigate, sur le téléphone et sur Android TV. Sans service de notification tiers.">
+<meta name="theme-color" content="#101827">
+<meta property="og:title" content="VIGYNOX, l'app Android pour Frigate">
+<meta property="og:description" content="Le direct, les alertes et la recherche de votre Frigate, sur le téléphone et sur Android TV.">
+<meta property="og:image" content="https://limoniak.github.io/frigate-mobile/img/apercu.jpg">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Instrument Sans"; src: url(fonts/instrument-sans.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+:root { --navy: #101827; --panel: #18233a; --line: #2b3852; --text: #f4f6fa; --soft: #b4bfd2; --blue: #3185f5; --link: #8dbcff; }
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; color-scheme: dark; }
+body { background: var(--navy); color: var(--text); font: 400 1.0625rem/1.6 "Instrument Sans", system-ui, sans-serif; overflow-x: clip; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--link); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: min(72rem, 100% - 2.5rem); margin-inline: auto; }
+h1, h2, h3 { line-height: 1.12; letter-spacing: -.02em; text-wrap: balance; }
+h1 { font-size: clamp(2.4rem, 5.4vw, 4.1rem); font-weight: 700; }
+h2 { font-size: clamp(1.75rem, 3.4vw, 2.6rem); font-weight: 650; }
+h3 { font-size: 1.2rem; font-weight: 650; letter-spacing: -.01em; }
+p { max-width: 38rem; text-wrap: pretty; }
+.soft { color: var(--soft); }
+
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: 1.5rem; flex-wrap: wrap; }
+header img { width: 10.5rem; }
+nav { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+nav a { color: var(--soft); text-decoration: none; padding-block: .4rem; }
+nav a:hover { color: var(--text); }
+
+.hero { padding-block: clamp(2rem, 6vw, 4.5rem) clamp(4rem, 9vw, 7rem); }
+.hero h1 { max-width: 15ch; }
+.hero p { margin-top: 1.25rem; font-size: 1.2rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
+.btn { display: inline-block; padding: .8rem 1.4rem; border-radius: 999px; border: 1px solid var(--line); color: var(--text); font-weight: 600; text-decoration: none; }
+.btn:hover { border-color: var(--link); }
+/* Texte navy sur le bleu de la charte : contraste 4,9:1 (le blanc n'atteint que 3,6). */
+.btn.main { background: var(--blue); border-color: var(--blue); color: #0b1220; }
+.btn.main:hover { background: #5a9ef8; }
+.stage { position: relative; margin-top: clamp(2.5rem, 6vw, 4rem); padding-right: 19%; }
+.screen { border: 1px solid var(--line); background: var(--navy); }
+.tv { border-radius: 14px; width: 100%; }
+.phone { border-radius: 26px; }
+.stage .phone { position: absolute; right: 0; bottom: -9%; width: 25%; box-shadow: 0 24px 60px #060a13; }
+
+section { padding-block: clamp(3.5rem, 8vw, 6.5rem); border-top: 1px solid var(--line); }
+section > .wrap > p { margin-top: 1rem; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(2rem, 6vw, 5rem); align-items: center; }
+dl { margin-top: 2rem; }
+dt { font-weight: 650; }
+dd { margin: .2rem 0 1.4rem; color: var(--soft); max-width: 36rem; }
+.phones { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; align-items: start; }
+.phones > :last-child { margin-top: 3.5rem; }
+figcaption { margin-top: .75rem; color: var(--soft); font-size: .95rem; }
+ol.steps { margin-top: 2rem; padding-left: 1.4rem; }
+ol.steps li { padding-left: .5rem; margin-bottom: 1rem; max-width: 34rem; }
+ol.steps li::marker { color: var(--link); font-weight: 700; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 2rem 3rem; margin-top: 2.5rem; }
+.facts p { margin-top: .4rem; color: var(--soft); }
+.scroll { overflow-x: auto; margin-top: 2rem; }
+table { border-collapse: collapse; width: 100%; max-width: 44rem; text-align: left; }
+th, td { padding: .8rem 1.5rem .8rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--soft); font-weight: 500; }
+code { font: .92em ui-monospace, "Cascadia Code", Menlo, monospace; background: var(--panel); padding: .15em .4em; border-radius: 6px; overflow-wrap: anywhere; }
+.note { margin-top: 2rem; color: var(--soft); }
+footer { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; color: var(--soft); font-size: .95rem; }
+footer p + p { margin-top: .6rem; }
+
+@media (max-width: 760px) {
+  .pair { grid-template-columns: 1fr; }
+  .stage { padding-right: 0; }
+  .stage .phone { position: static; width: 72%; margin: -12% auto 0; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a href="#haut"><img src="img/logo.svg" width="372" height="100" alt="VIGYNOX"></a>
+    <nav aria-label="Sections">
+      <a href="#telephone">Téléphone</a>
+      <a href="#tv">Android TV</a>
+      <a href="#securite">Sécurité</a>
+      <a href="#installer">Installer</a>
+      <a href="https://github.com/Limoniak/frigate-mobile">GitHub</a>
+    </nav>
+  </header>
+</div>
+
+<main id="haut">
+  <div class="hero wrap">
+    <h1>Votre Frigate, sur le téléphone et sur la télé</h1>
+    <p class="soft">VIGYNOX est une application Android pour Frigate 0.18 et 0.19 : le direct, les alertes et la recherche, reliés directement à votre serveur.</p>
+    <div class="actions">
+      <a class="btn main" href="https://github.com/Limoniak/frigate-mobile/releases/latest">Télécharger l'APK</a>
+      <a class="btn" href="#installer">Comment l'installer</a>
+    </div>
+    <div class="stage">
+      <img class="screen tv" src="img/tv-live.webp" width="1600" height="900" alt="Sur la télé : la grille des caméras, un cadre bleu entoure la caméra choisie à la télécommande.">
+      <img class="screen phone" src="img/phone-live.webp" width="720" height="1512" alt="Sur le téléphone : les caméras entrée, jardin et rue, avec les objets détectés en ce moment.">
+    </div>
+  </div>
+
+  <section id="telephone">
+    <div class="wrap pair">
+      <div>
+        <h2>Voir ce qui se passe, retrouver ce qui s'est passé</h2>
+        <dl>
+          <dt>Direct dans la grille</dt>
+          <dd>Vidéo WebRTC pour toutes les caméras, repli MP4 si besoin. Zoom, interphone et commandes PTZ en plein écran.</dd>
+          <dt>Une frise à faire défiler</dt>
+          <dd>Sous le direct, les 12 dernières heures : le mouvement, les alertes, les objets. Faites-la défiler pour revoir l'instant.</dd>
+          <dt>Alertes avec image</dt>
+          <dd>Le téléphone reste relié à Frigate, sans service de notification tiers. Règles par caméra, objet et zone, silence d'une heure en un geste.</dd>
+          <dt>Recherche et statistiques</dt>
+          <dd>Objets suivis, visages, parcours, exports, et les heures les plus actives sur 7 ou 30 jours.</dd>
+          <dt>Écran d'accueil</dt>
+          <dd>Widget d'une caméra, widget des dernières alertes et raccourci vers un direct.</dd>
+        </dl>
+      </div>
+      <div class="phones">
+        <figure><img class="screen phone" loading="lazy" src="img/phone-explore.webp" width="720" height="1512" alt="Explore : recherche et vignettes des objets suivis."><figcaption>Chaque objet suivi, avec sa recherche</figcaption></figure>
+        <figure><img class="screen phone" loading="lazy" src="img/phone-stats.webp" width="720" height="1512" alt="Statistiques : alertes par jour, heures les plus actives et caméras."><figcaption>Vos alertes sur 7 ou 30 jours</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="tv">
+    <div class="wrap pair">
+      <div>
+        <h2>La télé se configure depuis le canapé</h2>
+        <p class="soft" style="margin-top:1rem">Pas d'adresse ni de mot de passe à taper à la télécommande.</p>
+        <ol class="steps">
+          <li>Sur la télé, choisissez « Configurer depuis mon téléphone » : un QR code s'affiche.</li>
+          <li>Sur le téléphone, ouvrez Réglages, puis le menu du serveur et « Envoyer vers une télé ».</li>
+          <li>Scannez le code et confirmez. La télé est connectée.</li>
+        </ol>
+        <p class="soft">Ensuite, une petite fenêtre affiche chaque alerte pendant 8 secondes, même devant une autre application.</p>
+      </div>
+      <img class="screen tv" loading="lazy" src="img/tv-pair.webp" width="1600" height="900" alt="Sur la télé : le QR code à scanner et les trois étapes à suivre sur le téléphone.">
+    </div>
+  </section>
+
+  <section id="securite">
+    <div class="wrap">
+      <h2>Vos identifiants restent chez vous</h2>
+      <div class="facts">
+        <div><h3>Chiffrés sur l'appareil</h3><p>Mots de passe et jetons sont chiffrés en AES‑256, avec une clé protégée par Android.</p></div>
+        <div><h3>Chiffrés jusqu'à la télé</h3><p>La clé d'envoi n'existe que dans le QR code. Il sert une seule fois et expire après 5 minutes.</p></div>
+        <div><h3>Accès distant protégé</h3><p>Jeton ou connexion SSO Pangolin, certificat client, et vérification du certificat local de Frigate.</p></div>
+        <div><h3>Droits de Frigate respectés</h3><p>Avec un compte « viewer », l'application reste en lecture. Un verrou par empreinte ou code est disponible.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="installer">
+    <div class="wrap">
+      <h2>Installer et rester à jour</h2>
+      <p class="soft">Il faut un serveur Frigate et un appareil sous Android 8 ou plus récent.</p>
+      <div class="scroll"><table>
+        <thead><tr><th scope="col">Appareil</th><th scope="col">Fichier à choisir</th></tr></thead>
+        <tbody>
+          <tr><td>Téléphone ou tablette</td><td><code>arm64-v8a.apk</code></td></tr>
+          <tr><td>Android TV ou Google TV</td><td><code>armeabi-v7a.apk</code>, ou <code>arm64-v8a.apk</code> si la télé le refuse</td></tr>
+        </tbody>
+      </table></div>
+      <ol class="steps">
+        <li>Installez <a href="https://github.com/ImranR98/Obtainium">Obtainium</a>, qui surveille les nouvelles versions.</li>
+        <li>Ajoutez l'adresse <code>https://github.com/Limoniak/frigate-mobile</code>.</li>
+        <li>Choisissez le fichier de votre appareil et activez les mises à jour en arrière-plan.</li>
+      </ol>
+      <p class="note">Sans Obtainium, téléchargez l'APK depuis la <a href="https://github.com/Limoniak/frigate-mobile/releases/latest">dernière version</a>. Il faudra refaire ce téléchargement à chaque mise à jour.</p>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>VIGYNOX est un client indépendant, sans lien avec l'équipe de <a href="https://frigate.video">Frigate</a>.</p>
+  <p>Captures faites avec un Frigate de démonstration. Vidéos : <a href="https://github.com/intel-iot-devkit/sample-videos">Intel sample-videos</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.fr">CC BY 4.0</a>. Police : Instrument Sans, licence OFL.</p>
+</div></footer>
+</body>
+</html>

@@ -13,6 +13,7 @@ palette Deep Navy #101827, Electric Blue #3185F5, Soft White #F4F6FA appliquée 
 |---|---|
 | `crates/frigate-core` | Cœur Rust : réseau local/distant, Pangolin, mTLS, notifications, proxy média |
 | `app/` | Application Flutter (Material You) et pont Rust `app/rust` |
+| `docs/` | Page du projet (GitHub Pages) : https://limoniak.github.io/frigate-mobile/ |
 
 ## Écrans
 

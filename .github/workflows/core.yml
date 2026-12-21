@@ -1,5 +1,8 @@
 name: frigate-core
-on: [push, pull_request]
+# La page du projet (docs/) ne relance ni les tests, ni une release.
+on:
+  push: { paths-ignore: ['docs/**'] }
+  pull_request:
 jobs:
   test:
     runs-on: ubuntu-latest
