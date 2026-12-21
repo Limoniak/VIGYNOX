@@ -1,0 +1,2 @@
+# Scripts lancés aussi sous Windows (Git Bash) : fins de ligne LF, sinon bash les refuse.
+*.sh text eol=lf

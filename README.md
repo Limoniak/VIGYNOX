@@ -104,6 +104,24 @@ Clé de signature, une seule fois, sur ton ordinateur (Java 17+, `openssl`, `gh 
 tools/signing/creer-cle.sh
 ```
 
+Sous Windows, dans PowerShell, puis rouvrir une fenêtre après les installations :
+
+```powershell
+winget install -e --id Git.Git
+winget install -e --id GitHub.cli
+winget install -e --id EclipseAdoptium.Temurin.17.JDK
+```
+
+```powershell
+gh auth login
+```
+
+Puis dans **Git Bash** (menu Démarrer), pas dans PowerShell :
+
+```bash
+gh repo clone Limoniak/frigate-mobile && cd frigate-mobile && tools/signing/creer-cle.sh
+```
+
 Le script crée la clé avec un mot de passe aléatoire, remplit les quatre secrets `ANDROID_*` du dépôt
 et garde une copie dans `~/vigynox-signature` (`vigynox.jks`, `mot-de-passe.txt`).
 
