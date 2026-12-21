@@ -27,5 +27,3 @@ printf %s "$VIGYNOX_PASS" | gh secret set ANDROID_STORE_PASSWORD -R "$repo"
 printf %s "$VIGYNOX_PASS" | gh secret set ANDROID_KEY_PASSWORD -R "$repo"
 printf vigynox | gh secret set ANDROID_KEY_ALIAS -R "$repo"
 echo "Clé créée et donnée à GitHub. Copie de sauvegarde : $dir"
-echo "Empreinte du certificat (à comparer avec celle qu'affiche Obtainium) :"
-keytool -list -keystore "$dir/vigynox.jks" -storepass:env VIGYNOX_PASS | grep -i sha-256 || true

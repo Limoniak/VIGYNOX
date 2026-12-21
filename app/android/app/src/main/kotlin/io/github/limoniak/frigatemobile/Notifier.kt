@@ -19,6 +19,7 @@ class Notifier(private val ctx: Context) {
         const val CH_AUTH = "auth"
         const val CH_SERVICE = "service"
         const val CH_OFFLINE = "offline"
+        const val CH_UPDATES = "updates"
 
         fun createChannels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -26,6 +27,7 @@ class Notifier(private val ctx: Context) {
                 NotificationChannel(CH_ALERTS, "Alertes Frigate", NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(CH_AUTH, "Reconnexion requise", NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(CH_OFFLINE, "Caméras hors ligne", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CH_UPDATES, "Mises à jour de l'app", NotificationManager.IMPORTANCE_LOW),
                 NotificationChannel(CH_SERVICE, "Surveillance en arrière-plan", NotificationManager.IMPORTANCE_MIN),
             ))
         }

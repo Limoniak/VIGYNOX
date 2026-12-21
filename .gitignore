@@ -2,3 +2,4 @@ target/
 *.db
 app/test/**/failures/
 tools/frigate-demo/work/
+app/android/.kotlin/

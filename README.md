@@ -131,12 +131,14 @@ Range ce dossier dans ton gestionnaire de mots de passe, puis efface-le du disqu
 possible, il faudrait désinstaller l'app partout. Le script refuse d'écraser une clé existante.
 :::
 
-Mises à jour automatiques sur le téléphone et la TV, avec [Obtainium](https://github.com/ImranR98/Obtainium) :
+L'app se met à jour toute seule depuis ces releases, sur le téléphone et la TV (`Updater.kt`) :
 
-- [ ] Dans Obtainium : Ajouter une app, URL `https://github.com/Limoniak/frigate-mobile` (dépôt public : aucun jeton).
-- [ ] Filtre d'APK : `arm64-v8a` sur le téléphone, `armeabi-v7a` sur la TV (ou `arm64-v8a` si elle est en 64 bits).
-- [ ] Activer les mises à jour en arrière-plan. Installation sans confirmation : Android 12 ou plus, et l'app installée
-  par Obtainium (à vérifier sur ta TV).
+- Recherche deux fois par jour, hors données mobiles ; installation quand l'app n'est pas à l'écran.
+  Réglages › « Mises à jour automatiques » vérifie tout de suite.
+- [ ] À faire une fois par appareil : Réglages › « Activer les mises à jour automatiques », puis autoriser VIGYNOX à
+  installer des applis. TV sans cet écran : `adb shell appops set io.github.limoniak.frigatemobile REQUEST_INSTALL_PACKAGES allow`.
+- Android 12 et plus : sans confirmation. Avant : une notification demande de confirmer.
+- Android refuse tout APK signé avec une autre clé ou de version inférieure.
 
 Premier passage à la clé de release : désinstaller une fois l'app installée à la main (signature différente).
 Sur le téléphone, les serveurs sont à ressaisir ; sur la TV, « Configurer depuis mon téléphone » suffit ensuite.

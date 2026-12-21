@@ -1,6 +1,6 @@
 name: release
 # Après chaque push sur main dont les tests passent : APK signés publiés en release « v0.1.<n> ».
-# Obtainium (téléphone, TV) y trouve les mises à jour. Sans clé de signature dans les secrets, rien n'est
+# L'app y trouve ses mises à jour (Updater.kt). Sans clé de signature dans les secrets, rien n'est
 # publié : un APK signé avec une autre clé ne pourrait pas mettre à jour l'app installée.
 on:
   workflow_run:

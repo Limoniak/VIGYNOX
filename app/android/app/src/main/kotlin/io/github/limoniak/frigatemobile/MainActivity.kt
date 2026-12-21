@@ -265,14 +265,17 @@ class MainActivity : FlutterActivity() {
                 )
                 "overlayAllowed" -> result.success(TvPopup.allowed(this))
                 // Autorisation « par-dessus d'autres apps » ; faux si la TV n'a pas cet écran (adb seulement).
-                "requestOverlay" -> result.success(
+                "requestOverlay" -> result.success(openAppSetting(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                "updateState" -> result.success(mapOf("allowed" to Updater.allowed(this), "silent" to (Build.VERSION.SDK_INT >= 31)))
+                "allowUpdates" -> result.success(openAppSetting(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+                "updateNow" -> kotlin.concurrent.thread(name = "frigate-update") {
                     try {
-                        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
-                        true
-                    } catch (e: android.content.ActivityNotFoundException) {
-                        false
-                    },
-                )
+                        val state = Updater.run(applicationContext)
+                        runOnUiThread { result.success(state) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("update", e.message, null) }
+                    }
+                }
                 // QR code d'une TV à configurer ; null si l'utilisateur annule.
                 "scanQr" -> com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(
                     this,
@@ -296,6 +299,7 @@ class MainActivity : FlutterActivity() {
         channel = ch
         applyPrivacy()
         watchNetwork()
+        Updater.schedule(this)
         WatchService.sync(this) // relance le service s'il a été arrêté
     }
 
@@ -312,6 +316,24 @@ class MainActivity : FlutterActivity() {
             .setIntent(link)
             .build()
         return mgr.requestPinShortcut(info, null)
+    }
+
+    /** Écran d'autorisation d'Android pour cette app ; faux si la TV ne l'a pas (adb seulement). */
+    private fun openAppSetting(action: String): Boolean = try {
+        startActivity(Intent(action, android.net.Uri.parse("package:$packageName")))
+        true
+    } catch (e: android.content.ActivityNotFoundException) {
+        false
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Updater.visible = true
+    }
+
+    override fun onStop() {
+        Updater.visible = false
+        super.onStop()
     }
 
     private fun setWatching(on: Boolean, result: MethodChannel.Result) {

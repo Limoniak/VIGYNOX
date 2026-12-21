@@ -205,6 +205,7 @@ class _ServersScreenState extends State<ServersScreen> {
               _WatchSwitch(servers: list),
               if (isTv) const _TvPopupSwitch() else const _LockSwitch(),
               for (final s in list) _ServerCard(server: s, onTap: () => _edit(s)),
+              const _Updates(),
               const _AppPrefs(),
             ],
           );
@@ -305,6 +306,99 @@ String watchLabel(WatchStatusView s) {
   };
 }
 
+/// Certaines TV n'ont pas l'écran d'autorisation d'Android : la donner par adb.
+void showAdbHelp(BuildContext context, String op) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('Autorisation à donner depuis un ordinateur'),
+    content: SelectableText(
+      'Cet appareil ne propose pas le réglage. Avec le débogage ADB activé, lancez :\n\n'
+      'adb shell appops set io.github.limoniak.frigatemobile $op allow',
+    ),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+  ),
+);
+
+/// Mises à jour de l'app (voir Updater.kt) : autorisation à donner une fois, puis tout seul.
+class _Updates extends StatefulWidget {
+  const _Updates();
+
+  @override
+  State<_Updates> createState() => _UpdatesState();
+}
+
+class _UpdatesState extends State<_Updates> {
+  bool _allowed = false, _silent = true, _busy = false;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: _read);
+    _read();
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    final s = await platform.invokeMapMethod<String, bool>('updateState');
+    if (!mounted || s == null) return;
+    setState(() {
+      _allowed = s['allowed']!;
+      _silent = s['silent']!;
+    });
+  }
+
+  Future<void> _tap() async {
+    if (!_allowed) {
+      if (await platform.invokeMethod<bool>('allowUpdates') ?? false) return;
+      if (mounted) showAdbHelp(context, 'REQUEST_INSTALL_PACKAGES');
+      return;
+    }
+    setState(() => _busy = true);
+    String message;
+    try {
+      message = switch (await platform.invokeMethod<String>('updateNow')) {
+        'latest' => 'VIGYNOX est à jour.',
+        'installing' => 'Installation de la nouvelle version : l\'app va se fermer.',
+        _ => 'Autorisez d\'abord les mises à jour.',
+      };
+    } on PlatformException catch (e) {
+      message = 'Mise à jour impossible : ${e.message}';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      leading: const Icon(Icons.system_update_outlined),
+      title: Text(_allowed ? 'Mises à jour automatiques' : 'Activer les mises à jour automatiques'),
+      subtitle: Text(
+        !_allowed
+            ? 'Autorisez VIGYNOX à installer ses nouvelles versions. À faire une seule fois.'
+            : 'Version $appVersion. ${_silent ? 'Installées en Wi-Fi, quand l\'app est fermée.' : 'Une notification demande de confirmer.'} '
+                  'Touchez pour vérifier maintenant.',
+      ),
+      trailing: _busy
+          ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
+          : _allowed
+          ? null
+          : const Icon(Icons.chevron_right),
+      onTap: _busy ? null : _tap,
+    ),
+  );
+}
+
 /// Android TV : fenêtre d'alerte par-dessus l'image regardée. L'état suit l'autorisation Android,
 /// relue au retour dans l'app.
 class _TvPopupSwitch extends StatefulWidget {
@@ -338,18 +432,7 @@ class _TvPopupSwitchState extends State<_TvPopupSwitch> {
 
   Future<void> _open() async {
     if (await platform.invokeMethod<bool>('requestOverlay') ?? false) return;
-    if (!mounted) return;
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Autorisation à donner depuis un ordinateur'),
-        content: const SelectableText(
-          'Cette télé ne propose pas le réglage. Avec le débogage ADB activé, lancez :\n\n'
-          'adb shell appops set io.github.limoniak.frigatemobile SYSTEM_ALERT_WINDOW allow',
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-      ),
-    );
+    if (mounted) showAdbHelp(context, 'SYSTEM_ALERT_WINDOW');
   }
 
   @override

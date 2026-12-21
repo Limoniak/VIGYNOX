@@ -147,6 +147,38 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('mises à jour : autorisation, puis vérification', (tester) async {
+    await tester.runAsync(addServer);
+    final calls = <String>[];
+    var allowed = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async {
+        calls.add(call.method);
+        return switch (call.method) {
+          'updateState' => {'allowed': allowed, 'silent': true},
+          'allowUpdates' => allowed = true,
+          'updateNow' => 'latest',
+          _ => null,
+        };
+      },
+    );
+    await tester.pumpWidget(const FrigateApp());
+    await settle(tester);
+    await tester.tap(navTab('Réglages'));
+    await settle(tester);
+    await tester.tap(find.text('Activer les mises à jour automatiques'));
+    expect(calls, contains('allowUpdates'));
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s); // retour de l'écran d'autorisation
+    }
+    await settle(tester);
+    await tester.tap(find.text('Mises à jour automatiques'));
+    await settle(tester);
+    expect(find.text('VIGYNOX est à jour.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('TV configurée depuis le téléphone par QR code', (tester) async {
     await tester.runAsync(addServer);
     final before = (await tester.runAsync(listServers))!.length;
