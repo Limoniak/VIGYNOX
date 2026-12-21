@@ -3,9 +3,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'review.dart' show decimal;
-import 'servers.dart' show camLabel, describeError;
+import 'servers.dart' show camLabel;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Comptes tirés des reviews d'une période : par jour, par heure de la semaine, par caméra, par objet.
 class ReviewStats {
@@ -108,20 +109,16 @@ class _StatsScreenState extends State<StatsScreen> {
       future: _stats,
       builder: (context, snap) {
         if (snap.hasError) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(describeError(snap.error!)),
-                const SizedBox(height: 12),
-                FilledButton.tonal(onPressed: () => setState(() => _stats = _load()), child: const Text('Réessayer')),
-              ],
-            ),
+          return ErrorView(
+            snap.error!,
+            onRetry: () => setState(() {
+              _stats = _load();
+            }),
           );
         }
         final s = snap.data;
         if (s == null || snap.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Loading();
         }
         return RefreshIndicator(
           onRefresh: () async {

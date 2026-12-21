@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:frigate_mobile/servers.dart';
+import 'package:frigate_mobile/settings.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 
 void main() {

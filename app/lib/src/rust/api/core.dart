@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `camera_storage_view`, `clip_path`, `core`, `dashboard_cameras`, `health_view`, `history_view`, `merge_secrets`, `open_core`, `other`, `review_view`, `run`, `unix_now`, `unreviewed_count`, `valid_review_id`
+// These functions are ignored because they are not marked as `pub`: `camera_storage_view`, `clip_path`, `core`, `dashboard_cameras`, `health_view`, `history_view`, `merge_secrets`, `open_core`, `other`, `private_dir`, `review_view`, `run`, `unix_now`, `unreviewed_count`, `valid_review_id`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`
 
 /// Ouvre la base et active les serveurs. `data_key` vient du Keystore Android.
@@ -579,6 +579,21 @@ class RuleDto {
 
   /// Désactivée : gardée mais ignorée.
   final bool enabled;
+  final String? name;
+  final RuleStyleDto style;
+  final bool showImage;
+
+  /// Minutes entre deux alertes d'une même caméra ; 0 = pas de limite.
+  final PlatformInt64 cooldownMin;
+
+  /// Présence minimale de l'objet, en secondes ; 0 = alerte immédiate.
+  final PlatformInt64 confirmSecs;
+
+  /// Pas d'alerte si toutes les personnes sont reconnues.
+  final bool skipKnown;
+
+  /// Bit 0 maison, 1 absent, 2 nuit.
+  final PlatformInt64 modes;
 
   const RuleDto({
     required this.id,
@@ -592,6 +607,13 @@ class RuleDto {
     this.quietTo,
     required this.daysMask,
     required this.enabled,
+    this.name,
+    required this.style,
+    required this.showImage,
+    required this.cooldownMin,
+    required this.confirmSecs,
+    required this.skipKnown,
+    required this.modes,
   });
 
   @override
@@ -606,7 +628,14 @@ class RuleDto {
       quietFrom.hashCode ^
       quietTo.hashCode ^
       daysMask.hashCode ^
-      enabled.hashCode;
+      enabled.hashCode ^
+      name.hashCode ^
+      style.hashCode ^
+      showImage.hashCode ^
+      cooldownMin.hashCode ^
+      confirmSecs.hashCode ^
+      skipKnown.hashCode ^
+      modes.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -623,10 +652,27 @@ class RuleDto {
           quietFrom == other.quietFrom &&
           quietTo == other.quietTo &&
           daysMask == other.daysMask &&
-          enabled == other.enabled;
+          enabled == other.enabled &&
+          name == other.name &&
+          style == other.style &&
+          showImage == other.showImage &&
+          cooldownMin == other.cooldownMin &&
+          confirmSecs == other.confirmSecs &&
+          skipKnown == other.skipKnown &&
+          modes == other.modes;
 }
 
 enum RuleSeverityDto { alert, detection, any }
+
+/// Façon dont Android présente l'alerte.
+enum RuleStyleDto {
+  /// Sonne même en « Ne pas déranger ».
+  urgent,
+  normal,
+
+  /// Ni son ni bandeau.
+  silent,
+}
 
 class ServerInput {
   /// 0 pour un nouveau serveur.

@@ -18,9 +18,11 @@ object NativeCore {
     external fun stop()
     external fun networkChanged()
 
-    /** Plus d'alerte de cette caméra pendant [minutes]. Renvoie null, ou le message d'erreur. */
-    external fun snooze(dbPath: String, dataKey: ByteArray, serverId: Long, camera: String, minutes: Int): String?
-    external fun markReviewed(dbPath: String, dataKey: ByteArray, serverId: Long, reviewId: String): String?
+    /** Bouton d'une notification (voir SnoozeReceiver). Renvoie null, ou le message d'erreur. */
+    external fun alertAction(dbPath: String, dataKey: ByteArray, serverId: Long, action: String, target: String): String?
+
+    /** Fenêtre d'alerte TV : JSON `{image, live}` d'URL locales, ou null. Bloquant. */
+    external fun popupMedia(serverId: Long, camera: String): String?
 
     /** Données d'un widget (JSON) ; l'image est écrite dans [imagePath]. */
     external fun widget(dbPath: String, dataKey: ByteArray, serverId: Long, camera: String, since: Double, imagePath: String): String

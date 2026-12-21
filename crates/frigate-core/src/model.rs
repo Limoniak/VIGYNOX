@@ -46,6 +46,9 @@ pub struct ReviewData {
     pub zones: Vec<String>,
     #[serde(default)]
     pub audio: Vec<String>,
+    /// Noms reconnus (visages, plaques), sans les attributs comme « amazon ».
+    #[serde(default)]
+    pub sub_labels: Vec<String>,
     /// Résumé GenAI, publié plus tard avec `type: "genai"`.
     #[serde(default)]
     pub metadata: Option<GenAiMetadata>,
@@ -86,7 +89,6 @@ impl Review {
     }
 }
 
-/// Chemin disque Frigate → chemin servi par nginx, s'il est sous `prefix` (`/clips/`, `/exports/`).
 /// Nom français d'un objet ou d'un son de Frigate, pour l'affichage seulement
 /// (filtres et règles gardent le nom de Frigate). Inconnu : le nom, `_` en espaces.
 pub fn label_name(label: &str) -> String {
@@ -131,6 +133,7 @@ pub fn label_name(label: &str) -> String {
     fr.to_owned()
 }
 
+/// Chemin disque Frigate → chemin servi par nginx, s'il est sous `prefix` (`/clips/`, `/exports/`).
 pub fn media_url_path<'a>(disk_path: &'a str, prefix: &str) -> Option<&'a str> {
     disk_path
         .strip_prefix(MEDIA_BASE_DIR)
@@ -206,9 +209,17 @@ pub struct EventData {
     pub top_score: Option<f64>,
     #[serde(default)]
     pub description: Option<String>,
+    /// `[x, y, largeur, hauteur]`, de 0 à 1.
+    #[serde(default, rename = "box")]
+    pub bbox: Option<[f64; 4]>,
 }
 
 impl Event {
+    /// Score que Frigate compare à `threshold` : la médiane suivie, pas celle de la meilleure image.
+    pub fn threshold_score(&self) -> Option<f64> {
+        self.data.top_score.or(self.top_score).or(self.data.score)
+    }
+
     /// Meilleur score connu : `data.score` (actuel) ou `top_score` (ancien emplacement).
     pub fn best_score(&self) -> Option<f64> {
         [self.data.score, self.data.top_score, self.top_score]
@@ -323,6 +334,21 @@ pub struct CameraConfig {
     pub ui: UiConfig,
     #[serde(default)]
     pub objects: ObjectsConfig,
+    #[serde(default)]
+    pub review: ReviewSettings,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ReviewSettings {
+    #[serde(default)]
+    pub alerts: AlertSettings,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct AlertSettings {
+    /// Zones exigées pour une alerte : liste, ou nom seul.
+    #[serde(default)]
+    pub required_zones: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -330,6 +356,15 @@ pub struct ObjectsConfig {
     /// Objets suivis (labels possibles des reviews).
     #[serde(default)]
     pub track: Vec<String>,
+    /// Objet → réglages ; seul `threshold` est lu.
+    #[serde(default)]
+    pub filters: BTreeMap<String, ObjectFilter>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ObjectFilter {
+    #[serde(default)]
+    pub threshold: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]

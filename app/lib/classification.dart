@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
 import 'classification_wizard.dart';
-import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/library.dart';
+import 'ui.dart';
 
 enum _Act { categorize, move, delete }
 
@@ -22,6 +22,10 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
 
   ServerView get server => widget.server;
 
+  void _reload() => setState(() {
+    _models = classificationModels(serverId: server.id);
+  });
+
   Future<void> _wizard() async {
     final existing = await _models.catchError((_) => <String>[]);
     if (!mounted) return;
@@ -31,9 +35,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       ),
     );
     if (created == null || !mounted) return;
-    setState(() {
-      _models = classificationModels(serverId: server.id);
-    });
+    _reload();
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => _ModelScreen(server: server, model: created),
@@ -53,9 +55,9 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       body: FutureBuilder(
         future: _models,
         builder: (context, snap) {
-          if (snap.hasError) return Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!)));
+          if (snap.hasError) return ErrorView(snap.error!, onRetry: _reload);
           final models = snap.data;
-          if (models == null) return const Center(child: CircularProgressIndicator());
+          if (models == null) return const Loading();
           if (models.isEmpty) {
             return const Padding(
               padding: EdgeInsets.all(24),
@@ -189,12 +191,10 @@ class _ModelScreenState extends State<_ModelScreen> {
           future: _data,
           builder: (context, snap) {
             if (snap.hasError) {
-              return ListView(
-                children: [Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!)))],
-              );
+              return ErrorView(snap.error!, onRetry: _reload);
             }
             final m = snap.data;
-            if (m == null) return const Center(child: CircularProgressIndicator());
+            if (m == null) return const Loading();
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [

@@ -1,0 +1,246 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'src/rust/api/core.dart' show CoreError, CoreErrorKind;
+
+/// Éléments communs à tous les écrans : mêmes marges, mêmes messages, mêmes états.
+
+/// Marge latérale des écrans de réglages.
+const pagePadding = EdgeInsets.fromLTRB(16, 8, 16, 32);
+
+String describeError(Object e) {
+  if (e is! CoreError) {
+    // Détail gardé, court, pour un signalement ; la phrase d'abord.
+    final detail = e.toString().split('\n').first;
+    return 'Une erreur inattendue s\'est produite. Réessayez.\nDétail : ${detail.length > 120 ? '${detail.substring(0, 120)}…' : detail}';
+  }
+  return switch (e.kind) {
+    CoreErrorKind.authRequired => 'Connexion SSO requise (Pangolin).',
+    CoreErrorKind.badCredentials => 'Identifiant ou mot de passe refusé.',
+    CoreErrorKind.offline => 'Serveur injoignable.',
+    CoreErrorKind.invalid => e.message,
+    CoreErrorKind.other => e.message,
+  };
+}
+
+/// Message bref en bas de l'écran ; remplace le précédent au lieu d'attendre son tour.
+void say(BuildContext context, String message) => ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(message)));
+
+/// Ouvre un écran ; rend ce qu'il renvoie à sa fermeture.
+Future<T?> openScreen<T>(BuildContext context, Widget screen) =>
+    Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => screen));
+
+class Loading extends StatelessWidget {
+  const Loading({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Center(child: CircularProgressIndicator());
+}
+
+/// Échec : le message, et toujours de quoi réessayer. Défile, pour rester lisible en police agrandie.
+class ErrorView extends StatelessWidget {
+  const ErrorView(this.error, {super.key, required this.onRetry});
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(), // tirer pour rafraîchir
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off_outlined, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          const SizedBox(height: 16),
+          Text(describeError(error), textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          FilledButton.tonal(onPressed: onRetry, child: const Text('Réessayer')),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Liste vide : la raison, et « Effacer les filtres » quand des filtres la vident.
+class EmptyList extends StatelessWidget {
+  const EmptyList(this.message, {super.key, this.onClear});
+  final String message;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 32),
+    child: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.inbox_outlined, size: 48, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          const SizedBox(height: 16),
+          Text(message, textAlign: TextAlign.center),
+          if (onClear != null) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: onClear,
+              icon: const Icon(Icons.filter_alt_off),
+              label: const Text('Effacer les filtres'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+/// Titre d'un groupe de cartes ou de champs.
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
+        child: Text(text, style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.primary)),
+      ),
+    );
+  }
+}
+
+/// Carte de réglages : des lignes, sans séparateur, dans un cadre arrondi.
+class SettingsCard extends StatelessWidget {
+  const SettingsCard({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    clipBehavior: Clip.antiAlias,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    ),
+  );
+}
+
+/// Ligne qui ouvre un autre écran.
+class NavTile extends StatelessWidget {
+  const NavTile({super.key, required this.icon, required this.title, this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: onTap,
+  );
+}
+
+/// Ligne avec une liste de choix à droite.
+class ChoiceTile<T> extends StatelessWidget {
+  const ChoiceTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.choices,
+    required this.onChanged,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final T value;
+  final Map<T, String> choices;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: DropdownButton<T>(
+      value: value,
+      underline: const SizedBox.shrink(),
+      borderRadius: BorderRadius.circular(16),
+      items: [for (final e in choices.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+      onChanged: (v) => onChanged(v as T),
+    ),
+  );
+}
+
+/// Valeur réglée par « − » et « + » : utilisable à la télécommande, contrairement à un curseur.
+class StepTile extends StatelessWidget {
+  const StepTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.unit,
+    required this.onChanged,
+  });
+  final IconData icon;
+  final String title;
+  final int value, min, max, step;
+  final String unit;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: Text('$value $unit'),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton.filledTonal(
+          tooltip: '$title : moins',
+          onPressed: value > min ? () => onChanged((value - step).clamp(min, max)) : null,
+          icon: const Icon(Icons.remove),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filledTonal(
+          tooltip: '$title : plus',
+          onPressed: value < max ? () => onChanged((value + step).clamp(min, max)) : null,
+          icon: const Icon(Icons.add),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Bandeau d'avertissement ou de conseil.
+class Notice extends StatelessWidget {
+  const Notice(this.text, {super.key, this.icon = Icons.info_outline, this.error = false, this.action});
+  final String text;
+  final IconData icon;
+  final bool error;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final fg = error ? c.onErrorContainer : c.onSecondaryContainer;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      color: error ? c.errorContainer : c.secondaryContainer,
+      child: ListTile(
+        leading: Icon(icon, color: fg),
+        title: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: fg)),
+        trailing: action,
+      ),
+    );
+  }
+}

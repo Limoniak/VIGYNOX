@@ -143,7 +143,7 @@ void main() {
     }
     await open('Santé', find.byTooltip('Configuration de Frigate'));
     await open('Réglages', find.text('Règles de notification'));
-    await open('Réglages', find.text('Ajouter'));
+    await open('Réglages', find.text('Ajouter un serveur'));
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -167,6 +167,13 @@ void main() {
     await settle(tester);
     await tester.tap(navTab('Réglages'));
     await settle(tester);
+    await tester.scrollUntilVisible(
+      find.text('Activer les mises à jour automatiques'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(find.text('Activer les mises à jour automatiques'));
+    await tester.pump();
     await tester.tap(find.text('Activer les mises à jour automatiques'));
     expect(calls, contains('allowUpdates'));
     for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
@@ -194,8 +201,8 @@ void main() {
     await tester.tap(navTab('Réglages'));
     await settle(tester);
     expect(find.text('Verrouiller l\'application'), findsNothing, reason: 'pas de verrou sur une télé');
-    expect(find.text('Alertes par-dessus l\'image'), findsOneWidget);
-    await tester.tap(find.byTooltip('Configurer depuis le téléphone'));
+    expect(find.text('Fenêtres d\'alerte'), findsOneWidget);
+    await tester.tap(find.text('Configurer depuis le téléphone'));
     await settle(tester);
     final qr = (tester.widget<QrImageView>(find.byType(QrImageView)).key! as ValueKey<String>).value;
     expect(qr, startsWith('vigynox://pair?h='));

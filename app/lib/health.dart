@@ -8,8 +8,9 @@ import 'logs.dart';
 import 'review.dart' show decimal;
 import 'src/rust/api/control.dart';
 
-import 'servers.dart' show describeError, NoServer;
+import 'servers.dart' show camLabel, NoServer;
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// « 3 j 4 h », « 5 h 12 min », « 8 min ».
 String uptimeLabel(int secs) {
@@ -137,14 +138,9 @@ class _HealthScreenState extends State<HealthScreen> {
               builder: (context, snap) {
                 final Widget child;
                 if (snap.hasError) {
-                  child = ListView(
-                    children: [
-                      const SizedBox(height: 120),
-                      Center(child: Text(describeError(snap.error!))),
-                    ],
-                  );
+                  child = ErrorView(snap.error!, onRetry: () => setState(_load));
                 } else if (snap.data == null) {
-                  child = const Center(child: CircularProgressIndicator());
+                  child = const Loading();
                 } else {
                   child = _content(snap.data!);
                 }
@@ -156,142 +152,133 @@ class _HealthScreenState extends State<HealthScreen> {
 
   Widget _content(HealthView h) {
     final colors = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
     final offline = h.cameras.where((c) => !c.online && !c.disabled).toList();
-    Widget section(String t) => Padding(
-      padding: const EdgeInsets.fromLTRB(8, 20, 8, 8),
-      child: Text(t, style: text.titleSmall),
-    );
-    Widget card(List<Widget> children) => Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(children: children),
-      ),
-    );
-    Widget warning(IconData icon, String message) => Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      color: colors.errorContainer,
-      child: ListTile(
-        leading: Icon(icon, color: colors.onErrorContainer),
-        title: Text(message, style: TextStyle(color: colors.onErrorContainer)),
-      ),
-    );
+    Widget warning(IconData icon, String message) => Notice(message, icon: icon, error: true);
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         if (offline.isNotEmpty)
-          warning(Icons.videocam_off_outlined, 'Hors ligne : ${offline.map((c) => c.name).join(', ')}'),
+          warning(Icons.videocam_off_outlined, 'Hors ligne : ${offline.map((c) => camLabel(c.name)).join(', ')}'),
         if (h.retentionUnmet)
           warning(
             Icons.sd_card_alert_outlined,
             'Le stockage ne permet pas de garder les enregistrements aussi longtemps que prévu.',
           ),
-        card([
-          ListTile(
-            leading: const Icon(Icons.info_outline),
-            title: Text('Frigate ${h.version}'),
-            subtitle: Text('En service depuis ${uptimeLabel(h.uptimeSecs.toInt())}'),
-          ),
-          if (h.updateAvailable != null)
+        SettingsCard(
+          children: [
             ListTile(
-              leading: Icon(Icons.system_update_alt, color: colors.primary),
-              title: Text('Version ${h.updateAvailable} disponible'),
+              leading: const Icon(Icons.info_outline),
+              title: Text('Frigate ${h.version}'),
+              subtitle: Text('En service depuis ${uptimeLabel(h.uptimeSecs.toInt())}'),
             ),
-        ]),
+            if (h.updateAvailable != null)
+              ListTile(
+                leading: Icon(Icons.system_update_alt, color: colors.primary),
+                title: Text('Version ${h.updateAvailable} disponible'),
+              ),
+          ],
+        ),
         if (_history case final hist? when hist.times.length >= 2) ...[
-          section('Historique (${((hist.times.last - hist.times.first) / 60).round()} min)'),
-          card([
-            _Curve(label: 'Processeur', unit: '%', values: hist.cpu, color: colors.primary, max: 100),
-            _Curve(label: 'Mémoire', unit: '%', values: hist.mem, color: colors.tertiary, max: 100),
-            for (final d in hist.detectors)
-              _Curve(label: d.name, unit: 'ms', values: d.inferenceMs, color: colors.secondary),
-          ]),
+          SectionTitle('Historique (${((hist.times.last - hist.times.first) / 60).round()} min)'),
+          SettingsCard(
+            children: [
+              _Curve(label: 'Processeur', unit: '%', values: hist.cpu, color: colors.primary, max: 100),
+              _Curve(label: 'Mémoire', unit: '%', values: hist.mem, color: colors.tertiary, max: 100),
+              for (final d in hist.detectors)
+                _Curve(label: d.name, unit: 'ms', values: d.inferenceMs, color: colors.secondary),
+            ],
+          ),
         ],
-        section('Caméras'),
-        card([
-          for (final c in h.cameras)
-            ListTile(
-              dense: true,
-              leading: Icon(
-                c.online ? Icons.videocam_outlined : Icons.videocam_off_outlined,
-                color: c.online
-                    ? colors.primary
-                    : c.disabled
-                    ? colors.outline
-                    : colors.error,
-              ),
-              title: Text(c.name),
-              subtitle: Text(
-                c.online
-                    ? [
-                        '${decimal(c.cameraFps)} i/s',
-                        'détection ${decimal(c.detectionFps)} i/s',
-                        if (c.skippedFps > 0) '${decimal(c.skippedFps)} i/s sautées (détecteur saturé)',
-                      ].join(' · ')
-                    : c.disabled
-                    ? 'désactivée'
-                    : 'aucune image reçue',
-              ),
-            ),
-        ]),
-        if (h.detectors.isNotEmpty) ...[
-          section('Détecteurs'),
-          card([
-            for (final d in h.detectors)
+        SectionTitle('Caméras'),
+        SettingsCard(
+          children: [
+            for (final c in h.cameras)
               ListTile(
                 dense: true,
-                leading: const Icon(Icons.memory),
-                title: Text(d.name),
-                subtitle: Text('${decimal(d.inferenceMs)} ms par analyse'),
-              ),
-          ]),
-        ],
-        if (h.storage.isNotEmpty) ...[
-          section('Stockage'),
-          card([
-            for (final s in h.storage)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.storage),
-                title: Text(s.path),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 6),
-                    LinearProgressIndicator(
-                      value: (s.usedMb / s.totalMb).clamp(0, 1),
-                      borderRadius: BorderRadius.circular(4),
-                      semanticsLabel: 'Espace utilisé',
-                    ),
-                    const SizedBox(height: 4),
-                    Text('${sizeLabel(s.usedMb)} utilisés sur ${sizeLabel(s.totalMb)}'),
-                  ],
+                leading: Icon(
+                  c.online ? Icons.videocam_outlined : Icons.videocam_off_outlined,
+                  color: c.online
+                      ? colors.primary
+                      : c.disabled
+                      ? colors.outline
+                      : colors.error,
+                ),
+                title: Text(camLabel(c.name)),
+                subtitle: Text(
+                  c.online
+                      ? [
+                          '${decimal(c.cameraFps)} i/s',
+                          'détection ${decimal(c.detectionFps)} i/s',
+                          if (c.skippedFps > 0) '${decimal(c.skippedFps)} i/s sautées (détecteur saturé)',
+                        ].join(' · ')
+                      : c.disabled
+                      ? 'désactivée'
+                      : 'aucune image reçue',
                 ),
               ),
-            if (_perCamera case final cams? when cams.any((c) => c.usedMb > 0))
-              for (final c in cams.where((c) => c.usedMb > 0))
+          ],
+        ),
+        if (h.detectors.isNotEmpty) ...[
+          SectionTitle('Détecteurs'),
+          SettingsCard(
+            children: [
+              for (final d in h.detectors)
                 ListTile(
                   dense: true,
-                  leading: const Icon(Icons.videocam_outlined),
-                  title: Text(c.name),
+                  leading: const Icon(Icons.memory),
+                  title: Text(d.name),
+                  subtitle: Text('${decimal(d.inferenceMs)} ms par analyse'),
+                ),
+            ],
+          ),
+        ],
+        if (h.storage.isNotEmpty) ...[
+          SectionTitle('Stockage'),
+          SettingsCard(
+            children: [
+              for (final s in h.storage)
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.storage),
+                  title: Text(s.path),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const SizedBox(height: 6),
                       LinearProgressIndicator(
-                        value: (c.percent / 100).clamp(0, 1),
+                        value: (s.usedMb / s.totalMb).clamp(0, 1),
                         borderRadius: BorderRadius.circular(4),
-                        semanticsLabel: 'Part du disque',
+                        semanticsLabel: 'Espace utilisé',
                       ),
                       const SizedBox(height: 4),
-                      Text('${sizeLabel(c.usedMb)} · ${sizeLabel(c.bandwidthMbH)} par heure'),
+                      Text('${sizeLabel(s.usedMb)} utilisés sur ${sizeLabel(s.totalMb)}'),
                     ],
                   ),
                 ),
-          ]),
+              if (_perCamera case final cams? when cams.any((c) => c.usedMb > 0))
+                for (final c in cams.where((c) => c.usedMb > 0))
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.videocam_outlined),
+                    title: Text(camLabel(c.name)),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 6),
+                        LinearProgressIndicator(
+                          value: (c.percent / 100).clamp(0, 1),
+                          borderRadius: BorderRadius.circular(4),
+                          semanticsLabel: 'Part du disque',
+                        ),
+                        const SizedBox(height: 4),
+                        Text('${sizeLabel(c.usedMb)} · ${sizeLabel(c.bandwidthMbH)} par heure'),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
         ],
       ],
     );

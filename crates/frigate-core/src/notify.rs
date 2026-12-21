@@ -28,7 +28,26 @@ pub struct Rule {
     pub days_mask: i64,
     /// Désactivée : gardée mais ignorée.
     pub enabled: bool,
+    pub name: Option<String>,
+    /// `urgent`, `normal` ou `silent`.
+    pub style: String,
+    pub show_image: bool,
+    /// Minutes sans nouvelle alerte de la même caméra ; 0 = pas de limite.
+    pub cooldown_min: i64,
+    /// L'objet doit être resté au moins ce temps ; 0 = alerte immédiate.
+    pub confirm_secs: i64,
+    /// Pas d'alerte si toutes les personnes présentes sont reconnues.
+    pub skip_known: bool,
+    /// Modes où la règle est active : bit 0 maison, 1 absent, 2 nuit.
+    pub modes: i64,
 }
+
+/// Le temps laissé à Frigate pour reconnaître un visage avant d'alerter.
+const KNOWN_WAIT_SECS: f64 = 10.0;
+/// Attente maximale : au-delà, une alerte n'a plus d'intérêt (et le rattrapage relit 60 s).
+const MAX_CONFIRM_SECS: i64 = 45;
+/// Alerte finie depuis plus longtemps (rattrapage après une coupure) : affichée sans sonner.
+const LATE_SECS: f64 = 600.0;
 
 impl Default for Rule {
     fn default() -> Self {
@@ -44,6 +63,13 @@ impl Default for Rule {
             quiet_to: None,
             days_mask: 127,
             enabled: true,
+            name: None,
+            style: "normal".into(),
+            show_image: true,
+            cooldown_min: 0,
+            confirm_secs: 0,
+            skip_known: false,
+            modes: 7,
         }
     }
 }
@@ -73,6 +99,15 @@ impl Rule {
         if !matches!(self.severity.as_str(), "alert" | "detection" | "any") {
             return bad("sévérité inconnue");
         }
+        if !matches!(self.style.as_str(), "urgent" | "normal" | "silent") {
+            return bad("style inconnu");
+        }
+        if !(0..=1440).contains(&self.cooldown_min) || !(0..=MAX_CONFIRM_SECS).contains(&self.confirm_secs) {
+            return bad("délai hors limites");
+        }
+        if !(1..=7).contains(&self.modes) {
+            return bad("au moins un mode");
+        }
         if !(0.0..=1.0).contains(&self.min_score) {
             return bad("score minimum entre 0 et 1");
         }
@@ -92,6 +127,31 @@ impl Rule {
 
     pub fn accepts_score(&self, score: Option<f64>) -> bool {
         self.min_score <= 0.0 || score.is_some_and(|s| s >= self.min_score)
+    }
+
+    /// Faut-il lire les objets suivis pour décider ?
+    fn needs_facts(&self) -> bool {
+        self.min_score > 0.0 || self.confirm_secs > 0 || self.skip_known
+    }
+
+    fn accepts(&self, f: &Facts) -> bool {
+        self.accepts_score(f.score)
+            // Une seconde de marge : le suivi de l'objet commence un peu après la review.
+            && (self.confirm_secs == 0 || f.longest_secs + 1.0 >= self.confirm_secs as f64)
+            && !(self.skip_known && f.all_known)
+    }
+
+    /// Secondes à attendre depuis le début de la review avant de décider.
+    fn wait_secs(&self) -> f64 {
+        (self.confirm_secs as f64).max(if self.skip_known { KNOWN_WAIT_SECS } else { 0.0 })
+    }
+
+    fn style_rank(&self) -> u8 {
+        match self.style.as_str() {
+            "urgent" => 2,
+            "silent" => 0,
+            _ => 1,
+        }
     }
 
     fn in_quiet_hours(&self, t: NaiveTime) -> bool {
@@ -118,6 +178,22 @@ pub struct NotificationRequest {
     /// `true` : mise à jour silencieuse d'une notification déjà affichée.
     pub update_only: bool,
     pub threat_level: Option<u8>,
+    /// Règle qui a accepté l'alerte et sa présentation ; vides pour une mise à jour.
+    pub rule_id: i64,
+    pub rule_name: Option<String>,
+    pub style: String,
+    /// Secondes Unix du début de l'alerte.
+    pub start_time: f64,
+}
+
+/// Décision pour une review.
+#[derive(Debug)]
+pub enum Outcome {
+    /// Rien à afficher.
+    Ignore,
+    /// À réévaluer dans ce nombre de secondes (présence à confirmer, visage à reconnaître).
+    Later(f64),
+    Notify(Box<NotificationRequest>),
 }
 
 /// Traite un message `reviews` (WebSocket) ou une review issue du polling.
@@ -127,11 +203,11 @@ pub async fn handle(
     msg: &ReviewMsg,
     now_ts: f64,
     now_local: NaiveDateTime,
-) -> Result<Option<NotificationRequest>, Error> {
+) -> Result<Outcome, Error> {
     let review = &msg.after;
     let sid = conn.id;
     if store.is_snoozed(sid, &review.camera, now_ts).await? {
-        return Ok(None);
+        return Ok(Outcome::Ignore);
     }
     let has_summary = review
         .data
@@ -141,59 +217,91 @@ pub async fn handle(
 
     // Résumé GenAI arrivé après coup : on met à jour la notification existante.
     if has_summary && store.mark_summary_sent(sid, &review.id).await? {
-        return Ok(Some(build(conn, review, true).await));
+        return Ok(Outcome::Notify(Box::new(build(conn, store, review, None, now_ts).await)));
     }
-    if msg.kind == ReviewMsgKind::Unknown {
-        return Ok(None);
+    if msg.kind == ReviewMsgKind::Unknown || store.was_notified(sid, &review.id).await? {
+        return Ok(Outcome::Ignore);
     }
 
+    // Jours et heures jugés au début de l'alerte : après une coupure, celles de la nuit restent
+    // soumises aux heures silencieuses. L'heure actuelle compte aussi, pour ne pas sonner la nuit.
+    let elapsed = (now_ts - review.start_time).max(0.0);
+    let started = now_local - chrono::Duration::milliseconds((elapsed * 1000.0) as i64);
+    let mode = 1 << store.mode().await?;
+    let last = store.last_notified(sid, &review.camera).await?;
     let candidates: Vec<_> = store
         .rules_for(sid)
         .await?
         .into_iter()
-        .filter(|r| r.matches(sid, review, now_local))
+        .filter(|r| r.modes & mode != 0 && r.matches(sid, review, started) && !r.in_quiet_hours(now_local.time()))
+        .filter(|r| r.cooldown_min == 0 || last.is_none_or(|t| now_ts - t >= r.cooldown_min as f64 * 60.0))
         .collect();
-    if candidates.is_empty() {
-        return Ok(None);
-    }
-    if !candidates.iter().any(|r| r.accepts_score(None)) {
-        let score = review_score(conn, review).await;
-        if !candidates.iter().any(|r| r.accepts_score(score)) {
-            return Ok(None);
-        }
-    }
-    if !store.mark_notified(sid, &review.id, now_ts).await? {
-        return Ok(None); // déjà notifiée
+    let (ready, waiting): (Vec<_>, Vec<_>) = candidates.into_iter().partition(|r| r.wait_secs() <= elapsed);
+    let facts = match ready.iter().any(Rule::needs_facts) {
+        true => facts(conn, review, now_ts).await,
+        false => Facts::default(),
+    };
+    // Plusieurs règles d'accord : la plus insistante l'emporte.
+    let Some(rule) = ready.into_iter().filter(|r| r.accepts(&facts)).max_by_key(Rule::style_rank) else {
+        let wait = waiting.iter().map(|r| r.wait_secs() - elapsed).reduce(f64::min);
+        return Ok(wait.map_or(Outcome::Ignore, Outcome::Later));
+    };
+    if !store.mark_notified(sid, &review.id, &review.camera, now_ts).await? {
+        return Ok(Outcome::Ignore); // déjà notifiée
     }
     if has_summary {
         store.mark_summary_sent(sid, &review.id).await?;
     }
-    Ok(Some(build(conn, review, false).await))
+    Ok(Outcome::Notify(Box::new(build(conn, store, review, Some(&rule), now_ts).await)))
 }
 
-/// Meilleur score parmi les objets de la review (`None` si indisponible).
-async fn review_score(conn: &ServerConn, review: &Review) -> Option<f64> {
-    let mut best = None;
+/// Ce que disent les objets suivis d'une review.
+#[derive(Debug, Default)]
+struct Facts {
+    /// Meilleur score (`None` si indisponible).
+    score: Option<f64>,
+    /// Présence la plus longue, en secondes.
+    longest_secs: f64,
+    /// Toutes les personnes (à défaut, tous les objets) portent un nom reconnu.
+    all_known: bool,
+}
+
+async fn facts(conn: &ServerConn, review: &Review, now: f64) -> Facts {
+    let mut events = Vec::new();
     for id in review.data.detections.iter().take(MAX_SCORE_LOOKUPS) {
         match conn.get_json::<Event>(&format!("/api/events/{id}")).await {
-            Ok(ev) => best = [best, ev.best_score()].into_iter().flatten().reduce(f64::max),
-            Err(e) => tracing::warn!(error = %e, "score indisponible"),
+            Ok(ev) => events.push(ev),
+            Err(e) => tracing::warn!(error = %e, "objet suivi indisponible"),
         }
     }
-    best
+    let all_read = events.len() == review.data.detections.len();
+    facts_of(&events, all_read, &review.data.sub_labels, now)
 }
 
-async fn build(conn: &ServerConn, review: &Review, update_only: bool) -> NotificationRequest {
+fn facts_of(events: &[Event], all_read: bool, names: &[String], now: f64) -> Facts {
+    let persons: Vec<_> = events.iter().filter(|e| e.label == "person").collect();
+    let watched = if persons.is_empty() { events.iter().collect() } else { persons };
+    Facts {
+        score: events.iter().filter_map(Event::best_score).reduce(f64::max),
+        longest_secs: events.iter().map(|e| e.end_time.unwrap_or(now) - e.start_time).fold(0.0, f64::max),
+        // Un objet illisible pourrait être un inconnu : dans le doute, on alerte.
+        all_known: all_read
+            && !watched.is_empty()
+            && watched.iter().all(|e| e.sub_label.as_ref().is_some_and(|s| names.contains(s))),
+    }
+}
+
+/// `rule` absente : mise à jour silencieuse d'une notification déjà affichée.
+async fn build(conn: &ServerConn, store: &Store, review: &Review, rule: Option<&Rule>, now: f64) -> NotificationRequest {
     let meta = review.data.metadata.clone().unwrap_or_default();
-    let camera = review.camera.replace('_', " ");
-    let labels: Vec<String> = review.labels().into_iter().map(crate::model::label_name).collect();
-    let title = meta.title.unwrap_or_else(|| format!("{camera} : {}", labels.join(", ")));
+    let camera = store.camera_label(conn.id, &review.camera).await;
+    let title = meta.title.unwrap_or_else(|| format!("{camera} : {}", who(review)));
     let body = meta.short_summary.unwrap_or_else(|| match (review.data.zones.is_empty(), review.severity) {
-        (false, _) => format!("Zones : {}", review.data.zones.join(", ")),
+        (false, _) => format!("Zones : {}", review.data.zones.join(", ").replace('_', " ")),
         (true, Severity::Alert) => "Alerte".into(),
         (true, _) => "Détection".into(),
     });
-    let image = match review.thumb_url_path() {
+    let image = match review.thumb_url_path().filter(|_| rule.is_none_or(|r| r.show_image)) {
         Some(path) => conn
             .get_bytes(path, MAX_THUMB_BYTES)
             .await
@@ -201,6 +309,7 @@ async fn build(conn: &ServerConn, review: &Review, update_only: bool) -> Notific
             .ok(),
         None => None,
     };
+    let late = review.end_time.is_some_and(|end| now - end > LATE_SECS);
     NotificationRequest {
         android_id: android_id(conn.id, &review.id),
         server_id: conn.id,
@@ -210,9 +319,68 @@ async fn build(conn: &ServerConn, review: &Review, update_only: bool) -> Notific
         body,
         image,
         deep_link: format!("frigate://review/{}/{}", conn.id, review.id),
-        update_only,
+        update_only: rule.is_none(),
         threat_level: meta.potential_threat_level,
+        rule_id: rule.map_or(0, |r| r.id),
+        rule_name: rule.and_then(|r| r.name.clone()),
+        style: if late { "silent".into() } else { rule.map_or("normal", |r| &r.style).to_owned() },
+        start_time: review.start_time,
     }
+}
+
+/// Alerte d'essai pour une caméra : ce qui s'afficherait maintenant, avec l'image actuelle, et pourquoi
+/// elle serait restée muette le cas échéant.
+pub async fn simulate(
+    conn: &ServerConn,
+    store: &Store,
+    camera: &str,
+    label: &str,
+    now_ts: f64,
+    now_local: NaiveDateTime,
+) -> Result<(NotificationRequest, Option<String>), Error> {
+    let review: Review = serde_json::from_value(serde_json::json!({
+        "id": "essai", "camera": camera, "start_time": now_ts, "severity": "alert", "thumb_path": "",
+        "data": { "objects": [label] }
+    }))?;
+    let mode = 1 << store.mode().await?;
+    let rules = store.rules_for(conn.id).await?;
+    // Une zone ne se simule pas : une règle de zone compte comme acceptée.
+    let accepted: Vec<_> =
+        rules.iter().filter(|r| Rule { zones: None, ..(*r).clone() }.matches(conn.id, &review, now_local)).collect();
+    let rule = accepted.iter().filter(|r| r.modes & mode != 0).max_by_key(|r| r.style_rank()).copied();
+    let muted = if store.is_snoozed(conn.id, camera, now_ts).await? {
+        Some("cette caméra est en silence")
+    } else if rules.is_empty() {
+        Some("aucune règle active")
+    } else if accepted.is_empty() {
+        Some("aucune règle active n'accepte cette caméra, cet objet, ce jour ou cette heure")
+    } else if rule.is_none() {
+        Some("les règles concernées sont coupées dans le mode actuel")
+    } else {
+        None
+    };
+    let mut n = build(conn, store, &review, rule.or(Some(&Rule::default())), now_ts).await;
+    n.body = "Alerte d'essai".into();
+    n.deep_link = format!("frigate://live/{}/{camera}", conn.id);
+    if rule.is_none_or(|r| r.show_image) {
+        n.image = conn.get_bytes(&format!("/api/{camera}/latest.webp?height=360"), MAX_THUMB_BYTES).await.ok();
+    }
+    Ok((n, muted.map(str::to_owned)))
+}
+
+/// Noms reconnus d'abord, puis les autres objets : « Alice, chien ».
+fn who(review: &Review) -> String {
+    let mut out = review.data.sub_labels.clone();
+    let named = !out.is_empty();
+    for raw in review.labels() {
+        // « person-verified » : la personne est déjà citée par son nom.
+        if named && review.data.objects.iter().any(|o| o.strip_suffix("-verified") == Some(raw)) {
+            continue;
+        }
+        out.push(crate::model::label_name(raw));
+    }
+    out.dedup();
+    out.join(", ")
 }
 
 /// FNV-1a 32 bits, positif.
@@ -236,6 +404,10 @@ mod tests {
         assert!(ok_quiet.validate().is_ok());
         let bad = [
             Rule { severity: "toutes".into(), ..Rule::default() },
+            Rule { style: "fort".into(), ..Rule::default() },
+            Rule { confirm_secs: 600, ..Rule::default() },
+            Rule { cooldown_min: -1, ..Rule::default() },
+            Rule { modes: 0, ..Rule::default() },
             Rule { min_score: 1.5, ..Rule::default() },
             Rule { min_score: f64::NAN, ..Rule::default() },
             Rule { days_mask: 0, ..Rule::default() },
@@ -300,6 +472,37 @@ mod tests {
         assert!(!rule.accepts_score(Some(0.7)));
         assert!(rule.accepts_score(Some(0.85)));
         assert!(Rule::default().accepts_score(None));
+    }
+
+    #[test]
+    fn known_faces_and_short_visits() {
+        let ev = |label: &str, name: Option<&str>, start: f64, end: Option<f64>| -> Event {
+            serde_json::from_value(serde_json::json!({
+                "id": "e", "label": label, "camera": "a", "sub_label": name, "start_time": start, "end_time": end
+            }))
+            .unwrap()
+        };
+        let names = ["alice".to_owned()];
+        let rule = Rule { skip_known: true, ..Rule::default() };
+        let known = facts_of(&[ev("person", Some("alice"), 0.0, None), ev("dog", None, 0.0, None)], true, &names, 20.0);
+        assert!(!rule.accepts(&known), "seule personne : connue");
+        let stranger = facts_of(&[ev("person", Some("alice"), 0.0, None), ev("person", None, 0.0, None)], true, &names, 20.0);
+        assert!(rule.accepts(&stranger));
+        // « amazon » est un attribut, pas un nom reconnu.
+        assert!(rule.accepts(&facts_of(&[ev("person", Some("amazon"), 0.0, None)], true, &[], 20.0)));
+        assert!(rule.accepts(&facts_of(&[ev("person", Some("alice"), 0.0, None)], false, &names, 20.0)), "lecture partielle");
+
+        let rule = Rule { confirm_secs: 5, ..Rule::default() };
+        assert!(!rule.accepts(&facts_of(&[ev("person", None, 0.0, Some(2.0))], true, &[], 20.0)));
+        assert!(rule.accepts(&facts_of(&[ev("person", None, 0.5, None)], true, &[], 5.0)));
+    }
+
+    #[test]
+    fn title_names_recognised_people() {
+        let mut r = review(Severity::Alert, &["person-verified", "dog"], &[]);
+        assert_eq!(who(&r), "chien, personne");
+        r.data.sub_labels = vec!["Alice".into()];
+        assert_eq!(who(&r), "Alice, chien");
     }
 
     #[test]

@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
-import 'servers.dart' show describeError;
 import 'src/rust/api/admin.dart';
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Icônes Lucide de l'interface Frigate proposées ici, avec leur équivalent Material.
 /// Une icône inconnue de Frigate s'affiche avec l'icône par défaut de son interface.
@@ -98,11 +98,11 @@ class _CameraGroupsScreenState extends State<CameraGroupsScreen> {
                   label: const Text('Nouveau groupe'),
                 ),
           body: snap.hasError
-              ? Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!)))
+              ? ErrorView(snap.error!, onRetry: _reload)
               : groups == null
-              ? const Center(child: CircularProgressIndicator())
+              ? const Loading()
               : groups.isEmpty
-              ? const Padding(padding: EdgeInsets.all(24), child: Text('Aucun groupe.'))
+              ? const EmptyList('Aucun groupe : créez-en un pour ne voir que certaines caméras.')
               : ListView(
                   padding: const EdgeInsets.only(bottom: 96), // le bouton flottant ne cache pas le dernier groupe
                   children: [
@@ -159,7 +159,7 @@ class _GroupEditorState extends State<_GroupEditor> {
   Future<void> _save() async {
     final name = _name.text.trim().replaceAll(RegExp(r'\s+'), '_');
     if (widget.taken.contains(name)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Un groupe porte déjà ce nom')));
+      say(context, 'Un groupe porte déjà ce nom');
       return;
     }
     setState(() => _saving = true);
@@ -201,7 +201,7 @@ class _GroupEditorState extends State<_GroupEditor> {
             ),
           ),
           const SizedBox(height: 16),
-          Text('Icône', style: Theme.of(context).textTheme.titleSmall),
+          const SectionTitle('Icône'),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -218,7 +218,7 @@ class _GroupEditorState extends State<_GroupEditor> {
             ],
           ),
           const SizedBox(height: 16),
-          Text('Caméras', style: Theme.of(context).textTheme.titleSmall),
+          const SectionTitle('Caméras'),
           for (final c in widget.cameras)
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,

@@ -21,16 +21,17 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private companion object {
-        const val REQ_NOTIFICATIONS = 1
-        const val REQ_PICK_IMAGE = 2
-        const val REQ_UNLOCK = 3
-        const val PREFS = "frigate"
+    companion object {
+        /** Préférences écrites par Dart (`savePref`). */
         const val UI_PREFS = "ui"
-        const val KEY_LOCK = "lock"
-        const val AUTHENTICATORS =
+        private const val REQ_NOTIFICATIONS = 1
+        private const val REQ_PICK_IMAGE = 2
+        private const val REQ_UNLOCK = 3
+        private const val PREFS = "frigate"
+        private const val KEY_LOCK = "lock"
+        private const val AUTHENTICATORS =
             BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        const val MAX_IMAGE = 20 * 1024 * 1024
+        private const val MAX_IMAGE = 20 * 1024 * 1024
     }
 
     private var channel: MethodChannel? = null
@@ -225,17 +226,41 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "setWatching" -> setWatching(call.arguments as Boolean, result)
-                // Notification d'essai, sur le canal des alertes. Rend faux si Android les bloque.
-                "testNotification" -> {
-                    val allowed = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
-                    if (allowed) {
-                        Notifier.createChannels(this) // sans effet s'ils existent déjà
-                        Notifier(this).notify(
-                            0x7FFF_FFF0, "essai", "Notification d'essai",
-                            "Les alertes Frigate s'afficheront ainsi.", "frigate://review", null, false, -1,
+                // Alerte d'essai (voir simulate_alert), par le même chemin qu'une vraie. Faux si Android la bloque.
+                "showAlert" -> {
+                    Notifier(this).notify(call.argument<String>("json")!!, call.argument<ByteArray>("image"))
+                    result.success(getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
+                }
+                // Réglages de la fenêtre TV : aperçu immédiat.
+                "previewPopup" -> {
+                    val n = org.json.JSONObject(call.argument<String>("json")!!)
+                    TvPopup.show(this, n.getLong("server"), n.getString("camera"), n.getString("title"), n.getString("body"),
+                        n.getString("link"), null, preview = true)
+                    result.success(null)
+                }
+                "ruleChannels" -> { Notifier.syncRuleChannels(this, call.arguments()!!); result.success(null) }
+                // Son, vibration et bandeau d'une règle : l'écran d'Android.
+                "openRuleChannel" -> {
+                    val id = Notifier.ruleChannel(
+                        this, call.argument<Number>("id")!!.toLong(), call.argument("name"), call.argument<String>("style")!!,
+                    )
+                    result.success(runCatching {
+                        startActivity(
+                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                                .putExtra(Settings.EXTRA_CHANNEL_ID, id),
                         )
+                    }.isSuccess)
+                }
+                // Télés du réseau local, puis APK à leur installer.
+                "findTvs" -> TvFinder.find(this) { runOnUiThread { result.success(it) } }
+                "tvApk" -> kotlin.concurrent.thread(name = "frigate-tv-apk") {
+                    try {
+                        val path = Updater.download(applicationContext, call.arguments()!!)
+                        runOnUiThread { result.success(path) }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("apk", e.message, null) }
                     }
-                    result.success(allowed)
                 }
                 "setLock" -> result.success(setLock(call.arguments as Boolean))
                 "authenticate" -> authenticate(result)
@@ -300,7 +325,8 @@ class MainActivity : FlutterActivity() {
         applyPrivacy()
         watchNetwork()
         Updater.schedule(this)
-        WatchService.sync(this) // relance le service s'il a été arrêté
+        // Passé à l'arrière-plan entre-temps, Android refuse : pas de plantage, relancé à la prochaine ouverture.
+        runCatching { WatchService.sync(this) } // relance le service s'il a été arrêté
     }
 
     /** Raccourci épinglé `frigate://live/<serveur>/<caméra>` ; Android demande confirmation. */

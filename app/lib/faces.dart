@@ -4,9 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
 import 'review.dart' show dayLabel, hourMinute, localTime;
-import 'servers.dart' show describeError, platform;
+import 'servers.dart' show platform;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/library.dart';
+import 'ui.dart';
 
 enum _Act { assign, reprocess, move, delete }
 
@@ -91,12 +92,10 @@ class _FaceLibraryScreenState extends State<FaceLibraryScreen> {
           future: _lib,
           builder: (context, snap) {
             if (snap.hasError) {
-              return ListView(
-                children: [Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!)))],
-              );
+              return ErrorView(snap.error!, onRetry: _reload);
             }
             final lib = snap.data;
-            if (lib == null) return const Center(child: CircularProgressIndicator());
+            if (lib == null) return const Loading();
             final text = Theme.of(context).textTheme;
             return ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
@@ -188,7 +187,7 @@ class _PersonScreenState extends State<_PersonScreen> {
     try {
       data = await platform.invokeMethod<Uint8List>('pickImage');
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      if (mounted) say(context, '$e');
       return;
     }
     if (data == null || !mounted) return;

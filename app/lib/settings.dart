@@ -1,0 +1,512 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'brand.dart';
+import 'false_alarms.dart';
+import 'lock.dart';
+import 'pair.dart';
+import 'review.dart' show hourMinute;
+import 'rules.dart';
+import 'servers.dart';
+import 'src/rust/api/alerts.dart';
+import 'src/rust/api/core.dart';
+import 'tv.dart';
+import 'tv_install.dart';
+import 'tv_popup.dart';
+import 'ui.dart';
+
+/// Onglet Réglages : serveurs, alertes, affichage, application.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late Future<List<ServerView>> _servers = listServers();
+
+  void _reload() => setState(() {
+    _servers = listServers();
+  });
+
+  Future<void> _edit([ServerView? server]) async {
+    await openScreen<bool>(context, ServerForm(server: server));
+    if (mounted) _reload(); // même sans succès : le serveur a pu être enregistré avant l'échec du test
+    serversChanged.value++;
+  }
+
+  Future<void> _pair() async {
+    await openScreen<bool>(context, const TvPairScreen());
+    if (mounted) _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Réglages')),
+      body: FutureBuilder(
+        future: _servers,
+        builder: (context, snap) {
+          if (snap.hasError) return ErrorView(snap.error!, onRetry: _reload);
+          final list = snap.data;
+          if (list == null) return const Loading();
+          return ListView(
+            padding: pagePadding,
+            children: [
+              const SectionTitle('Serveurs'),
+              SettingsCard(
+                children: [
+                  for (final s in list) _ServerTile(key: ValueKey(s.id), server: s, onTap: () => _edit(s)),
+                  ListTile(leading: const Icon(Icons.add), title: const Text('Ajouter un serveur'), onTap: _edit),
+                  if (isTv)
+                    ListTile(
+                      leading: const Icon(Icons.phone_android),
+                      title: const Text('Configurer depuis le téléphone'),
+                      onTap: _pair,
+                    ),
+                ],
+              ),
+              if (list.isNotEmpty) ...[
+                const SectionTitle('Alertes'),
+                _Watch(servers: list),
+                SettingsCard(
+                  children: [
+                    NavTile(
+                      icon: Icons.rule,
+                      title: 'Règles de notification',
+                      subtitle: 'Quoi, quand, comment, et essai d\'une alerte',
+                      onTap: () => openScreen(context, const RulesScreen()),
+                    ),
+                    if (isTv)
+                      NavTile(
+                        icon: Icons.picture_in_picture_alt_outlined,
+                        title: 'Fenêtres d\'alerte',
+                        subtitle: 'Caméras, taille, position, durée, essai',
+                        onTap: () => openScreen(context, const TvPopupScreen()),
+                      ),
+                    NavTile(
+                      icon: Icons.tips_and_updates_outlined,
+                      title: 'Réduire les fausses alertes',
+                      subtitle: 'Conseils d\'après celles que vous signalez',
+                      onTap: () => openScreen(context, FalseAlarmsScreen(servers: list)),
+                    ),
+                  ],
+                ),
+              ],
+              const SectionTitle('Affichage'),
+              const _AppPrefs(),
+              const SectionTitle('Application'),
+              SettingsCard(
+                children: [
+                  if (!isTv) const _LockSwitch(),
+                  const _Updates(),
+                  if (!isTv)
+                    NavTile(
+                      icon: Icons.connected_tv_outlined,
+                      title: 'Installer sur une télé',
+                      subtitle: 'Android TV ou Google TV du même réseau',
+                      onTap: () => openScreen(context, const TvInstallScreen()),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: const Text('À propos'),
+                    onTap: () => showAboutDialog(
+                      context: context,
+                      applicationName: 'VIGYNOX',
+                      applicationIcon: const VigynoxMark(size: 48),
+                      applicationVersion: appVersion,
+                      applicationLegalese: 'Client libre pour Frigate NVR. Sans lien avec l\'équipe de Frigate.',
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Préférences d'affichage, gardées sur le téléphone.
+class _AppPrefs extends StatefulWidget {
+  const _AppPrefs();
+
+  @override
+  State<_AppPrefs> createState() => _AppPrefsState();
+}
+
+class _AppPrefsState extends State<_AppPrefs> {
+  @override
+  Widget build(BuildContext context) {
+    return SettingsCard(
+      children: [
+        ListTile(
+          leading: const Icon(Icons.palette_outlined),
+          title: const Text('Thème'),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SegmentedButton<ThemeMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: ThemeMode.system, label: Text('Système')),
+                ButtonSegment(value: ThemeMode.light, label: Text('Clair')),
+                ButtonSegment(value: ThemeMode.dark, label: Text('Sombre')),
+              ],
+              selected: {themeMode.value},
+              onSelectionChanged: (s) => setState(() {
+                themeMode.value = s.first;
+                savePref('theme', s.first == ThemeMode.system ? null : s.first.name);
+              }),
+            ),
+          ),
+        ),
+        ChoiceTile(
+          icon: Icons.start,
+          title: 'Onglet à l\'ouverture',
+          value: uiPrefs['startTab'] ?? '0',
+          choices: const {'0': 'Live', '1': 'Review', '2': 'Explore'},
+          onChanged: (v) => setState(() => savePref('startTab', v == '0' ? null : v)),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.smart_display_outlined),
+          title: const Text('Vidéo en direct dans la grille'),
+          subtitle: const Text('Sur données mobiles, des images rafraîchies à la place.'),
+          value: uiPrefs['gridVideo'] != '0',
+          onChanged: (v) => setState(() => savePref('gridVideo', v ? null : '0')),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.volume_up_outlined),
+          title: const Text('Son du direct activé'),
+          subtitle: const Text('Sinon, le son est coupé à l\'ouverture du direct.'),
+          value: uiPrefs['liveSound'] == '1',
+          onChanged: (v) => setState(() => savePref('liveSound', v ? '1' : null)),
+        ),
+      ],
+    );
+  }
+}
+
+/// Surveillance en arrière-plan : service Android qui reçoit les alertes en direct.
+class _Watch extends StatefulWidget {
+  const _Watch({required this.servers});
+  final List<ServerView> servers;
+
+  @override
+  State<_Watch> createState() => _WatchState();
+}
+
+class _WatchState extends State<_Watch> {
+  bool? _on;
+  bool _batteryFree = true; // exclu de l'optimisation de batterie d'Android
+  List<WatchStatusView> _statuses = [];
+  List<SilenceView> _silences = [];
+  int _mode = 0;
+  // L'état vient du service (même processus) : relu toutes les 3 s tant que l'écran est ouvert.
+  late final Timer _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+
+  @override
+  void initState() {
+    super.initState();
+    platform.invokeMethod<bool>('watching').then((v) => mounted ? setState(() => _on = v) : null);
+    _poll;
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _poll.cancel();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (!mounted) return;
+    // La tuile des Réglages rapides a pu changer l'état.
+    platform.invokeMethod<bool>('watching').then((v) => mounted && v != _on ? setState(() => _on = v) : null);
+    platform
+        .invokeMethod<bool>('batteryFree')
+        .then((v) => mounted && v != null && v != _batteryFree ? setState(() => _batteryFree = v) : null);
+    try {
+      setState(() => _statuses = watchStatuses());
+    } catch (_) {} // core pas encore prêt
+    alertMode().then((m) => mounted && m != _mode ? setState(() => _mode = m) : null, onError: (_) {});
+    listSilences().then((s) => mounted ? setState(() => _silences = s) : null, onError: (_) {});
+  }
+
+  Future<void> _setMode(int mode) async {
+    setState(() => _mode = mode);
+    try {
+      await setAlertMode(mode: mode);
+    } catch (e) {
+      if (mounted) say(context, describeError(e));
+    }
+  }
+
+  Future<void> _set(bool on) async {
+    final now = await platform.invokeMethod<bool>('setWatching', on) ?? false;
+    if (!mounted) return;
+    setState(() => _on = now);
+    if (on && !now) {
+      say(context, 'Autorisez les notifications dans les réglages Android.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsCard(
+      children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.notifications_active_outlined),
+          title: const Text('Notifications'),
+          subtitle: const Text('Alertes en direct, sans serveur push. Une notification discrète reste affichée.'),
+          value: _on ?? false,
+          onChanged: _on == null ? null : _set,
+        ),
+        if (_on == true && !_batteryFree)
+          ListTile(
+            leading: Icon(Icons.battery_alert_outlined, color: Theme.of(context).colorScheme.error),
+            title: const Text('Économie de batterie active'),
+            subtitle: const Text('Android peut couper les alertes. Autorisez l\'app à fonctionner en arrière-plan.'),
+            trailing: TextButton(
+              onPressed: () => platform.invokeMethod('requestBatteryFree'),
+              child: const Text('Autoriser'),
+            ),
+          ),
+        if (_on == true)
+          for (final st in _statuses)
+            ListTile(
+              dense: true,
+              leading: Icon(
+                st.state == WatchStateDto.connected ? Icons.check_circle_outline : Icons.error_outline,
+                color: st.state == WatchStateDto.connected
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.error,
+              ),
+              title: Text(widget.servers.where((s) => s.id == st.serverId).firstOrNull?.name ?? 'Serveur'),
+              subtitle: Text(watchLabel(st)),
+            ),
+        for (final s in _silences)
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.notifications_paused_outlined),
+            title: Text('${camLabel(s.camera)} en silence'),
+            subtitle: Text(
+              'Jusqu\'à ${hourMinute(DateTime.fromMillisecondsSinceEpoch((s.until * 1000).round()))}'
+              '${widget.servers.length > 1 ? ' · ${widget.servers.where((x) => x.id == s.serverId).firstOrNull?.name ?? ''}' : ''}',
+            ),
+            trailing: TextButton(
+              onPressed: () async {
+                await cancelSilence(serverId: s.serverId, camera: s.camera);
+                _refresh();
+              },
+              child: const Text('Annuler'),
+            ),
+          ),
+        if (_on == true)
+          ListTile(
+            leading: const Icon(Icons.shield_outlined),
+            title: const Text('Mode'),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final (i, m) in alertModes.indexed) ButtonSegment(value: i, icon: Icon(m.$2), label: Text(m.$1)),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (s) => _setMode(s.first),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Une ligne d'état de la surveillance d'un serveur.
+String watchLabel(WatchStatusView s) {
+  final at = hourMinute(DateTime.fromMillisecondsSinceEpoch((s.since * 1000).round()));
+  return switch (s.state) {
+    WatchStateDto.stopped => 'en attente du service',
+    WatchStateDto.connecting => 'connexion…',
+    WatchStateDto.connected => 'connecté depuis $at',
+    WatchStateDto.authRequired => 'reconnexion Pangolin requise',
+    WatchStateDto.failed => '${s.error ?? 'erreur'} ($at), nouvel essai automatique',
+  };
+}
+
+/// Certaines TV n'ont pas l'écran d'autorisation d'Android : la donner par adb.
+void showAdbHelp(BuildContext context, String op) => showDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: const Text('Autorisation à donner depuis un ordinateur'),
+    content: SelectableText(
+      'Cet appareil ne propose pas le réglage. Avec le débogage ADB activé, lancez :\n\n'
+      'adb shell appops set io.github.limoniak.frigatemobile $op allow',
+    ),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+  ),
+);
+
+/// Mises à jour de l'app (voir Updater.kt) : autorisation à donner une fois, puis tout seul.
+class _Updates extends StatefulWidget {
+  const _Updates();
+
+  @override
+  State<_Updates> createState() => _UpdatesState();
+}
+
+class _UpdatesState extends State<_Updates> {
+  bool _allowed = false, _silent = true, _busy = false;
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: _read);
+    _read();
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  Future<void> _read() async {
+    final s = await platform.invokeMapMethod<String, bool>('updateState');
+    if (!mounted || s == null) return;
+    setState(() {
+      _allowed = s['allowed']!;
+      _silent = s['silent']!;
+    });
+  }
+
+  Future<void> _tap() async {
+    if (!_allowed) {
+      if (await platform.invokeMethod<bool>('allowUpdates') ?? false) return;
+      if (mounted) showAdbHelp(context, 'REQUEST_INSTALL_PACKAGES');
+      return;
+    }
+    setState(() => _busy = true);
+    String message;
+    try {
+      message = switch (await platform.invokeMethod<String>('updateNow')) {
+        'latest' => 'VIGYNOX est à jour.',
+        'installing' => 'Installation de la nouvelle version : l\'app va se fermer.',
+        _ => 'Autorisez d\'abord les mises à jour.',
+      };
+    } on PlatformException catch (e) {
+      message = 'Mise à jour impossible : ${e.message}';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    say(context, message);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.system_update_outlined),
+    title: Text(_allowed ? 'Mises à jour automatiques' : 'Activer les mises à jour automatiques'),
+    subtitle: Text(
+      !_allowed
+          ? 'Autorisez VIGYNOX à installer ses nouvelles versions. À faire une seule fois.'
+          : 'Version $appVersion. ${_silent ? 'Installées en Wi-Fi, quand l\'app est fermée.' : 'Une notification demande de confirmer.'} '
+                'Touchez pour vérifier maintenant.',
+    ),
+    trailing: _busy
+        ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
+        : _allowed
+        ? null
+        : const Icon(Icons.chevron_right),
+    onTap: _busy ? null : _tap,
+  );
+}
+
+/// Verrou de l'app par empreinte, visage ou code du téléphone.
+class _LockSwitch extends StatelessWidget {
+  const _LockSwitch();
+
+  Future<void> _set(BuildContext context, bool on) async {
+    // Désactiver demande aussi d'être reconnu : sinon quiconque tient le téléphone l'enlèverait.
+    if (!on && !(await platform.invokeMethod<bool>('authenticate') ?? false)) return;
+    final ok = await platform.invokeMethod<bool>('setLock', on) ?? false;
+    if (ok) {
+      lockEnabled.value = on;
+    } else if (context.mounted) {
+      say(context, 'Définissez d\'abord un code ou une empreinte dans les réglages Android.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: lockEnabled,
+      builder: (context, on, _) => SwitchListTile(
+        secondary: const Icon(Icons.fingerprint),
+        title: const Text('Verrouiller l\'application'),
+        subtitle: const Text(
+          'Empreinte, visage ou code après une minute en arrière-plan. Aperçu masqué dans les apps récentes.',
+        ),
+        value: on,
+        onChanged: (v) => _set(context, v),
+      ),
+    );
+  }
+}
+
+class _ServerTile extends StatefulWidget {
+  const _ServerTile({super.key, required this.server, required this.onTap});
+  final ServerView server;
+  final VoidCallback onTap;
+
+  @override
+  State<_ServerTile> createState() => _ServerTileState();
+}
+
+class _ServerTileState extends State<_ServerTile> {
+  late final Future<ServerStatus> _status = checkServer(id: widget.server.id);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.server;
+    final colors = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: const Icon(Icons.dns_outlined),
+      onTap: widget.onTap,
+      title: Text(s.name),
+      subtitle: FutureBuilder(
+        future: _status,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return Text(describeError(snap.error!), style: TextStyle(color: colors.error));
+          }
+          final st = snap.data;
+          if (st == null) return const Text('Vérification…');
+          final route = st.route == RouteDto.local ? 'réseau local' : 'accès distant';
+          return Text('Frigate ${st.version} · $route');
+        },
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!s.active) const Icon(Icons.warning_amber),
+          if (!isTv)
+            PopupMenuButton<int>(
+              tooltip: 'Plus',
+              onSelected: (_) => sendServerToTv(context, s),
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 0,
+                  child: ListTile(leading: Icon(Icons.tv), title: Text('Envoyer vers une télé')),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}

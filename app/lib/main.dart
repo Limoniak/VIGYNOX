@@ -13,11 +13,13 @@ import 'live.dart';
 import 'lock.dart';
 import 'review.dart';
 import 'servers.dart';
+import 'settings.dart';
 import 'sso.dart';
 import 'tv.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/api/core.dart' show ServerView;
 import 'src/rust/frb_generated.dart';
+import 'ui.dart';
 
 /// Lien frigate://… reçu d'une notification, en attente d'être traité par la coquille.
 final pendingLink = ValueNotifier<String?>(null);
@@ -29,6 +31,28 @@ Future<void> main() async {
   if (Platform.isAndroid) {
     await WebRTC.initialize(options: {'androidAudioConfiguration': AndroidAudioConfiguration.media.toMap()});
   }
+  platform.setMethodCallHandler((call) async {
+    if (call.method == 'openLink') pendingLink.value = call.arguments as String;
+    if (call.method == 'pip') pipMode.value = call.arguments as bool;
+  });
+  await _boot();
+}
+
+/// Ouvre le core, puis l'app. Keystore ou base indisponible : l'erreur et « Réessayer », jamais un écran noir.
+Future<void> _boot() async {
+  try {
+    await _openCore();
+    runApp(const FrigateApp());
+  } catch (e) {
+    runApp(
+      FrigateApp(
+        home: Scaffold(body: ErrorView(e, onRetry: _boot)),
+      ),
+    );
+  }
+}
+
+Future<void> _openCore() async {
   // Clé des secrets : gardée par le Keystore Android, jamais écrite en clair.
   final boot = (await platform.invokeMapMethod<String, Object?>('bootstrap'))!;
   await core.initCore(dbPath: boot['dbPath']! as String, dataKey: boot['dataKey']! as Uint8List);
@@ -38,29 +62,44 @@ Future<void> main() async {
   isTv = boot['tv'] == true;
   uiPrefs.addAll((boot['ui'] as Map? ?? {}).cast<String, String>());
   themeMode.value = themeFromPref(uiPrefs['theme']);
-  platform.setMethodCallHandler((call) async {
-    if (call.method == 'openLink') pendingLink.value = call.arguments as String;
-    if (call.method == 'pip') pipMode.value = call.arguments as bool;
-  });
-  runApp(const FrigateApp());
 }
 
-ThemeData _theme(ColorScheme scheme) => ThemeData(
-  colorScheme: scheme,
-  inputDecorationTheme: InputDecorationTheme(
-    filled: true,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-  ),
-  cardTheme: CardThemeData(
-    elevation: 0,
-    color: scheme.surfaceContainer,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-  ),
-  dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28))),
-);
+/// Formes et tailles communes : cartes de 24, champs et images de 16, boutons d'au moins 48 de haut.
+ThemeData _theme(ColorScheme scheme) {
+  const button = Size(64, 48);
+  final text = ThemeData(brightness: scheme.brightness).textTheme;
+  return ThemeData(
+    colorScheme: scheme,
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    dialogTheme: DialogThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28))),
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.surface,
+      scrolledUnderElevation: 0,
+      titleTextStyle: text.titleLarge?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
+    ),
+    listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 16)),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: button)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: button)),
+    chipTheme: ChipThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    popupMenuTheme: PopupMenuThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+  );
+}
 
 class FrigateApp extends StatelessWidget {
-  const FrigateApp({super.key});
+  const FrigateApp({super.key, this.home = const Shell()});
+  final Widget home;
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +123,7 @@ class FrigateApp extends StatelessWidget {
         supportedLocales: const [Locale('fr'), Locale('en')],
         theme: _theme(scheme(Brightness.light)),
         darkTheme: _theme(scheme(Brightness.dark)),
-        home: const Shell(),
+        home: home,
         builder: (context, child) => LockGate(child: child!),
       ),
     );
@@ -139,7 +178,7 @@ class _ShellState extends State<Shell> {
   }
 
   /// `frigate://review/<serveur>/<review>[?clip=1]`, `frigate://review`, `frigate://server/<id>`,
-  /// `frigate://live/<serveur>/<caméra>`.
+  /// `frigate://live/<serveur>/<caméra>`, `frigate://health`.
   Future<void> _openLink() async {
     final link = pendingLink.value;
     if (link == null || !mounted) return;
@@ -157,6 +196,7 @@ class _ShellState extends State<Shell> {
       }
       return;
     }
+    if (uri.host == 'health') return setState(() => _tab = 3); // « serveur injoignable »
     if (uri.host == 'live') {
       // Widget : `frigate://live/<serveur>/<caméra>`.
       await _loadServers();
@@ -176,7 +216,7 @@ class _ShellState extends State<Shell> {
           ),
         );
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+        if (mounted) say(context, describeError(e));
       }
       return;
     }
@@ -197,7 +237,7 @@ class _ShellState extends State<Shell> {
         ),
       );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+      if (mounted) say(context, describeError(e));
     }
   }
 
@@ -263,7 +303,7 @@ class _ShellState extends State<Shell> {
         ReviewScreen(server: _server, title: _title('Review')),
         ExploreScreen(server: _server, title: _title('Explore')),
         HealthScreen(visible: _tab == 3, server: _server, title: _title('Santé')),
-        const ServersScreen(),
+        const SettingsScreen(),
       ],
     );
     // Tablette, pliable ouvert ou paysage : barre latérale, comme les apps Material 3.

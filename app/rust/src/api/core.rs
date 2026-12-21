@@ -18,6 +18,13 @@ pub(crate) static RUNTIME: LazyLock<tokio::runtime::Runtime> = LazyLock::new(|| 
 // Partagé par l'interface Flutter et le service de notifications (même processus, même .so).
 static CORE: tokio::sync::OnceCell<Arc<Core>> = tokio::sync::OnceCell::const_new();
 
+/// Dossier privé de la base (hors des sauvegardes), connu dès l'ouverture du core.
+static DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn private_dir() -> Result<&'static std::path::Path, CoreError> {
+    DIR.get().map(|d| d.as_path()).ok_or_else(|| CoreError::other("application non démarrée"))
+}
+
 /// Erreur présentée à l'interface.
 #[derive(Debug)]
 pub struct CoreError {
@@ -140,6 +147,9 @@ pub(crate) async fn open_core(db_path: String, data_key: Vec<u8>) -> Result<Arc<
     android_logger::init_once(
         android_logger::Config::default().with_tag("frigate").with_max_level(log::LevelFilter::Info),
     );
+    if let Some(dir) = std::path::Path::new(&db_path).parent() {
+        DIR.get_or_init(|| dir.to_owned());
+    }
     run(async move {
         CORE.get_or_try_init(|| Core::open(std::path::Path::new(&db_path), &data_key))
             .await
@@ -320,7 +330,14 @@ pub struct LiveStream {
 /// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
 pub async fn list_cameras(server_id: i64) -> Result<Vec<CameraView>, CoreError> {
     let core = core()?;
-    run(async move { Ok(dashboard_cameras(&core.config(server_id).await?)) }).await
+    run(async move {
+        let cams = dashboard_cameras(&core.config(server_id).await?);
+        // Noms d'affichage gardés pour les notifications, qui partent sans l'interface.
+        let labels = cams.iter().map(|c| (c.name.clone(), c.label.clone())).collect();
+        core.store.set_camera_labels(server_id, &labels).await?;
+        Ok(cams)
+    })
+    .await
 }
 
 pub(crate) fn dashboard_cameras(config: &frigate_core::model::FrigateConfig) -> Vec<CameraView> {
@@ -446,6 +463,26 @@ pub struct RuleDto {
     pub days_mask: i64,
     /// Désactivée : gardée mais ignorée.
     pub enabled: bool,
+    pub name: Option<String>,
+    pub style: RuleStyleDto,
+    pub show_image: bool,
+    /// Minutes entre deux alertes d'une même caméra ; 0 = pas de limite.
+    pub cooldown_min: i64,
+    /// Présence minimale de l'objet, en secondes ; 0 = alerte immédiate.
+    pub confirm_secs: i64,
+    /// Pas d'alerte si toutes les personnes sont reconnues.
+    pub skip_known: bool,
+    /// Bit 0 maison, 1 absent, 2 nuit.
+    pub modes: i64,
+}
+
+/// Façon dont Android présente l'alerte.
+pub enum RuleStyleDto {
+    /// Sonne même en « Ne pas déranger ».
+    Urgent,
+    Normal,
+    /// Ni son ni bandeau.
+    Silent,
 }
 
 pub async fn list_rules() -> Result<Vec<RuleDto>, CoreError> {
@@ -472,6 +509,17 @@ pub async fn list_rules() -> Result<Vec<RuleDto>, CoreError> {
                 quiet_to: r.quiet_to,
                 days_mask: r.days_mask,
                 enabled: r.enabled,
+                name: r.name,
+                style: match r.style.as_str() {
+                    "urgent" => RuleStyleDto::Urgent,
+                    "silent" => RuleStyleDto::Silent,
+                    _ => RuleStyleDto::Normal,
+                },
+                show_image: r.show_image,
+                cooldown_min: r.cooldown_min,
+                confirm_secs: r.confirm_secs,
+                skip_known: r.skip_known,
+                modes: r.modes,
             })
             .collect())
     })
@@ -500,6 +548,18 @@ pub async fn save_rule(rule: RuleDto) -> Result<i64, CoreError> {
         quiet_to: rule.quiet_to,
         days_mask: rule.days_mask,
         enabled: rule.enabled,
+        name: rule.name.map(|n| n.trim().chars().take(60).collect::<String>()).filter(|n| !n.is_empty()),
+        style: match rule.style {
+            RuleStyleDto::Urgent => "urgent",
+            RuleStyleDto::Normal => "normal",
+            RuleStyleDto::Silent => "silent",
+        }
+        .into(),
+        show_image: rule.show_image,
+        cooldown_min: rule.cooldown_min,
+        confirm_secs: rule.confirm_secs,
+        skip_known: rule.skip_known,
+        modes: rule.modes,
     };
     run(async move { core.store.save_rule(&rule).await }).await
 }

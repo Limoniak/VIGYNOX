@@ -2,9 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
-import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/library.dart';
+import 'ui.dart';
 
 /// Assistant de création d'un modèle de classification, en trois étapes comme l'interface web de Frigate :
 /// définition, zones des caméras (modèle d'état), puis tri des exemples générés par Frigate.
@@ -52,7 +52,7 @@ class _WizardState extends State<ClassificationWizard> {
   }
 
   void _snack(String msg) {
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    if (mounted) say(context, msg);
   }
 
   ModelSpec get _spec => ModelSpec(

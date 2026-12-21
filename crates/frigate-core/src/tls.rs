@@ -70,6 +70,20 @@ pub(crate) fn recording_config() -> (ClientConfig, Arc<Mutex<Option<Pin>>>) {
     (cfg, seen)
 }
 
+/// Association ADB (`adb.rs`) : aucun des deux côtés n'a de certificat connu d'avance. C'est l'échange
+/// SPAKE2, lié à cette session TLS, qui prouve que la TV connaît le code affiché.
+pub(crate) fn adb_pairing_config(cert: CertificateDer<'static>, key: PrivateKeyDer<'static>) -> Result<ClientConfig, Error> {
+    let provider = provider();
+    let verifier = PinnedVerifier { pin: None, seen: Some(Arc::default()), provider: provider.clone() };
+    ClientConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| Error::Tls(e.to_string()))?
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_client_auth_cert(vec![cert], key)
+        .map_err(|e| Error::Tls(e.to_string()))
+}
+
 pub fn parse_pin(hex_pin: &str) -> Result<Pin, Error> {
     let cleaned: String = hex_pin.chars().filter(|c| *c != ':').collect();
     hex::decode(cleaned)

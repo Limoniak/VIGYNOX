@@ -10,10 +10,14 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frigate_mobile/false_alarms.dart';
 import 'package:frigate_mobile/live.dart' show WallScreen;
 import 'package:frigate_mobile/main.dart';
 import 'package:frigate_mobile/servers.dart' show uiPrefs;
+import 'package:frigate_mobile/rules.dart';
 import 'package:frigate_mobile/timeline.dart';
+import 'package:frigate_mobile/tv_popup.dart';
+import 'package:frigate_mobile/src/rust/api/alerts.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
 import 'package:material_ui/material_ui.dart';
@@ -120,6 +124,17 @@ Map<String, Object> frigateApi(double now) {
         },
       },
     ],
+    '/api/review/1718000000.5-r1': {
+      'id': '1718000000.5-r1',
+      'camera': 'porte',
+      'start_time': now - 600,
+      'severity': 'alert',
+      'data': {
+        'detections': ['1718000000.5-e1'],
+        'objects': ['person'],
+      },
+    },
+    '/api/events/1718000000.5-e1': event,
     '/api/review/summary': {
       'last24Hours': {'total_alert': 3, 'reviewed_alert': 1},
     },
@@ -500,9 +515,6 @@ void main() {
     await tester.tap(find.text('Règles de notification'));
     await settle(tester);
     await back();
-    // Police agrandie : la fiche peut passer sous le bouton « Ajouter ».
-    await tester.drag(find.byType(ListView).last, const Offset(0, -400));
-    await settle(tester);
     await tester.tap(find.text('Maison').last);
     await settle(tester);
     expect(find.textContaining('127.0.0.1'), findsWidgets, reason: 'fiche du serveur');
@@ -519,7 +531,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Réglages').last);
     await settle(tester);
-    await tester.tap(find.text('Ajouter'));
+    await tester.tap(find.text('Ajouter un serveur'));
     await settle(tester);
 
     Finder field(String label) => find.widgetWithText(TextFormField, label).first;
@@ -546,6 +558,8 @@ void main() {
     expect(find.text('Enregistrer et tester'), findsOneWidget, reason: 'on reste sur le formulaire');
 
     await tester.enterText(field('Mot de passe'), 'bon');
+    await tester.pump(const Duration(seconds: 5)); // le message d'erreur s'efface et libère le bouton
+    await settle(tester);
     await save();
     expect(find.textContaining('Connecté à Frigate 0.19.0'), findsOneWidget);
     expect(find.text('Bureau'), findsWidgets, reason: 'nouvelle fiche dans la liste');
@@ -901,7 +915,7 @@ void main() {
     await tester.tap(find.text('Réglages').last);
     await settle(tester);
     await tester.scrollUntilVisible(find.text('Sombre'), 200, scrollable: find.byType(Scrollable).last);
-    await tester.drag(find.byType(ListView).last, const Offset(0, -300)); // au-dessus du bouton « Ajouter »
+    await tester.ensureVisible(find.text('Sombre'));
     await settle(tester);
     await tester.tap(find.text('Sombre'));
     await settle(tester);
@@ -909,12 +923,131 @@ void main() {
     await tester.tap(find.text('Système'));
     await settle(tester);
     expect(tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode, ThemeMode.system);
+    await tester.ensureVisible(find.text('Son du direct activé'));
+    await tester.pump();
     await tester.tap(find.text('Son du direct activé'));
     await settle(tester);
     expect(uiPrefs['liveSound'], '1');
     await tester.tap(find.text('Son du direct activé'));
     await settle(tester);
     expect(uiPrefs['liveSound'], isNull);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Fausse alerte signalée, puis seuil conseillé appliqué dans Frigate', (tester) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final server = (await tester.runAsync(listServers))!.firstWhere((s) => s.name == 'Maison');
+    await tester.runAsync(() => markFalseAlarm(serverId: server.id, reviewId: '1718000000.5-r1'));
+    expect(requests.last, contains('/api/reviews/viewed'), reason: 'aussi marquée vue');
+    await tester.pumpWidget(MaterialApp(home: FalseAlarmsScreen(servers: [server])));
+    await settle(tester);
+    expect(find.textContaining('score jusqu\'à 82 %'), findsOneWidget);
+    expect(find.textContaining('Aucune vraie détection récente'), findsOneWidget, reason: 'la seule est signalée');
+    await tester.tap(find.text('Appliquer').first);
+    await settle(tester);
+    await tester.tap(find.text('Appliquer').last); // confirmation
+    await settle(tester);
+    final write = requests.lastWhere((r) => r.startsWith('PUT /api/config/set'));
+    expect(jsonDecode(write.split(' ').skip(2).join(' ')), {
+      'requires_restart': 0,
+      'update_topic': 'config/cameras/porte/objects',
+      'config_data': {
+        'cameras': {
+          'porte': {
+            'objects': {
+              'filters': {
+                'person': {'threshold': 0.83},
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(find.textContaining('score jusqu\'à'), findsNothing, reason: 'signalements oubliés une fois corrigés');
+    // Caméra avec une zone que ses alertes n'exigent pas.
+    expect(find.textContaining('N\'alerter que dans : allee'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Alerte d\'essai : règles réelles, et raison du silence', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final alerts = <Map<Object?, Object?>>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async {
+        if (call.method != 'showAlert') return null;
+        alerts.add(call.arguments as Map<Object?, Object?>);
+        return true;
+      },
+    );
+    await tester.pumpWidget(const MaterialApp(home: RulesScreen()));
+    await settle(tester);
+    Future<void> simulate() async {
+      await tester.tap(find.text('Simuler une alerte'));
+      await settle(tester);
+      await tester.tap(find.text('Envoyer l\'alerte d\'essai'));
+      await settle(tester);
+    }
+
+    await simulate();
+    expect(find.textContaining('Une vraie alerte de ce type'), findsOneWidget);
+    final sent = jsonDecode(alerts.single['json']! as String) as Map<String, dynamic>;
+    expect(sent, containsPair('style', 'normal'));
+    expect(sent['link'], startsWith('frigate://live/'));
+    await tester.tapAt(const Offset(200, 20)); // ferme la feuille
+    await settle(tester);
+    await tester.tap(find.byType(Switch).first); // coupe la seule règle
+    await settle(tester);
+    await simulate();
+    expect(find.textContaining('aucune règle active'), findsOneWidget);
+    await tester.tapAt(const Offset(200, 20));
+    await settle(tester);
+    await tester.tap(find.byType(Switch).first);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('TV : fenêtre d\'alerte réglée à la télécommande', (tester) async {
+    tester.view.physicalSize = const Size(960, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => uiPrefs.remove('popup'));
+    final calls = <String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async {
+        calls.add(call.method);
+        return call.method == 'overlayAllowed' ? true : null;
+      },
+    );
+    await tester.pumpWidget(const MaterialApp(home: TvPopupScreen()));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Taille : plus'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('En bas à gauche'));
+    await tester.pump();
+    await tester.tap(find.text('cour').first);
+    await tester.pump();
+    final prefs = jsonDecode(uiPrefs['popup']!) as Map<String, dynamic>;
+    expect((prefs['size'], prefs['pos']), (40, 'bl'));
+    expect(prefs['cams'], isNot(contains(endsWith('/cour'))));
+    expect(prefs['cams'], contains(endsWith('/porte')));
+    await tester.tap(find.text('cour').first);
+    await tester.pump();
+    expect(
+      (jsonDecode(uiPrefs['popup']!) as Map)['cams'],
+      isNull,
+      reason: 'toutes cochées = toutes, futures comprises',
+    );
+    await tester.tap(find.text('Voir la fenêtre maintenant'));
+    await tester.pump();
+    expect(calls, contains('previewPopup'));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

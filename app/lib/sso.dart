@@ -3,6 +3,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Connexion SSO Pangolin dans une WebView, en secours du jeton d'accès.
 /// Dès que la page revient sur l'adresse distante, la session est confiée au core (chiffrée)
@@ -53,16 +54,16 @@ class _SsoScreenState extends State<SsoScreen> {
       await setSsoCookies(serverId: widget.server.id, cookies: cookies);
       await platform.invokeMethod('clearWebCookies');
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Session Pangolin enregistrée.')));
+      say(context, 'Session Pangolin enregistrée.');
       Navigator.pop(context, true);
     } on CoreError catch (e) {
       _captured = false;
       // Pangolin demande encore la connexion (cookie posé avant le login) : on attend la page suivante.
       if (e.kind == CoreErrorKind.authRequired || !mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+      say(context, describeError(e));
     } catch (e) {
       _captured = false;
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+      if (mounted) say(context, describeError(e));
     }
   }
 
@@ -84,7 +85,7 @@ class _SsoScreenState extends State<SsoScreen> {
               )
             : null,
       ),
-      body: _ready ? WebViewWidget(controller: _web) : const Center(child: CircularProgressIndicator()),
+      body: _ready ? WebViewWidget(controller: _web) : const Loading(),
     );
   }
 }

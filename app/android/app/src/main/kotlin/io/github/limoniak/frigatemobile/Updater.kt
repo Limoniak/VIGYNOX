@@ -16,6 +16,8 @@ import android.os.Build
 import android.util.Log
 import android.widget.Toast
 import org.json.JSONObject
+import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -68,7 +70,25 @@ object Updater {
     private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
         readTimeout = 30_000
-        if (responseCode != 200) throw java.io.IOException("GitHub répond $responseCode")
+        if (responseCode == 404) throw IOException("aucune version publiée pour l'instant")
+        if (responseCode != 200) throw IOException("GitHub répond $responseCode")
+    }
+
+    /** Dernière version publiée : son nom, et l'adresse de chacun de ses fichiers. */
+    private fun latest(): Pair<String, Map<String, String>> {
+        val release = JSONObject(open(LATEST).inputStream.bufferedReader().use { it.readText() })
+        val assets = release.getJSONArray("assets")
+        return release.getString("tag_name") to (0 until assets.length()).map { assets.getJSONObject(it) }
+            .associate { it.getString("name") to it.getString("browser_download_url") }
+    }
+
+    /** Télécharge l'APK d'un autre appareil (une TV) dans le cache et rend son chemin. Bloquant. */
+    fun download(ctx: Context, abis: List<String>): String {
+        val (_, urls) = latest()
+        val apk = pickApk(urls.keys.toList(), abis) ?: throw IOException("pas d'APK pour cette télé (${abis.joinToString()})")
+        val file = File(ctx.cacheDir, "tv.apk")
+        open(urls.getValue(apk)).inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+        return file.path
     }
 
     /**
@@ -78,14 +98,11 @@ object Updater {
     @Synchronized
     fun run(ctx: Context, background: Boolean = false): String {
         if (!allowed(ctx)) return "denied"
-        val release = JSONObject(open(LATEST).inputStream.bufferedReader().use { it.readText() })
+        val (tag, urls) = latest()
         val current = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
-        if (!isNewer(release.getString("tag_name"), current)) return "latest"
-        val assets = release.getJSONArray("assets")
-        val urls = (0 until assets.length()).map { assets.getJSONObject(it) }
-            .associate { it.getString("name") to it.getString("browser_download_url") }
+        if (!isNewer(tag, current)) return "latest"
         val apk = pickApk(urls.keys.toList(), Build.SUPPORTED_ABIS.toList())
-            ?: throw java.io.IOException("pas d'APK pour cet appareil")
+            ?: throw IOException("pas d'APK pour cet appareil")
 
         val installer = ctx.packageManager.packageInstaller
         installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } } // essais interrompus
@@ -104,7 +121,7 @@ object Updater {
                         session.fsync(out)
                     }
                 }
-                if (background && visible) throw java.io.IOException("app ouverte pendant le téléchargement")
+                if (background && visible) throw IOException("app ouverte pendant le téléchargement")
                 val done = PendingIntent.getBroadcast(
                     ctx, id, Intent(ctx, UpdateReceiver::class.java),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE, // Android y ajoute le résultat

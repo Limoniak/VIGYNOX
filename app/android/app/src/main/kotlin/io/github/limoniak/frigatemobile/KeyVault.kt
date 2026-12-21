@@ -25,30 +25,46 @@ object KeyVault {
     @Synchronized
     fun dataKey(ctx: Context): ByteArray {
         val file = File(ctx.noBackupFilesDir, FILE)
-        if (file.exists()) {
-            try {
-                val blob = file.readBytes()
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, kek(), GCMParameterSpec(128, blob, 0, IV_LEN))
-                return cipher.doFinal(blob, IV_LEN, blob.size - IV_LEN)
-            } catch (e: Exception) {
-                // Clé Keystore perdue ou invalidée : les anciens secrets sont illisibles,
-                // les serveurs seront à ressaisir. On repart d'une nouvelle clé.
-                file.delete()
-            }
-        }
+        if (file.exists()) decrypt(file.readBytes())?.let { return it }
         val dek = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, kek())
         val tmp = File(ctx.noBackupFilesDir, "$FILE.tmp")
         tmp.writeBytes(cipher.iv + cipher.doFinal(dek))
-        tmp.renameTo(file)
+        if (!tmp.renameTo(file)) throw java.io.IOException("clé non enregistrée")
         return dek
     }
 
+    /**
+     * Rend la clé, ou null si elle est définitivement perdue (les serveurs seront à ressaisir). Une panne passagère
+     * du Keystore (fréquente juste après le démarrage) lève une exception : l'effacer perdrait tous les serveurs.
+     */
+    private fun decrypt(blob: ByteArray): ByteArray? {
+        for (attempt in 1..4) {
+            try {
+                val key = existingKek() ?: return null
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, blob, 0, IV_LEN))
+                return cipher.doFinal(blob, IV_LEN, blob.size - IV_LEN)
+            } catch (e: javax.crypto.AEADBadTagException) {
+                return null
+            } catch (e: android.security.keystore.KeyPermanentlyInvalidatedException) {
+                return null
+            } catch (e: IllegalArgumentException) {
+                return null // fichier tronqué
+            } catch (e: Exception) {
+                if (attempt == 4) throw e
+                Thread.sleep(200L * attempt)
+            }
+        }
+        error("inatteignable")
+    }
+
+    private fun existingKek(): SecretKey? =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(ALIAS, null) as? SecretKey
+
     private fun kek(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        existingKek()?.let { return it }
         return try {
             generate(strongBox = true)
         } catch (e: StrongBoxUnavailableException) {

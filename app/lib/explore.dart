@@ -9,12 +9,13 @@ import 'classification.dart';
 import 'faces.dart';
 import 'player.dart';
 import 'review.dart';
-import 'servers.dart' show camLabel, describeError, rememberLabels, EmptyList, NoServer;
+import 'servers.dart' show camLabel, rememberLabels, EmptyList, NoServer;
 import 'src/rust/api/admin.dart';
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
 import 'src/rust/api/motion.dart' show recordingFrameUrl;
+import 'ui.dart';
 
 /// Objets suivis : les plus récents, filtrés par objet ou caméra, ou recherche sémantique.
 class ExploreScreen extends StatefulWidget {
@@ -296,14 +297,9 @@ class _EventGridState extends State<EventGrid> {
   Widget build(BuildContext context) {
     final Widget footer;
     if (_error != null) {
-      footer = Column(
-        children: [
-          Text(describeError(_error!), textAlign: TextAlign.center),
-          TextButton(onPressed: _more, child: const Text('Réessayer')),
-        ],
-      );
+      footer = ErrorView(_error!, onRetry: _more);
     } else if (_loading) {
-      footer = const Center(child: CircularProgressIndicator());
+      footer = const Loading();
     } else if (_items.isEmpty) {
       footer = EmptyList(
         widget.onClearFilters == null ? 'Aucun objet suivi pour le moment.' : 'Aucun objet avec ces filtres.',
@@ -901,12 +897,10 @@ class _ExportsScreenState extends State<ExportsScreen> {
           future: Future.wait([_exports, _cases]),
           builder: (context, snap) {
             if (snap.hasError) {
-              return ListView(
-                children: [Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!)))],
-              );
+              return ErrorView(snap.error!, onRetry: _reload);
             }
             final data = snap.data;
-            if (data == null) return const Center(child: CircularProgressIndicator());
+            if (data == null) return const Loading();
             final cases = data[1] as List<ExportCaseView>;
             final list = [
               for (final x in data[0] as List<ExportView>)

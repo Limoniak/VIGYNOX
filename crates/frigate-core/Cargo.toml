@@ -4,18 +4,24 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+# Installation sur Android TV (adb.rs) : client ADB en Rust pur, sans USB ni serveur adb.
+adb_client = { version = "4.0.1", default-features = false }
 base64 = "0.23.1"
 bytes = "1.12.2"
 chrono = "0.4.46"
+curve25519-dalek = "5.1.0"
 futures-util = "0.3.34"
 getrandom = "0.4.4"
 hex = "0.4.3"
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["server", "http1"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
+num-bigint = { package = "num-bigint-dig", version = "0.9.1", default-features = false }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "json", "cookies", "stream", "multipart"] }
 reqwest-websocket = "0.6"
 ring = "0.17"
+rsa = { version = "0.10.0", default-features = false, features = ["encoding", "getrandom"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12", "logging"] }
 rustls-pki-types = "1.16.0"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -29,7 +35,6 @@ url = "2.5.9"
 webpki-roots = "1.0.12"
 
 [dev-dependencies]
-rcgen = "0.14"
 tempfile = "3.27.0"
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "test-util"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }

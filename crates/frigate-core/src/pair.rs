@@ -75,7 +75,7 @@ fn lan_ip() -> Result<IpAddr, Error> {
 
 /// Seules les adresses jamais routées sur Internet sont acceptées comme destination : réseau local,
 /// 100.64.0.0/10 (Tailscale, opérateurs) et plages de documentation (réseaux de test).
-fn is_local(ip: IpAddr) -> bool {
+pub(crate) fn is_local(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let [a, b, c, _] = v4.octets();

@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import 'review.dart' show decimal;
 import 'servers.dart' show describeError, platform;
+import 'ui.dart';
 
 const _speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
 
@@ -183,7 +184,7 @@ class _VodPlayerState extends State<VodPlayer> {
         ),
       );
     }
-    if (video == null || !video.value.isInitialized) return const Center(child: CircularProgressIndicator());
+    if (video == null || !video.value.isInitialized) return const Loading();
     final start = widget.startTime, timeline = widget.timeline;
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     if (start == null || timeline == null || !portrait || _fullscreen) return _view(video);
@@ -226,7 +227,7 @@ class _VodPlayerState extends State<VodPlayer> {
               builder: (context, v, _) => Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (v.isBuffering) const Center(child: CircularProgressIndicator()),
+                  if (v.isBuffering) const Loading(),
                   if (_flash != null)
                     Center(
                       child: DecoratedBox(

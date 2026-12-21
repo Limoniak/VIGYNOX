@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'tv.dart';
 import 'player.dart';
 import 'review.dart' show dayLabel, decimal, hourMinute, localTime;
-import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/motion.dart';
+import 'ui.dart';
 
 double _now() => DateTime.now().millisecondsSinceEpoch / 1000;
 double _ts(DateTime d) => d.millisecondsSinceEpoch / 1000;
@@ -177,17 +177,9 @@ class _MotionScreenState extends State<MotionScreen> {
         ],
       ),
       body: _error != null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(describeError(_error!), textAlign: TextAlign.center),
-                  TextButton(onPressed: _load, child: const Text('Réessayer')),
-                ],
-              ),
-            )
+          ? ErrorView(_error!, onRetry: _load)
           : _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Loading()
           : Column(
               children: [
                 Padding(

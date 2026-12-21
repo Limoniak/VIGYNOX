@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'servers.dart' show describeError;
 import 'src/rust/api/admin.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Dernières lignes des journaux de Frigate, go2rtc et nginx (administrateurs).
 class LogsScreen extends StatefulWidget {
@@ -62,12 +62,10 @@ class _LogsScreenState extends State<LogsScreen> {
               future: _logs,
               builder: (context, snap) {
                 if (snap.hasError) {
-                  return Center(
-                    child: Padding(padding: const EdgeInsets.all(24), child: Text(describeError(snap.error!))),
-                  );
+                  return ErrorView(snap.error!, onRetry: _reload);
                 }
                 final tail = snap.data;
-                if (tail == null) return const Center(child: CircularProgressIndicator());
+                if (tail == null) return const Loading();
                 final lines = _filter.isEmpty
                     ? tail.lines
                     : tail.lines.where((l) => l.toLowerCase().contains(_filter)).toList();

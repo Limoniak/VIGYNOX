@@ -1,13 +1,28 @@
 //! Base SQLite locale : réglages non secrets, règles, dédoublonnage des notifications.
 
+use crate::model::Event;
 use crate::net::{AuthKind, ServerSettings};
 use crate::notify::Rule;
 use crate::Error;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use sqlx::Row;
+use std::collections::BTreeMap;
 
 /// Durée de conservation de l'historique de dédoublonnage.
 const NOTIFIED_RETENTION_SECS: f64 = 7.0 * 86400.0;
+
+/// Les conseils portent sur la saison en cours : passé ce délai, la scène a changé.
+const FALSE_ALARM_RETENTION_SECS: f64 = 60.0 * 86400.0;
+
+/// Objet signalé « Ce n'était rien ».
+#[derive(Debug, Clone)]
+pub struct FalseAlarm {
+    pub event_id: String,
+    pub camera: String,
+    pub label: String,
+    pub score: Option<f64>,
+    pub bbox: Option<[f64; 4]>,
+}
 
 #[derive(Clone)]
 pub struct Store {
@@ -86,6 +101,7 @@ impl Store {
             "DELETE FROM notified WHERE server_id = ?",
             "DELETE FROM snoozes WHERE server_id = ?",
             "DELETE FROM poll_cursor WHERE server_id = ?",
+            "DELETE FROM settings WHERE key = 'cameras/' || ?",
         ] {
             sqlx::query(sql).bind(id).execute(&mut *tx).await?;
         }
@@ -138,10 +154,12 @@ impl Store {
         let json = |v: &Option<Vec<String>>| v.as_ref().map(|l| serde_json::to_string(l).unwrap());
         let row = sqlx::query(
             "INSERT INTO notification_rules
-               (id, server_id, camera, labels_json, zones_json, severity, min_score, quiet_from, quiet_to, days_mask, enabled)
-             VALUES (NULLIF(?1, 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+               (id, server_id, camera, labels_json, zones_json, severity, min_score, quiet_from, quiet_to, days_mask, enabled,
+                name, style, show_image, cooldown_min, confirm_secs, skip_known, modes)
+             VALUES (NULLIF(?1, 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
              ON CONFLICT(id) DO UPDATE SET server_id = ?2, camera = ?3, labels_json = ?4, zones_json = ?5,
-               severity = ?6, min_score = ?7, quiet_from = ?8, quiet_to = ?9, days_mask = ?10, enabled = ?11
+               severity = ?6, min_score = ?7, quiet_from = ?8, quiet_to = ?9, days_mask = ?10, enabled = ?11,
+               name = ?12, style = ?13, show_image = ?14, cooldown_min = ?15, confirm_secs = ?16, skip_known = ?17, modes = ?18
              RETURNING id",
         )
         .bind(rule.id)
@@ -155,20 +173,124 @@ impl Store {
         .bind(&rule.quiet_to)
         .bind(rule.days_mask)
         .bind(rule.enabled)
+        .bind(&rule.name)
+        .bind(&rule.style)
+        .bind(rule.show_image)
+        .bind(rule.cooldown_min)
+        .bind(rule.confirm_secs)
+        .bind(rule.skip_known)
+        .bind(rule.modes)
         .fetch_one(&self.pool)
         .await?;
         Ok(row.get(0))
     }
 
     /// Enregistre la review comme notifiée. `false` si elle l'était déjà.
-    pub async fn mark_notified(&self, server_id: i64, review_id: &str, now: f64) -> Result<bool, Error> {
-        let done = sqlx::query("INSERT OR IGNORE INTO notified (server_id, review_id, at) VALUES (?, ?, ?)")
+    pub async fn mark_notified(&self, server_id: i64, review_id: &str, camera: &str, now: f64) -> Result<bool, Error> {
+        let done = sqlx::query("INSERT OR IGNORE INTO notified (server_id, review_id, camera, at) VALUES (?, ?, ?, ?)")
             .bind(server_id)
             .bind(review_id)
+            .bind(camera)
             .bind(now)
             .execute(&self.pool)
             .await?;
         Ok(done.rows_affected() == 1)
+    }
+
+    pub async fn was_notified(&self, server_id: i64, review_id: &str) -> Result<bool, Error> {
+        let row = sqlx::query("SELECT 1 FROM notified WHERE server_id = ? AND review_id = ?")
+            .bind(server_id)
+            .bind(review_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.is_some())
+    }
+
+    /// Heure de la dernière alerte affichée pour cette caméra.
+    pub async fn last_notified(&self, server_id: i64, camera: &str) -> Result<Option<f64>, Error> {
+        let row = sqlx::query("SELECT MAX(at) FROM notified WHERE server_id = ? AND camera = ?")
+            .bind(server_id)
+            .bind(camera)
+            .fetch_one(&self.pool)
+            .await?;
+        Ok(row.get(0))
+    }
+
+    pub async fn setting(&self, key: &str) -> Result<Option<String>, Error> {
+        let row = sqlx::query("SELECT value FROM settings WHERE key = ?").bind(key).fetch_optional(&self.pool).await?;
+        Ok(row.map(|r| r.get(0)))
+    }
+
+    pub async fn set_setting(&self, key: &str, value: &str) -> Result<(), Error> {
+        sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")
+            .bind(key)
+            .bind(value)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Mode en cours : 0 maison, 1 absent, 2 nuit.
+    pub async fn mode(&self) -> Result<u8, Error> {
+        Ok(self.setting("mode").await?.and_then(|m| m.parse().ok()).filter(|m| *m <= 2).unwrap_or(0))
+    }
+
+    /// Noms d'affichage des caméras, lus dans la config Frigate par l'app.
+    pub async fn set_camera_labels(&self, server_id: i64, labels: &BTreeMap<String, String>) -> Result<(), Error> {
+        self.set_setting(&format!("cameras/{server_id}"), &serde_json::to_string(labels)?).await
+    }
+
+    /// Nom d'affichage d'une caméra ; à défaut, son nom Frigate sans `_`.
+    pub async fn camera_label(&self, server_id: i64, camera: &str) -> String {
+        let labels = self.setting(&format!("cameras/{server_id}")).await.ok().flatten();
+        labels
+            .and_then(|j| serde_json::from_str::<BTreeMap<String, String>>(&j).ok())
+            .and_then(|mut m| m.remove(camera))
+            .unwrap_or_else(|| camera.replace('_', " "))
+    }
+
+    /// Note un objet signalé « Ce n'était rien ».
+    pub async fn add_false_alarm(&self, server_id: i64, review_id: &str, ev: &Event, now: f64) -> Result<(), Error> {
+        sqlx::query("INSERT OR REPLACE INTO false_alarms (server_id, event_id, review_id, camera, label, score, box_json, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            .bind(server_id)
+            .bind(&ev.id)
+            .bind(review_id)
+            .bind(&ev.camera)
+            .bind(&ev.label)
+            .bind(ev.threshold_score())
+            .bind(ev.data.bbox.map(|b| serde_json::to_string(&b).unwrap()))
+            .bind(now)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn false_alarms(&self, server_id: i64) -> Result<Vec<FalseAlarm>, Error> {
+        let rows = sqlx::query("SELECT event_id, camera, label, score, box_json FROM false_alarms WHERE server_id = ? ORDER BY at DESC")
+            .bind(server_id)
+            .fetch_all(&self.pool)
+            .await?;
+        Ok(rows
+            .iter()
+            .map(|r| FalseAlarm {
+                event_id: r.get(0),
+                camera: r.get(1),
+                label: r.get(2),
+                score: r.get(3),
+                bbox: r.get::<Option<String>, _>(4).and_then(|j| serde_json::from_str(&j).ok()),
+            })
+            .collect())
+    }
+
+    /// Oublie les faux positifs d'une caméra et d'un objet (réglage corrigé).
+    pub async fn clear_false_alarms(&self, server_id: i64, camera: &str, label: &str) -> Result<(), Error> {
+        sqlx::query("DELETE FROM false_alarms WHERE server_id = ? AND camera = ? AND label = ?")
+            .bind(server_id)
+            .bind(camera)
+            .bind(label)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     /// Passe `summary_sent` à 1. `true` si c'est la première fois (notification à mettre à jour).
@@ -244,6 +366,10 @@ impl Store {
             .bind(now - NOTIFIED_RETENTION_SECS)
             .execute(&self.pool)
             .await?;
+        sqlx::query("DELETE FROM false_alarms WHERE at < ?")
+            .bind(now - FALSE_ALARM_RETENTION_SECS)
+            .execute(&self.pool)
+            .await?;
         sqlx::query("DELETE FROM snoozes WHERE until <= ?").bind(now).execute(&self.pool).await?;
         Ok(())
     }
@@ -265,5 +391,12 @@ fn rule_from_row(r: &sqlx::sqlite::SqliteRow) -> Rule {
         quiet_to: r.get("quiet_to"),
         days_mask: r.get("days_mask"),
         enabled: r.get::<i64, _>("enabled") != 0,
+        name: r.get("name"),
+        style: r.get("style"),
+        show_image: r.get::<i64, _>("show_image") != 0,
+        cooldown_min: r.get("cooldown_min"),
+        confirm_secs: r.get("confirm_secs"),
+        skip_known: r.get::<i64, _>("skip_known") != 0,
+        modes: r.get("modes"),
     }
 }

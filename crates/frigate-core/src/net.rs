@@ -84,6 +84,7 @@ struct Endpoint {
 
 pub struct ServerConn {
     pub id: i64,
+    pub name: String,
     local: Option<Endpoint>,
     remote: Option<Endpoint>,
     login: Option<(String, String)>,
@@ -141,6 +142,7 @@ impl ServerConn {
         };
         let conn = Self {
             id: s.id,
+            name: s.name.clone(),
             local,
             remote,
             login,
@@ -299,7 +301,10 @@ impl ServerConn {
     pub async fn websocket(&self, path: &str) -> Result<WebSocket, Error> {
         let route = self.route().await?;
         let ep = self.endpoint(route);
-        let resp = ep.http.get(join(&ep.base, path)?).upgrade().send().await?;
+        // Connexion acceptée puis muette (box saturée, proxy bloqué) : sans délai, on attendrait sans fin.
+        let resp = tokio::time::timeout(Duration::from_secs(15), ep.http.get(join(&ep.base, path)?).upgrade().send())
+            .await
+            .map_err(|_| Error::Offline)??;
         if resp.status() != StatusCode::SWITCHING_PROTOCOLS {
             return Err(match classify(route, resp.into_inner()) {
                 Err(Error::Unauthorized { html: true }) if route == Route::Remote => Error::AuthRequired,

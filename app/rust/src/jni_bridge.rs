@@ -1,6 +1,7 @@
 //! Entrées JNI du service de notifications Android (`NativeCore.kt`).
 //! Le service tourne sans moteur Flutter : il appelle le core directement.
 
+use crate::api::alerts::notification_json;
 use crate::api::core::{core, open_core, RUNTIME};
 use frigate_core::notify::NotificationRequest;
 use frigate_core::realtime::Sink;
@@ -18,29 +19,12 @@ struct JavaSink {
 impl Sink for JavaSink {
     fn notify(&self, n: NotificationRequest) {
         self.with_env("notify", |env, notifier| {
-            let camera = env.new_string(&n.camera)?;
-            let title = env.new_string(&n.title)?;
-            let body = env.new_string(&n.body)?;
-            let link = env.new_string(&n.deep_link)?;
+            let json = env.new_string(notification_json(&n))?;
             let image = match &n.image {
                 Some(bytes) => JObject::from(env.byte_array_from_slice(bytes)?),
                 None => JObject::null(),
             };
-            env.call_method(
-                notifier,
-                "notify",
-                "(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BZI)V",
-                &[
-                    JValue::Int(n.android_id),
-                    JValue::Object(&camera),
-                    JValue::Object(&title),
-                    JValue::Object(&body),
-                    JValue::Object(&link),
-                    JValue::Object(&image),
-                    JValue::Bool(n.update_only.into()),
-                    JValue::Int(n.threat_level.map_or(-1, i32::from)),
-                ],
-            )?;
+            env.call_method(notifier, "notify", "(Ljava/lang/String;[B)V", &[JValue::Object(&json), JValue::Object(&image)])?;
             Ok(())
         });
     }
@@ -52,36 +36,54 @@ impl Sink for JavaSink {
         });
     }
 
-    fn camera_offline(&self, server_id: i64, camera: &str) {
+    fn camera_offline(&self, server_id: i64, camera: &str, label: &str) {
         self.with_env("cameraOffline", |env, notifier| {
-            let camera = env.new_string(camera)?;
+            let (camera, label) = (env.new_string(camera)?, env.new_string(label)?);
             env.call_method(
                 notifier,
                 "cameraOffline",
-                "(JLjava/lang/String;)V",
-                &[JValue::Long(server_id), JValue::Object(&camera)],
+                "(JLjava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Long(server_id), JValue::Object(&camera), JValue::Object(&label)],
             )?;
             Ok(())
         });
+    }
+
+    fn server_down(&self, server_id: i64, name: &str, down: bool) -> bool {
+        self.with_env("serverDown", |env, notifier| {
+            let name = env.new_string(name)?;
+            env.call_method(
+                notifier,
+                "serverDown",
+                "(JLjava/lang/String;Z)Z",
+                &[JValue::Long(server_id), JValue::Object(&name), JValue::Bool(down.into())],
+            )?
+            .z()
+        })
+        .unwrap_or(true)
     }
 }
 
 impl JavaSink {
     /// Appelle Kotlin depuis un thread tokio. Une exception Kotlin est journalisée puis effacée :
     /// elle ne doit pas arrêter la surveillance.
-    fn with_env(&self, what: &str, f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<()>) {
+    fn with_env<T>(&self, what: &str, f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<T>) -> Option<T> {
         // Threads du runtime : attachés une fois pour toutes.
         let mut env = match self.vm.attach_current_thread_permanently() {
             Ok(env) => env,
-            Err(e) => return tracing::warn!(error = %e, "JNI : attache impossible"),
+            Err(e) => {
+                tracing::warn!(error = %e, "JNI : attache impossible");
+                return None;
+            }
         };
         // Cadre local : libère les références créées, le thread restant attaché.
         let res = env.with_local_frame(16, |env| f(env, self.notifier.as_obj()));
-        if let Err(e) = res {
+        res.inspect_err(|e| {
             let _ = env.exception_describe();
             let _ = env.exception_clear();
             tracing::warn!(error = %e, call = what, "JNI : appel Kotlin en échec");
-        }
+        })
+        .ok()
     }
 }
 
@@ -186,27 +188,25 @@ async fn widget_data(
     Ok(serde_json::json!({ "server_id": server.id, "server": server.name, "camera": cam.name, "alerts": alerts }))
 }
 
-/// Action « Silence 1 h » d'une notification : plus d'alerte de cette caméra pendant `minutes`.
-/// Renvoie `null`, ou le message d'erreur.
+/// Bouton d'une notification : `snooze` (`target` = caméra, silence d'une heure), `reviewed` ou `false`
+/// (`target` = review : marquée vue, ou signalée fausse). Renvoie `null`, ou le message d'erreur.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_snooze<'l>(
+pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_alertAction<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     db_path: JString<'l>,
     data_key: JByteArray<'l>,
     server_id: jni::sys::jlong,
-    camera: JString<'l>,
-    minutes: jni::sys::jint,
+    action: JString<'l>,
+    target: JString<'l>,
 ) -> jstring {
     let result = (|| -> Result<(), String> {
         let db_path: String = env.get_string(&db_path).map_err(|e| e.to_string())?.into();
         let key = env.convert_byte_array(&data_key).map_err(|e| e.to_string())?;
-        let camera: String = env.get_string(&camera).map_err(|e| e.to_string())?.into();
+        let action: String = env.get_string(&action).map_err(|e| e.to_string())?.into();
+        let target: String = env.get_string(&target).map_err(|e| e.to_string())?.into();
         RUNTIME.block_on(open_core(db_path, key)).map_err(|e| e.message)?;
-        let minutes = u32::try_from(minutes).map_err(|e| e.to_string())?;
-        RUNTIME
-            .block_on(crate::api::core::silence_camera(server_id, camera, minutes))
-            .map_err(|e| e.message)
+        alert_action(server_id, &action, target)
     })();
     match result {
         Ok(()) => std::ptr::null_mut(),
@@ -214,34 +214,49 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_snooze<'
     }
 }
 
-/// Action « Marquer vue » d'une notification : marque la review vue dans Frigate.
-/// Renvoie `null`, ou le message d'erreur.
+fn alert_action(server_id: i64, action: &str, target: String) -> Result<(), String> {
+    // Android coupe un récepteur de notification vers 10 s : on rend la main avant.
+    // La notification reste alors affichée, l'utilisateur peut réessayer.
+    // `timeout` se crée dans le bloc async : hors du runtime, il panique et ferme l'app.
+    RUNTIME
+        .block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(8), async {
+                match action {
+                    "snooze" => crate::api::core::silence_camera(server_id, target, 60).await,
+                    "false" => crate::api::alerts::mark_false_alarm(server_id, target).await,
+                    _ => crate::api::control::set_reviewed(server_id, vec![target], true).await,
+                }
+            })
+            .await
+        })
+        .map_err(|_| "délai dépassé".to_owned())?
+        .map_err(|e| e.message)
+}
+
+/// Fenêtre d'alerte TV : URL locales de la caméra, `{image, live}` (`live` vide sans config lisible), ou `null`.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_markReviewed<'l>(
+pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_popupMedia<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
-    db_path: JString<'l>,
-    data_key: JByteArray<'l>,
     server_id: jni::sys::jlong,
-    review_id: JString<'l>,
+    camera: JString<'l>,
 ) -> jstring {
-    let result = (|| -> Result<(), String> {
-        let db_path: String = env.get_string(&db_path).map_err(|e| e.to_string())?.into();
-        let key = env.convert_byte_array(&data_key).map_err(|e| e.to_string())?;
-        let review_id: String = env.get_string(&review_id).map_err(|e| e.to_string())?.into();
-        RUNTIME.block_on(open_core(db_path, key)).map_err(|e| e.message)?;
-        // Android coupe un récepteur de notification vers 10 s : on rend la main avant.
-        // La notification reste alors affichée, l'utilisateur peut réessayer (marquer vue est idempotent).
-        let write = crate::api::control::set_reviewed(server_id, vec![review_id], true);
-        RUNTIME
-            .block_on(tokio::time::timeout(std::time::Duration::from_secs(8), write))
-            .map_err(|_| "délai dépassé".to_owned())?
-            .map_err(|e| e.message)
+    let media = (|| {
+        let camera: String = env.get_string(&camera).ok()?.into();
+        let core = core().ok()?;
+        if !frigate_core::control::valid_camera(&camera) {
+            return None;
+        }
+        let image = core.proxy.url(server_id, &format!("/api/{camera}/latest.jpg?bbox=1&height=720"));
+        let config = RUNTIME.block_on(async {
+            tokio::time::timeout(std::time::Duration::from_secs(4), core.config(server_id)).await.ok()?.ok()
+        });
+        let live = config
+            .and_then(|c| c.cameras.get(&camera).map(|cam| core.live_mp4_url(server_id, cam.default_stream(&camera))))
+            .unwrap_or_default();
+        Some(serde_json::json!({ "image": image, "live": live }).to_string())
     })();
-    match result {
-        Ok(()) => std::ptr::null_mut(),
-        Err(msg) => env.new_string(msg).map_or(std::ptr::null_mut(), |s| s.into_raw()),
-    }
+    media.and_then(|m| env.new_string(m).ok()).map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
 /// Widget « Alertes récentes » : les `count` dernières alertes du premier serveur joignable, miniatures
@@ -298,6 +313,13 @@ async fn recent_alerts(core: Arc<frigate_core::Core>, count: usize, dir: String)
 mod tests {
     use super::*;
     use crate::api::core::{save_server, tls_fingerprint, AuthKindDto, ServerInput};
+
+    #[test]
+    fn notification_buttons_report_errors_instead_of_crashing() {
+        for action in ["snooze", "false", "reviewed"] {
+            assert!(alert_action(999, action, "../x".into()).is_err(), "{action}");
+        }
+    }
 
     /// Widget « Alertes récentes » sur le Frigate de démo (tools/frigate-demo) : ignoré sans FRIGATE_DEMO.
     #[test]

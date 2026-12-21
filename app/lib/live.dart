@@ -24,6 +24,7 @@ import 'servers.dart' show camLabel, describeError, platform, rememberLabels, sa
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Grille des caméras : une image fixe rafraîchie, le flux vidéo s'ouvre au toucher.
 class LiveScreen extends StatefulWidget {
@@ -192,19 +193,10 @@ class _LiveScreenState extends State<LiveScreen> {
               future: _cameras,
               builder: (context, snap) {
                 if (snap.hasError) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(describeError(snap.error!)),
-                        const SizedBox(height: 12),
-                        FilledButton.tonal(onPressed: () => setState(_load), child: const Text('Réessayer')),
-                      ],
-                    ),
-                  );
+                  return ErrorView(snap.error!, onRetry: () => setState(_load));
                 }
                 final all = snap.data;
-                if (all == null) return const Center(child: CircularProgressIndicator());
+                if (all == null) return const Loading();
                 final members = _groups.where((g) => g.name == _group).firstOrNull?.cameras;
                 final cams = arrange(server.id, members == null ? all : all.where((c) => members.contains(c.name)));
                 final hiddenAll = cams.isEmpty && all.isNotEmpty && members == null;
@@ -814,9 +806,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       'camera': widget.camera.name,
     });
     if (ok != true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ajout impossible ici : appui long sur l\'écran d\'accueil › Widgets › Frigate.')),
-      );
+      say(context, 'Ajout impossible ici : appui long sur l\'écran d\'accueil › Widgets › Frigate.');
     }
   }
 
@@ -828,8 +818,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       'label': widget.camera.label,
     });
     if (ok != true && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Votre écran d\'accueil ne permet pas d\'ajouter de raccourci.')));
+      say(context, 'Votre écran d\'accueil ne permet pas d\'ajouter de raccourci.');
     }
   }
 
@@ -912,8 +901,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     await _restart();
     if (_talk && _mode != _Mode.webrtc && mounted) {
       setState(() => _talk = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Interphone indisponible : il faut une connexion WebRTC.')));
+      say(context, 'Interphone indisponible : il faut une connexion WebRTC.');
     }
   }
 
@@ -1099,7 +1087,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                 ),
               ),
             ),
-            _ => _swipeArea(swipe, const Center(child: CircularProgressIndicator())),
+            _ => _swipeArea(swipe, const Loading()),
           };
     return ValueListenableBuilder(
       valueListenable: pipMode,

@@ -4,12 +4,14 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/admin.dart';
+import 'api/alerts.dart';
 import 'api/browse.dart';
 import 'api/control.dart';
 import 'api/core.dart';
 import 'api/library.dart';
 import 'api/motion.dart';
 import 'api/pair.dart';
+import 'api/tv.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -29,6 +31,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String dco_decode_String(dynamic raw);
+
+  @protected
+  AdviceView dco_decode_advice_view(dynamic raw);
 
   @protected
   AuthKindDto dco_decode_auth_kind_dto(dynamic raw);
@@ -115,6 +120,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FaceLibrary dco_decode_face_library(dynamic raw);
 
   @protected
+  FalseAlarmAdvice dco_decode_false_alarm_advice(dynamic raw);
+
+  @protected
   HeaderEntry dco_decode_header_entry(dynamic raw);
 
   @protected
@@ -134,6 +142,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<AdviceView> dco_decode_list_advice_view(dynamic raw);
 
   @protected
   List<CameraActivity> dco_decode_list_camera_activity(dynamic raw);
@@ -247,6 +258,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WatchStatusView> dco_decode_list_watch_status_view(dynamic raw);
 
   @protected
+  List<ZonelessCamera> dco_decode_list_zoneless_camera(dynamic raw);
+
+  @protected
   LiveObject dco_decode_live_object(dynamic raw);
 
   @protected
@@ -283,6 +297,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String>? dco_decode_opt_list_String(dynamic raw);
 
   @protected
+  Float64List? dco_decode_opt_list_prim_f_64_strict(dynamic raw);
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
   PendingTool dco_decode_pending_tool(dynamic raw);
 
   @protected
@@ -310,6 +330,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleSeverityDto dco_decode_rule_severity_dto(dynamic raw);
 
   @protected
+  RuleStyleDto dco_decode_rule_style_dto(dynamic raw);
+
+  @protected
   ServerInput dco_decode_server_input(dynamic raw);
 
   @protected
@@ -325,6 +348,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SilenceView dco_decode_silence_view(dynamic raw);
 
   @protected
+  SimulatedAlert dco_decode_simulated_alert(dynamic raw);
+
+  @protected
   StatsHistory dco_decode_stats_history(dynamic raw);
 
   @protected
@@ -338,6 +364,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToolDecision dco_decode_tool_decision(dynamic raw);
+
+  @protected
+  TvView dco_decode_tv_view(dynamic raw);
+
+  @protected
+  int dco_decode_u_16(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -358,7 +390,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WatchStatusView dco_decode_watch_status_view(dynamic raw);
 
   @protected
+  ZonelessCamera dco_decode_zoneless_camera(dynamic raw);
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
+
+  @protected
+  AdviceView sse_decode_advice_view(SseDeserializer deserializer);
 
   @protected
   AuthKindDto sse_decode_auth_kind_dto(SseDeserializer deserializer);
@@ -449,6 +487,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FaceLibrary sse_decode_face_library(SseDeserializer deserializer);
 
   @protected
+  FalseAlarmAdvice sse_decode_false_alarm_advice(SseDeserializer deserializer);
+
+  @protected
   HeaderEntry sse_decode_header_entry(SseDeserializer deserializer);
 
   @protected
@@ -468,6 +509,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AdviceView> sse_decode_list_advice_view(SseDeserializer deserializer);
 
   @protected
   List<CameraActivity> sse_decode_list_camera_activity(
@@ -611,6 +655,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<ZonelessCamera> sse_decode_list_zoneless_camera(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LiveObject sse_decode_live_object(SseDeserializer deserializer);
 
   @protected
@@ -647,6 +696,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
 
   @protected
+  Float64List? sse_decode_opt_list_prim_f_64_strict(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
   PendingTool sse_decode_pending_tool(SseDeserializer deserializer);
 
   @protected
@@ -676,6 +733,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleSeverityDto sse_decode_rule_severity_dto(SseDeserializer deserializer);
 
   @protected
+  RuleStyleDto sse_decode_rule_style_dto(SseDeserializer deserializer);
+
+  @protected
   ServerInput sse_decode_server_input(SseDeserializer deserializer);
 
   @protected
@@ -691,6 +751,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SilenceView sse_decode_silence_view(SseDeserializer deserializer);
 
   @protected
+  SimulatedAlert sse_decode_simulated_alert(SseDeserializer deserializer);
+
+  @protected
   StatsHistory sse_decode_stats_history(SseDeserializer deserializer);
 
   @protected
@@ -704,6 +767,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ToolDecision sse_decode_tool_decision(SseDeserializer deserializer);
+
+  @protected
+  TvView sse_decode_tv_view(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_16(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -724,7 +793,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   WatchStatusView sse_decode_watch_status_view(SseDeserializer deserializer);
 
   @protected
+  ZonelessCamera sse_decode_zoneless_camera(SseDeserializer deserializer);
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_advice_view(AdviceView self, SseSerializer serializer);
 
   @protected
   void sse_encode_auth_kind_dto(AuthKindDto self, SseSerializer serializer);
@@ -841,6 +916,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_face_library(FaceLibrary self, SseSerializer serializer);
 
   @protected
+  void sse_encode_false_alarm_advice(
+    FalseAlarmAdvice self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_header_entry(HeaderEntry self, SseSerializer serializer);
 
   @protected
@@ -860,6 +941,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_advice_view(
+    List<AdviceView> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_camera_activity(
@@ -1078,6 +1165,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_zoneless_camera(
+    List<ZonelessCamera> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_live_object(LiveObject self, SseSerializer serializer);
 
   @protected
@@ -1120,6 +1213,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_prim_f_64_strict(
+    Float64List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_pending_tool(PendingTool self, SseSerializer serializer);
 
   @protected
@@ -1156,6 +1261,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_rule_style_dto(RuleStyleDto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_server_input(ServerInput self, SseSerializer serializer);
 
   @protected
@@ -1171,6 +1279,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_silence_view(SilenceView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_simulated_alert(
+    SimulatedAlert self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_stats_history(StatsHistory self, SseSerializer serializer);
 
   @protected
@@ -1184,6 +1298,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tool_decision(ToolDecision self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tv_view(TvView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_16(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
@@ -1203,6 +1323,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_watch_status_view(
     WatchStatusView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_zoneless_camera(
+    ZonelessCamera self,
     SseSerializer serializer,
   );
 }

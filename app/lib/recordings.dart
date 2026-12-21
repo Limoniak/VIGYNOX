@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'actions.dart';
 import 'player.dart';
 import 'review.dart';
-import 'servers.dart' show describeError, platform;
+import 'servers.dart' show platform;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/core.dart';
 import 'timeline.dart';
+import 'ui.dart';
 
 /// Enregistrements d'une caméra : jours, puis heures enregistrées ; une heure se lit d'un bloc.
 class RecordingsScreen extends StatefulWidget {
@@ -35,18 +36,15 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
         future: _days,
         builder: (context, snap) {
           if (snap.hasError) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(describeError(snap.error!)),
-                  TextButton(onPressed: () => setState(() => _days = _load()), child: const Text('Réessayer')),
-                ],
-              ),
+            return ErrorView(
+              snap.error!,
+              onRetry: () => setState(() {
+                _days = _load();
+              }),
             );
           }
           final days = snap.data;
-          if (days == null) return const Center(child: CircularProgressIndicator());
+          if (days == null) return const Loading();
           if (days.isEmpty) return const Center(child: Text('Aucun enregistrement.'));
           final day = days[_selected.clamp(0, days.length - 1)];
           final now = DateTime.now();

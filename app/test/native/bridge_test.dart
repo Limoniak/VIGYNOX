@@ -91,13 +91,38 @@ void main() {
         quietTo: '07:00',
         daysMask: 31,
         enabled: true,
+        style: RuleStyleDto.urgent,
+        showImage: false,
+        cooldownMin: 5,
+        confirmSecs: 10,
+        skipKnown: true,
+        modes: 6,
       ),
     );
     final saved = (await listRules()).firstWhere((r) => r.id == id);
     expect(saved.labels, ['person']);
     expect(saved.severity, RuleSeverityDto.any);
+    expect(saved.style, RuleStyleDto.urgent);
+    expect(
+      (saved.showImage, saved.cooldownMin, saved.confirmSecs, saved.skipKnown, saved.modes),
+      (false, 5, 10, true, 6),
+    );
     await expectLater(
-      saveRule(rule: const RuleDto(id: 0, severity: RuleSeverityDto.alert, minScore: 0, daysMask: 0, enabled: true)),
+      saveRule(
+        rule: const RuleDto(
+          id: 0,
+          severity: RuleSeverityDto.alert,
+          minScore: 0,
+          daysMask: 0,
+          enabled: true,
+          style: RuleStyleDto.normal,
+          showImage: true,
+          cooldownMin: 0,
+          confirmSecs: 0,
+          skipKnown: false,
+          modes: 7,
+        ),
+      ),
       throwsA(isA<CoreError>()),
     );
     await deleteRule(id: id);
@@ -110,7 +135,19 @@ void main() {
 
   // Résumé affiché dans Serveurs : objets nommés en français par le cœur.
   test('résumé d\'une règle', () {
-    const all = RuleDto(id: 1, severity: RuleSeverityDto.alert, minScore: 0, daysMask: 127, enabled: true);
+    const all = RuleDto(
+      id: 1,
+      severity: RuleSeverityDto.alert,
+      minScore: 0,
+      daysMask: 127,
+      enabled: true,
+      style: RuleStyleDto.normal,
+      showImage: true,
+      cooldownMin: 0,
+      confirmSecs: 0,
+      skipKnown: false,
+      modes: 7,
+    );
     expect(ruleSummary(all, {}), 'Alertes · tous les serveurs · toutes les caméras · tous les jours');
     final r = RuleDto(
       id: 2,
@@ -124,10 +161,16 @@ void main() {
       quietTo: '07:00',
       daysMask: 0x1F,
       enabled: true,
+      style: RuleStyleDto.urgent,
+      showImage: false,
+      cooldownMin: 5,
+      confirmSecs: 10,
+      skipKnown: true,
+      modes: 6,
     );
     expect(
       ruleSummary(r, {1: 'Maison'}),
-      'Alertes et détections · Maison · portail · personne · zones allee · score ≥ 70 % · lun–ven · silence 22:00–07:00',
+      'Alertes et détections · Maison · portail · personne · zones allee · score ≥ 70 % · présence ≥ 10 s · inconnus seulement · au plus toutes les 5 min · lun–ven · silence 22:00–07:00 · mode Absent et Nuit',
     );
   });
 }

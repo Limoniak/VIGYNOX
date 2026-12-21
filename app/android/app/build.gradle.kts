@@ -68,5 +68,8 @@ flutter {
 dependencies {
     // Scanner de QR code de Google Play : configuration d'une TV depuis le téléphone, sans permission caméra.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // Direct dans la fenêtre d'alerte TV : même version que video_player_android, déjà embarquée.
+    implementation("androidx.media3:media3-exoplayer:1.9.2")
+    testImplementation("org.json:json:20250517") // celui d'Android est vide dans les tests locaux
     testImplementation("junit:junit:4.13.2")
 }

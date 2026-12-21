@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'servers.dart' show describeError, platform, serversChanged;
 import 'src/rust/api/core.dart' show ServerView;
 import 'src/rust/api/pair.dart';
+import 'ui.dart';
 
 /// TV : affiche un QR code à scanner avec VIGYNOX sur le téléphone, qui envoie le serveur (chiffré).
 class TvPairScreen extends StatefulWidget {
@@ -42,7 +43,7 @@ class _TvPairScreenState extends State<TvPairScreen> {
       await pairWait();
       serversChanged.value++;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Serveur ajouté depuis le téléphone.')));
+      say(context, 'Serveur ajouté depuis le téléphone.');
       Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) setState(() => _error = e);

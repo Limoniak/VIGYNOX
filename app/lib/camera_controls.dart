@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
-import 'servers.dart' show describeError;
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 const _switchLabels = {
   'enabled': ('Caméra active', Icons.power_settings_new),
@@ -114,7 +114,7 @@ class PtzPad extends StatelessWidget {
 
   void _send(BuildContext context, String command) {
     ptz(serverId: server.id, camera: camera.name, command: command).catchError((Object e) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+      if (context.mounted) say(context, describeError(e));
     });
   }
 

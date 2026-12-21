@@ -4,7 +4,7 @@
 
 use crate::model::{FrigateConfig, Review, ReviewMsg, ReviewMsgKind, Stats, WsEnvelope};
 use crate::net::ServerConn;
-use crate::notify::{self, NotificationRequest};
+use crate::notify::{self, NotificationRequest, Outcome};
 use crate::store::Store;
 use crate::Error;
 use futures_util::StreamExt;
@@ -13,6 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 /// Frigate publie au moins `stats` toutes les 60 s : au-delà, la connexion est morte.
 #[cfg(not(test))]
@@ -60,8 +61,37 @@ pub trait Sink: Send + Sync + 'static {
     fn notify(&self, n: NotificationRequest);
     /// La session SSO a expiré : afficher « Reconnexion requise ».
     fn auth_required(&self, server_id: i64);
-    /// Une caméra activée ne transmet plus d'image.
-    fn camera_offline(&self, _server_id: i64, _camera: &str) {}
+    /// Une caméra activée ne transmet plus d'image. `label` : nom d'affichage.
+    fn camera_offline(&self, _server_id: i64, _camera: &str, _label: &str) {}
+    /// Serveur injoignable depuis `DOWN_ALERT` (`down`), ou de nouveau joignable.
+    /// Rend `false` pour être rappelé plus tard (téléphone lui-même sans réseau).
+    fn server_down(&self, _server_id: i64, _name: &str, _down: bool) -> bool {
+        true
+    }
+}
+
+/// Coupure trop longue pour un redémarrage : l'utilisateur croit être prévenu et ne l'est plus.
+const DOWN_ALERT: Duration = Duration::from_secs(10 * 60);
+
+/// Ce que la surveillance d'un serveur retient d'une connexion à l'autre.
+#[derive(Default)]
+pub(crate) struct Memory {
+    pub(crate) offline: OfflineWatch,
+    /// Reviews à réévaluer : échéance, id, début.
+    pending: Vec<(Instant, String, f64)>,
+    down_since: Option<Instant>,
+    down_reported: bool,
+}
+
+impl Memory {
+    fn later(&mut self, review: &Review, secs: f64) {
+        self.pending.retain(|p| p.1 != review.id);
+        self.pending.push((Instant::now() + Duration::from_secs_f64(secs), review.id.clone(), review.start_time));
+    }
+
+    fn next_due(&self) -> Option<Instant> {
+        self.pending.iter().map(|p| p.0).min()
+    }
 }
 
 /// Une même caméra n'est signalée hors ligne qu'une fois par heure (caméra instable).
@@ -107,34 +137,53 @@ impl OfflineWatch {
 /// `wake` est incrémenté à chaque changement de réseau ou nouvelle session SSO.
 pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut wake: watch::Receiver<u64>) {
     let mut delay = RETRY_MIN;
-    let mut offline = OfflineWatch::default();
+    let mut mem = Memory::default();
     conn.set_watch_state(WatchState::Connecting);
     loop {
         // Sans émetteur, `changed()` répond tout de suite en erreur : on bouclerait sans pause.
         if wake.has_changed().is_err() {
             return;
         }
-        let wait = match run_once(&conn, &store, &*sink, &mut wake, &mut offline).await {
+        let result = run_once(&conn, &store, &*sink, &mut wake, &mut mem).await;
+        if conn.watch_status().state == WatchState::Connected {
+            delay = RETRY_MIN; // la connexion marchait : une coupure ponctuelle se rattrape vite
+        }
+        let wait = match result {
             Ok(()) => {
                 delay = RETRY_MIN;
+                mem.down_since = None; // le réseau du téléphone a changé : le compte repart
                 conn.set_watch_state(WatchState::Connecting);
                 continue; // réveillé : on se reconnecte tout de suite
             }
-            Err(Error::AuthRequired) => {
-                conn.set_watch_state(WatchState::AuthRequired);
+            // Mot de passe changé : insister ferait bloquer le compte par Frigate, et personne ne le saurait.
+            Err(e @ (Error::AuthRequired | Error::BadCredentials)) => {
+                conn.set_watch_state(match e {
+                    Error::AuthRequired => WatchState::AuthRequired,
+                    e => WatchState::Failed(e.to_string()),
+                });
                 sink.auth_required(conn.id);
                 AUTH_WAIT
             }
             Err(e) => {
                 tracing::info!(server = conn.id, error = %e, "surveillance interrompue");
                 conn.set_watch_state(WatchState::Failed(e.to_string()));
+                // Route locale devenue injoignable (ou de nouveau joignable) : refaire le choix.
+                conn.forget_route();
+                let since = *mem.down_since.get_or_insert_with(Instant::now);
+                if !mem.down_reported && since.elapsed() >= DOWN_ALERT {
+                    mem.down_reported = sink.server_down(conn.id, &conn.name, true);
+                }
+                let wait = delay;
                 delay = (delay * 2).min(RETRY_MAX);
-                delay
+                wait
             }
         };
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
-            _ = wake.changed() => { delay = RETRY_MIN; }
+            _ = wake.changed() => {
+                delay = RETRY_MIN;
+                mem.down_since = None;
+            }
         }
     }
 }
@@ -145,24 +194,35 @@ pub(crate) async fn run_once(
     store: &Store,
     sink: &dyn Sink,
     wake: &mut watch::Receiver<u64>,
-    offline: &mut OfflineWatch,
+    mem: &mut Memory,
 ) -> Result<(), Error> {
-    offline.previous = None;
+    mem.offline.previous = None;
+    mem.pending.clear(); // relues par le rattrapage
     conn.ensure_session().await?;
-    catch_up(conn, store, sink).await?;
+    catch_up(conn, store, sink, mem).await?;
     let mut ws = conn.websocket("/ws").await?;
     conn.set_watch_state(WatchState::Connected);
+    mem.down_since = None;
+    if std::mem::take(&mut mem.down_reported) {
+        sink.server_down(conn.id, &conn.name, false);
+    }
     // Dernier instant où la connexion était sûrement vivante. Une connexion morte en
     // silence n'est détectée qu'après ws_idle_timeout() : reprendre plus tard perdrait
     // les reviews de cet intervalle.
     let mut alive = now_ts();
     let result = loop {
+        let due = mem.next_due();
         tokio::select! {
+            _ = tokio::time::sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
+                if let Err(e) = recheck(conn, store, sink, mem).await {
+                    break Err(e);
+                }
+            }
             msg = tokio::time::timeout(ws_idle_timeout(), ws.next()) => match msg {
                 Ok(Some(Ok(m))) => {
                     alive = now_ts();
                     if let Message::Text(text) = m {
-                        on_text(conn, store, sink, &text, offline).await;
+                        on_text(conn, store, sink, &text, mem).await;
                     }
                 }
                 Ok(Some(Err(e))) => break Err(e.into()),
@@ -175,15 +235,34 @@ pub(crate) async fn run_once(
         }
     };
     // Le rattrapage suivant reprendra d'ici.
-    store.set_poll_cursor(conn.id, alive).await?;
+    let oldest = mem.pending.iter().map(|p| p.2).fold(alive, f64::min);
+    store.set_poll_cursor(conn.id, oldest).await?;
     result
 }
 
-pub(crate) async fn on_text(conn: &ServerConn, store: &Store, sink: &dyn Sink, text: &str, offline: &mut OfflineWatch) {
+/// Relit et réévalue les reviews arrivées à échéance.
+async fn recheck(conn: &ServerConn, store: &Store, sink: &dyn Sink, mem: &mut Memory) -> Result<(), Error> {
+    let now = Instant::now();
+    while let Some(i) = mem.pending.iter().position(|p| p.0 <= now) {
+        let id = mem.pending[i].1.clone();
+        match conn.get_json::<Review>(&format!("/api/review/{id}")).await {
+            Ok(after) => {
+                mem.pending.swap_remove(i);
+                deliver(conn, store, sink, &ReviewMsg { kind: ReviewMsgKind::Update, after }, mem).await;
+            }
+            // Supprimée entre-temps, ou refus qui ne changera pas.
+            Err(Error::Http(404 | 400) | Error::Rejected(_) | Error::Json(_)) => drop(mem.pending.swap_remove(i)),
+            Err(e) => return Err(e), // gardée : le rattrapage la reprendra
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn on_text(conn: &ServerConn, store: &Store, sink: &dyn Sink, text: &str, mem: &mut Memory) {
     let Ok(env) = serde_json::from_str::<WsEnvelope>(text) else { return };
     if env.topic == "stats" {
         if let Some(stats) = env.decode::<Stats>() {
-            report_offline(conn, sink, offline.changes(&stats, now_ts())).await;
+            report_offline(conn, store, sink, mem.offline.changes(&stats, now_ts())).await;
         }
         return;
     }
@@ -194,10 +273,10 @@ pub(crate) async fn on_text(conn: &ServerConn, store: &Store, sink: &dyn Sink, t
         tracing::warn!("message reviews illisible");
         return;
     };
-    deliver(conn, store, sink, &msg).await;
+    deliver(conn, store, sink, &msg, mem).await;
 }
 
-async fn report_offline(conn: &ServerConn, sink: &dyn Sink, cameras: Vec<String>) {
+async fn report_offline(conn: &ServerConn, store: &Store, sink: &dyn Sink, cameras: Vec<String>) {
     if cameras.is_empty() {
         return;
     }
@@ -206,22 +285,23 @@ async fn report_offline(conn: &ServerConn, sink: &dyn Sink, cameras: Vec<String>
     let config = conn.get_json::<FrigateConfig>("/api/config").await.ok();
     for camera in cameras {
         if config.as_ref().is_none_or(|c| c.cameras.get(&camera).is_none_or(|c| c.enabled)) {
-            sink.camera_offline(conn.id, &camera);
+            sink.camera_offline(conn.id, &camera, &store.camera_label(conn.id, &camera).await);
         }
     }
 }
 
-async fn deliver(conn: &ServerConn, store: &Store, sink: &dyn Sink, msg: &ReviewMsg) {
+async fn deliver(conn: &ServerConn, store: &Store, sink: &dyn Sink, msg: &ReviewMsg, mem: &mut Memory) {
     let now_local = chrono::Local::now().naive_local();
     match notify::handle(conn, store, msg, now_ts(), now_local).await {
-        Ok(Some(n)) => sink.notify(n),
-        Ok(None) => {}
+        Ok(Outcome::Notify(n)) => sink.notify(*n),
+        Ok(Outcome::Later(secs)) => mem.later(&msg.after, secs),
+        Ok(Outcome::Ignore) => {}
         Err(e) => tracing::warn!(error = %e, "notification non traitée"),
     }
 }
 
 /// Repasse les reviews terminées ou en cours depuis la dernière connexion.
-pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink) -> Result<(), Error> {
+pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink, mem: &mut Memory) -> Result<(), Error> {
     let now = now_ts();
     store.purge(now).await?;
     let Some(cursor) = store.poll_cursor(conn.id).await? else {
@@ -249,12 +329,12 @@ pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink) 
     reviews.sort_by(|a, b| a.start_time.total_cmp(&b.start_time));
     for review in reviews {
         let kind = if review.data.metadata.is_some() { ReviewMsgKind::Genai } else { ReviewMsgKind::Update };
-        deliver(conn, store, sink, &ReviewMsg { kind, after: review }).await;
+        deliver(conn, store, sink, &ReviewMsg { kind, after: review }, mem).await;
     }
     store.set_poll_cursor(conn.id, now).await
 }
 
-pub(crate) fn now_ts() -> f64 {
+pub fn now_ts() -> f64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64())

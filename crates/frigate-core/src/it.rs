@@ -142,6 +142,71 @@ fn alert_msg(kind: ReviewMsgKind, with_summary: bool) -> ReviewMsg {
     .unwrap()
 }
 
+/// La notification décidée tout de suite, s'il y en a une.
+async fn decide(conn: &ServerConn, store: &Store, msg: &ReviewMsg, ts: f64, now: chrono::NaiveDateTime) -> Option<notify::NotificationRequest> {
+    match notify::handle(conn, store, msg, ts, now).await.unwrap() {
+        notify::Outcome::Notify(n) => Some(*n),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn cooldown_modes_and_style() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
+    let t0 = 1718000001.0;
+    let msg = |id: &str| {
+        let mut m = alert_msg(ReviewMsgKind::New, false);
+        m.after.id = id.into();
+        m
+    };
+    store.save_rule(&Rule { id: 1, cooldown_min: 5, ..Rule::default() }).await.unwrap();
+    // Règle « absent » seulement, plus insistante.
+    store.save_rule(&Rule { style: "urgent".into(), modes: 0b010, ..Rule::default() }).await.unwrap();
+    store.set_camera_labels(1, &[("portail".to_owned(), "Grand portail".to_owned())].into()).await.unwrap();
+
+    let n = decide(&conn, &store, &msg("a"), t0, now).await.unwrap();
+    assert_eq!((n.style.as_str(), n.title.as_str()), ("normal", "Grand portail : personne"));
+    assert!(decide(&conn, &store, &msg("b"), t0 + 60.0, now).await.is_none(), "anti-rafale");
+    store.set_setting("mode", "1").await.unwrap();
+    assert_eq!(decide(&conn, &store, &msg("c"), t0 + 90.0, now).await.unwrap().style, "urgent");
+    store.set_setting("mode", "0").await.unwrap();
+    assert!(decide(&conn, &store, &msg("d"), t0 + 400.0, now).await.is_some(), "délai écoulé");
+
+    // Rattrapage d'une alerte finie depuis longtemps : affichée sans sonner.
+    let mut old = msg("e");
+    old.after.end_time = Some(old.after.start_time + 5.0);
+    assert_eq!(decide(&conn, &store, &old, t0 + 3600.0, now).await.unwrap().style, "silent");
+    // Commencée à 6 h pendant les heures silencieuses, rattrapée à midi : rien.
+    store.save_rule(&Rule { id: 1, quiet_from: Some("22:00".into()), quiet_to: Some("07:00".into()), ..Rule::default() }).await.unwrap();
+    assert!(decide(&conn, &store, &msg("f"), t0 + 6.0 * 3600.0, now).await.is_none());
+}
+
+#[tokio::test]
+async fn confirmation_waits_then_reads_the_object_again() {
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    let start = 1718000000.5;
+    let event = |end: Option<f64>| serde_json::json!({"id": "ev1", "label": "person", "camera": "portail", "start_time": start, "end_time": end});
+    Mock::given(method("GET")).and(path("/api/events/ev1")).respond_with(ResponseTemplate::new(200).set_body_json(event(Some(start + 2.0))))
+        .up_to_n_times(1).mount(&local).await;
+    Mock::given(method("GET")).and(path("/api/events/ev1")).respond_with(ResponseTemplate::new(200).set_body_json(event(None))).mount(&local).await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let (store, _dir) = store().await;
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
+    store.save_rule(&Rule { id: 1, confirm_secs: 8, ..Rule::default() }).await.unwrap();
+    let msg = alert_msg(ReviewMsgKind::New, false);
+    match notify::handle(&conn, &store, &msg, start + 1.0, now).await.unwrap() {
+        notify::Outcome::Later(s) => assert!((s - 7.0).abs() < 0.01, "{s}"),
+        o => panic!("{o:?}"),
+    }
+    assert!(decide(&conn, &store, &msg, start + 8.0, now).await.is_none(), "parti au bout de 2 s");
+    assert!(decide(&conn, &store, &msg, start + 9.0, now).await.is_some(), "toujours là");
+}
+
 #[tokio::test]
 async fn notifies_once_then_updates_with_genai() {
     let local = MockServer::start().await;
@@ -155,35 +220,35 @@ async fn notifies_once_then_updates_with_genai() {
     let (store, _dir) = store().await; // base neuve : seule la règle par défaut (alertes)
     let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
 
-    let n = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 10.0, now).await.unwrap().unwrap();
+    let n = decide(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 10.0, now).await.unwrap();
     assert!(!n.update_only);
     assert_eq!(n.image.as_deref(), Some(&[1u8, 2, 3][..]));
     assert_eq!(n.title, "portail : personne");
     assert_eq!(n.deep_link, "frigate://review/1/1718000000.5-xyz");
 
-    let again = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::End, false), 11.0, now).await.unwrap();
+    let again = decide(&conn, &store, &alert_msg(ReviewMsgKind::End, false), 11.0, now).await;
     assert!(again.is_none(), "doublon");
 
-    let genai = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::Genai, true), 12.0, now).await.unwrap().unwrap();
+    let genai = decide(&conn, &store, &alert_msg(ReviewMsgKind::Genai, true), 12.0, now).await.unwrap();
     assert!(genai.update_only);
     assert_eq!(genai.android_id, n.android_id);
     assert_eq!(genai.title, "Livreur au portail");
 
-    let genai_again = notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::Genai, true), 13.0, now).await.unwrap();
+    let genai_again = decide(&conn, &store, &alert_msg(ReviewMsgKind::Genai, true), 13.0, now).await;
     assert!(genai_again.is_none());
 
     // Snooze local : rien pour cette caméra.
     store.snooze(1, "portail", 1000.0).await.unwrap();
     let mut other = alert_msg(ReviewMsgKind::New, false);
     other.after.id = "autre".into();
-    assert!(notify::handle(&conn, &store, &other, 14.0, now).await.unwrap().is_none());
+    assert!(decide(&conn, &store, &other, 14.0, now).await.is_none());
 
     // Silence listé tant qu'il court, puis levé : les alertes reviennent.
     assert_eq!(store.snoozes(14.0).await.unwrap(), [(1, "portail".to_owned(), 1000.0)]);
     assert!(store.snoozes(1000.0).await.unwrap().is_empty());
     store.unsnooze(1, "portail").await.unwrap();
     other.after.id = "encore".into();
-    assert!(notify::handle(&conn, &store, &other, 15.0, now).await.unwrap().is_some());
+    assert!(decide(&conn, &store, &other, 15.0, now).await.is_some());
 }
 
 #[tokio::test]
@@ -203,9 +268,9 @@ async fn min_score_queries_events() {
 
     // id 1 : la règle par défaut créée par la migration.
     store.save_rule(&Rule { id: 1, min_score: 0.8, ..Rule::default() }).await.unwrap();
-    assert!(notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 1.0, now).await.unwrap().is_none());
+    assert!(decide(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 1.0, now).await.is_none());
     store.save_rule(&Rule { id: 1, min_score: 0.6, ..Rule::default() }).await.unwrap();
-    assert!(notify::handle(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 2.0, now).await.unwrap().is_some());
+    assert!(decide(&conn, &store, &alert_msg(ReviewMsgKind::New, false), 2.0, now).await.is_some());
 }
 
 #[tokio::test]
@@ -267,7 +332,7 @@ async fn first_catch_up_does_not_replay_history() {
         }
         fn auth_required(&self, _: i64) {}
     }
-    crate::realtime::catch_up(&conn, &store, &Panic).await.unwrap();
+    crate::realtime::catch_up(&conn, &store, &Panic, &mut Default::default()).await.unwrap();
     assert!(store.poll_cursor(1).await.unwrap().is_some());
 }
 
@@ -472,7 +537,7 @@ async fn catch_up_reads_past_the_first_hundred_reviews() {
         fn auth_required(&self, _: i64) {}
     }
     let sink = Collect(Mutex::new(Vec::new()));
-    crate::realtime::catch_up(&conn, &store, &sink).await.unwrap();
+    crate::realtime::catch_up(&conn, &store, &sink, &mut Default::default()).await.unwrap();
 
     let got = sink.0.lock().unwrap().clone();
     assert_eq!(got.len(), 251, "toutes les reviews sont rattrapées");
@@ -570,7 +635,7 @@ async fn new_server_does_not_inherit_a_deleted_one() {
     let old = store.save_server(&s).await.unwrap();
     store.set_poll_cursor(old, 1.0).await.unwrap();
     store.snooze(old, "portail", f64::MAX).await.unwrap();
-    store.mark_notified(old, "r1", 10.0).await.unwrap();
+    store.mark_notified(old, "r1", "a", 10.0).await.unwrap();
 
     store.delete_server(old).await.unwrap();
     let new = store.save_server(&s).await.unwrap();
@@ -578,7 +643,7 @@ async fn new_server_does_not_inherit_a_deleted_one() {
 
     assert!(store.poll_cursor(new).await.unwrap().is_none(), "pas de vieux point de reprise");
     assert!(!store.is_snoozed(new, "portail", 100.0).await.unwrap(), "pas de vieux snooze");
-    assert!(store.mark_notified(new, "r1", 20.0).await.unwrap(), "pas de vieil historique");
+    assert!(store.mark_notified(new, "r1", "a", 20.0).await.unwrap(), "pas de vieil historique");
 }
 
 #[tokio::test]
@@ -927,7 +992,7 @@ async fn offline_alert_skips_disabled_cameras() {
     impl crate::realtime::Sink for Collect {
         fn notify(&self, _: notify::NotificationRequest) {}
         fn auth_required(&self, _: i64) {}
-        fn camera_offline(&self, _: i64, camera: &str) {
+        fn camera_offline(&self, _: i64, camera: &str, _: &str) {
             self.0.lock().unwrap().push(camera.to_owned());
         }
     }
@@ -1076,7 +1141,7 @@ async fn real_frigate_camera_offline_is_reported() {
     impl crate::realtime::Sink for Offline {
         fn notify(&self, _: notify::NotificationRequest) {}
         fn auth_required(&self, _: i64) {}
-        fn camera_offline(&self, _: i64, camera: &str) {
+        fn camera_offline(&self, _: i64, camera: &str, _: &str) {
             self.0.lock().unwrap().push(camera.to_owned());
         }
     }

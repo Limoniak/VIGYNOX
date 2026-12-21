@@ -1,6 +1,7 @@
 package io.github.limoniak.frigatemobile
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -46,12 +47,7 @@ class WatchService : Service() {
     override fun onCreate() {
         super.onCreate()
         Notifier.createChannels(this)
-        val ongoing = Notification.Builder(this, Notifier.CH_SERVICE)
-            .setSmallIcon(R.drawable.ic_stat_vigynox)
-            .setContentTitle("Surveillance active")
-            .setContentText("Les alertes Frigate arrivent en direct.")
-            .setContentIntent(Notifier.linkIntent(this, "frigate://review", 0))
-            .build()
+        val ongoing = ongoing("Surveillance active", "Les alertes Frigate arrivent en direct.")
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(1, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -66,7 +62,14 @@ class WatchService : Service() {
             } catch (e: Exception) {
                 e.toString() // Keystore indisponible… : pas de plantage du service
             }
-            if (err != null) Log.w("frigate", "surveillance non démarrée : $err")
+            if (err != null) {
+                Log.w("frigate", "surveillance non démarrée : $err")
+                // Sans cela, la notification dirait « active » alors qu'aucune alerte n'arrivera.
+                synchronized(lock) {
+                    if (alive != null) getSystemService(NotificationManager::class.java)
+                        .notify(1, ongoing("Surveillance en panne", "Ouvrez l'app pour la relancer. $err"))
+                }
+            }
             synchronized(lock) { if (alive == null) NativeCore.stop() }
         }
         val cm = getSystemService(ConnectivityManager::class.java)
@@ -77,6 +80,13 @@ class WatchService : Service() {
         cm.registerDefaultNetworkCallback(cb)
         networkCallback = cb
     }
+
+    private fun ongoing(title: String, text: String) = Notification.Builder(this, Notifier.CH_SERVICE)
+        .setSmallIcon(R.drawable.ic_stat_vigynox)
+        .setContentTitle(title)
+        .setContentText(text)
+        .setContentIntent(Notifier.linkIntent(this, "frigate://review", 0))
+        .build()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 

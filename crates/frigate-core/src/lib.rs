@@ -2,6 +2,8 @@
 //! Réseau (local/distant, Pangolin, mTLS), notifications locales, proxy média.
 //! Doit tourner dans un runtime tokio (créé par la couche FFI).
 
+pub mod adb;
+pub mod advice;
 pub mod classify;
 pub mod control;
 pub mod model;
@@ -62,12 +64,12 @@ pub enum Error {
     Db(#[from] sqlx::Error),
 }
 
-/// Comparaison en temps constant (jetons, empreintes).
 /// Chaîne de requête encodée (`a=1&b=x%20y`).
 pub fn query_string(pairs: &[(&str, String)]) -> String {
     url::form_urlencoded::Serializer::new(String::new()).extend_pairs(pairs).finish()
 }
 
+/// Comparaison en temps constant (jetons, empreintes).
 pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
@@ -261,6 +263,23 @@ impl Core {
     pub async fn snooze(&self, server_id: i64, camera: &str, minutes: u32) -> Result<(), Error> {
         let until = realtime::now_ts() + f64::from(minutes) * 60.0;
         self.store.snooze(server_id, camera, until).await
+    }
+
+    /// « Ce n'était rien » : retient les objets de la review pour les conseils, et la marque vue.
+    pub async fn mark_false_alarm(&self, server_id: i64, review_id: &str) -> Result<(), Error> {
+        if !control::valid_id(review_id) {
+            return Err(Error::BadPath);
+        }
+        let conn = self.conn(server_id)?;
+        let review: Review = conn.get_json(&format!("/api/review/{review_id}")).await?;
+        for id in review.data.detections.iter().filter(|id| control::valid_id(id)) {
+            // Objet déjà supprimé par la rétention : rien à en apprendre.
+            if let Ok(ev) = conn.get_json::<model::Event>(&format!("/api/events/{id}")).await {
+                self.store.add_false_alarm(server_id, review_id, &ev, realtime::now_ts()).await?;
+            }
+        }
+        let body = serde_json::json!({ "ids": [review_id], "reviewed": true });
+        conn.write_json(reqwest::Method::POST, "/api/reviews/viewed", &body).await.map(drop)
     }
 
     pub async fn snoozes(&self) -> Result<Vec<(i64, String, f64)>, Error> {

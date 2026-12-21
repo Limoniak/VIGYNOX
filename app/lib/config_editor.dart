@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'actions.dart';
-import 'servers.dart' show describeError;
 import 'src/rust/api/admin.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Éditeur du fichier de configuration YAML de Frigate (administrateurs).
 /// Frigate valide le fichier avant de l'écrire et renvoie la ligne fautive.
@@ -130,19 +130,9 @@ class _ConfigEditorScreenState extends State<ConfigEditorScreen> {
               : null,
         ),
         body: _error != null
-            ? Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(describeError(_error!)),
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(onPressed: _load, child: const Text('Réessayer')),
-                  ],
-                ),
-              )
+            ? ErrorView(_error!, onRetry: _load)
             : _saved == null
-            ? const Center(child: CircularProgressIndicator())
+            ? const Loading()
             : TextField(
                 controller: _text,
                 expands: true,

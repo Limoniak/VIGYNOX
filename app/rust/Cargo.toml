@@ -12,6 +12,7 @@ frigate-core = { path = "../../crates/frigate-core" }
 jni = "0.21"
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 serde_json = "1.0.157"
+chrono = "0.4.46"
 tracing = { version = "0.1.45", features = ["log"] }
 
 [lints.rust]

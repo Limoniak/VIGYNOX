@@ -6,9 +6,11 @@ import 'motion.dart';
 import 'player.dart';
 import 'stats.dart';
 import 'servers.dart' show camLabel, describeError, rememberLabels, EmptyList, NoServer;
+import 'src/rust/api/alerts.dart' show markFalseAlarm;
 import 'src/rust/api/browse.dart';
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Incrémenté quand des reviews sont marquées vues ou non vues, ou supprimées : le badge se relit.
 final reviewsChanged = ValueNotifier(0);
@@ -464,14 +466,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
     }
     final Widget footer;
     if (_error != null) {
-      footer = Column(
-        children: [
-          Text(describeError(_error!), textAlign: TextAlign.center),
-          TextButton(onPressed: _more, child: const Text('Réessayer')),
-        ],
-      );
+      footer = ErrorView(_error!, onRetry: _more);
     } else if (_loading) {
-      footer = const Center(child: CircularProgressIndicator());
+      footer = const Loading();
     } else if (_items.isEmpty) {
       final filtered = _camera != null || _label != null || _zone != null || _unreviewed || _day != null;
       footer = EmptyList(
@@ -668,6 +665,18 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
     widget.onChanged?.call(reviewed: target);
   }
 
+  /// Marque vue et retient l'erreur : Réglages › « Réduire les fausses alertes » en tire des conseils.
+  Future<void> _falseAlarm() async {
+    final ok = await runAction(
+      context,
+      () => markFalseAlarm(serverId: widget.server.id, reviewId: widget.review.id),
+      'Signalée. Conseils dans Réglages › Réduire les fausses alertes.',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _reviewed = true);
+    widget.onChanged?.call(reviewed: true);
+  }
+
   Future<void> _delete() async {
     if (!await confirmAction(
       context,
@@ -707,9 +716,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
           onPressed: () {
             final screen = widget.next!();
             if (screen == null) {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(const SnackBar(content: Text('Plus de review dans la liste chargée')));
+              say(context, 'Plus de review dans la liste chargée');
             } else {
               Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => screen));
             }
@@ -722,16 +729,22 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
       ),
       PopupMenuButton<int>(
         tooltip: 'Plus',
-        onSelected: (i) => i == 0
-            ? exportRange(
-                context,
-                widget.server,
-                r.camera,
-                r.startTime,
-                r.endTime ?? DateTime.now().millisecondsSinceEpoch / 1000,
-              )
-            : _delete(),
+        onSelected: (i) => switch (i) {
+          0 => exportRange(
+            context,
+            widget.server,
+            r.camera,
+            r.startTime,
+            r.endTime ?? DateTime.now().millisecondsSinceEpoch / 1000,
+          ),
+          1 => _delete(),
+          _ => _falseAlarm(),
+        },
         itemBuilder: (_) => const [
+          PopupMenuItem(
+            value: 2,
+            child: ListTile(leading: Icon(Icons.thumb_down_outlined), title: Text('Ce n\'était rien')),
+          ),
           PopupMenuItem(
             value: 0,
             child: ListTile(leading: Icon(Icons.save_alt), title: Text('Exporter vers Frigate')),

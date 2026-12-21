@@ -1,13 +1,24 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
-import 'servers.dart' show describeError;
-import 'src/rust/api/core.dart';
+import 'servers.dart' show camLabel, platform, rememberLabels, savePref, uiPrefs;
+import 'src/rust/api/alerts.dart';
 import 'src/rust/api/browse.dart' show labelName;
+import 'src/rust/api/core.dart';
+import 'tv.dart';
+import 'ui.dart';
 
 const _dayShort = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
 const _dayLetter = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const _allDays = 127;
+const _allModes = 7;
+
+/// Modes, dans l'ordre du core : 0 maison, 1 absent, 2 nuit.
+const alertModes = [
+  ('Maison', Icons.home_outlined),
+  ('Absent', Icons.directions_walk),
+  ('Nuit', Icons.bedtime_outlined),
+];
 
 String daysLabel(int mask) => switch (mask) {
   _allDays => 'tous les jours',
@@ -19,6 +30,11 @@ String daysLabel(int mask) => switch (mask) {
   ].join(', '),
 };
 
+String modesLabel(int mask) => [
+  for (final (i, m) in alertModes.indexed)
+    if (mask & (1 << i) != 0) m.$1,
+].join(' et ');
+
 /// Résumé d'une règle en une ligne, pour la liste.
 String ruleSummary(RuleDto r, Map<PlatformInt64, String> serverNames) {
   final parts = <String>[
@@ -28,15 +44,31 @@ String ruleSummary(RuleDto r, Map<PlatformInt64, String> serverNames) {
       RuleSeverityDto.any => 'Alertes et détections',
     },
     r.serverId == null ? 'tous les serveurs' : (serverNames[r.serverId] ?? 'serveur supprimé'),
-    r.camera ?? 'toutes les caméras',
+    r.camera == null ? 'toutes les caméras' : camLabel(r.camera!),
     if (r.labels != null) r.labels!.map((l) => labelName(label: l)).join(', '),
     if (r.zones != null) 'zones ${r.zones!.join(', ')}',
     if (r.minScore > 0) 'score ≥ ${(r.minScore * 100).round()} %',
+    if (r.confirmSecs.toInt() > 0) 'présence ≥ ${r.confirmSecs} s',
+    if (r.skipKnown) 'inconnus seulement',
+    if (r.cooldownMin.toInt() > 0) 'au plus toutes les ${r.cooldownMin} min',
     daysLabel(r.daysMask),
     if (r.quietFrom != null) 'silence ${r.quietFrom}–${r.quietTo}',
+    if (r.modes.toInt() != _allModes) 'mode ${modesLabel(r.modes)}',
   ];
   return parts.join(' · ');
 }
+
+String styleName(RuleStyleDto s) => switch (s) {
+  RuleStyleDto.urgent => 'Urgente',
+  RuleStyleDto.normal => 'Normale',
+  RuleStyleDto.silent => 'Silencieuse',
+};
+
+IconData styleIcon(RuleStyleDto s) => switch (s) {
+  RuleStyleDto.urgent => Icons.notification_important_outlined,
+  RuleStyleDto.normal => Icons.notifications_outlined,
+  RuleStyleDto.silent => Icons.notifications_off_outlined,
+};
 
 /// Règles de notification : une alerte est notifiée si au moins une règle l'accepte.
 class RulesScreen extends StatefulWidget {
@@ -49,15 +81,22 @@ class RulesScreen extends StatefulWidget {
 class _RulesScreenState extends State<RulesScreen> {
   late Future<(List<RuleDto>, List<ServerView>)> _data = _load();
 
-  Future<(List<RuleDto>, List<ServerView>)> _load() async => (await listRules(), await listServers());
+  Future<(List<RuleDto>, List<ServerView>)> _load() async {
+    final rules = await listRules();
+    // Un canal Android par règle : créé ici pour que son et vibration se règlent avant la première alerte.
+    platform.invokeMethod('ruleChannels', [
+      for (final r in rules) {'id': r.id.toInt(), 'name': r.name, 'style': r.style.name},
+    ]);
+    return (rules, await listServers());
+  }
+
+  void _reload() => setState(() {
+    _data = _load();
+  });
 
   Future<void> _edit(List<ServerView> servers, [RuleDto? rule]) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => RuleForm(rule: rule, servers: servers),
-      ),
-    );
-    if (saved == true && mounted) setState(() => _data = _load());
+    final saved = await openScreen<bool>(context, RuleForm(rule: rule, servers: servers));
+    if (saved == true && mounted) _reload();
   }
 
   @override
@@ -73,11 +112,11 @@ class _RulesScreenState extends State<RulesScreen> {
               : FloatingActionButton.extended(
                   onPressed: () => _edit(data.$2),
                   icon: const Icon(Icons.add),
-                  label: const Text('Ajouter'),
+                  label: const Text('Ajouter une règle'),
                 ),
           body: switch (snap) {
-            AsyncSnapshot(hasError: true) => Center(child: Text(describeError(snap.error!))),
-            _ when data == null => const Center(child: CircularProgressIndicator()),
+            AsyncSnapshot(hasError: true) => ErrorView(snap.error!, onRetry: _reload),
+            _ when data == null => const Loading(),
             _ => _list(data.$1, data.$2),
           },
         );
@@ -101,12 +140,19 @@ class _RulesScreenState extends State<RulesScreen> {
           quietTo: r.quietTo,
           daysMask: r.daysMask,
           enabled: enabled,
+          name: r.name,
+          style: r.style,
+          showImage: r.showImage,
+          cooldownMin: r.cooldownMin,
+          confirmSecs: r.confirmSecs,
+          skipKnown: r.skipKnown,
+          modes: r.modes,
         ),
       );
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(describeError(e))));
+      if (mounted) say(context, describeError(e));
     }
-    if (mounted) setState(() => _data = _load());
+    if (mounted) _reload();
   }
 
   Widget _list(List<RuleDto> rules, List<ServerView> servers) {
@@ -115,36 +161,224 @@ class _RulesScreenState extends State<RulesScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-          child: Text(
-            'Une alerte est notifiée dès qu\'une règle l\'accepte.',
-            style: TextStyle(color: colors.onSurfaceVariant),
-          ),
-        ),
         if (rules.isEmpty)
-          Card(
-            color: colors.errorContainer,
-            child: ListTile(
-              leading: Icon(Icons.notifications_off_outlined, color: colors.onErrorContainer),
-              title: Text('Aucune règle : aucune notification.', style: TextStyle(color: colors.onErrorContainer)),
+          const Notice('Aucune règle : aucune notification.', icon: Icons.notifications_off_outlined, error: true)
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Text(
+              'Une alerte est notifiée dès qu\'une règle l\'accepte. Si plusieurs l\'acceptent, la plus insistante l\'emporte.',
+              style: TextStyle(color: colors.onSurfaceVariant),
             ),
           ),
         for (final r in rules)
-          Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            clipBehavior: Clip.antiAlias,
-            child: ListTile(
-              contentPadding: const EdgeInsets.only(left: 20, right: 8, top: 8, bottom: 8),
-              leading: Icon(r.enabled ? Icons.rule : Icons.notifications_paused_outlined),
-              title: Text(ruleSummary(r, names), style: r.enabled ? null : TextStyle(color: colors.onSurfaceVariant)),
-              onTap: () => _edit(servers, r),
-              trailing: Switch(value: r.enabled, onChanged: (v) => _toggle(r, v)),
-            ),
+          SettingsCard(
+            children: [
+              ListTile(
+                leading: Icon(r.enabled ? styleIcon(r.style) : Icons.notifications_paused_outlined),
+                title: Text(r.name ?? 'Règle ${styleName(r.style).toLowerCase()}'),
+                subtitle: Text(ruleSummary(r, names)),
+                onTap: () => _edit(servers, r),
+                trailing: Switch(value: r.enabled, onChanged: (v) => _toggle(r, v)),
+              ),
+            ],
           ),
+        const SectionTitle('Essai et présentation'),
+        SettingsCard(
+          children: [
+            NavTile(
+              icon: Icons.notification_add_outlined,
+              title: 'Simuler une alerte',
+              subtitle: 'Avec vos règles et l\'image actuelle d\'une caméra',
+              onTap: () => showSimulation(context, servers),
+            ),
+            if (!isTv)
+              NavTile(
+                icon: Icons.smart_button_outlined,
+                title: 'Boutons des notifications',
+                subtitle: chosenActions().map((a) => notificationActions[a]!.$1).join(', '),
+                onTap: () async {
+                  await showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    isScrollControlled: true,
+                    builder: (_) => const _ActionsSheet(),
+                  );
+                  if (mounted) setState(() {});
+                },
+              ),
+          ],
+        ),
       ],
     );
   }
+}
+
+/// Boutons possibles d'une notification (mêmes clés que Notifier.kt).
+const notificationActions = {
+  'clip': ('Ouvrir le clip', Icons.movie_outlined),
+  'live': ('Voir le direct', Icons.videocam_outlined),
+  'seen': ('Marquer vue', Icons.done),
+  'false': ('Ce n\'était rien', Icons.thumb_down_outlined),
+  'snooze': ('Silence 1 h', Icons.notifications_paused_outlined),
+};
+
+List<String> chosenActions() => [
+  for (final a in (uiPrefs['notifActions'] ?? 'clip,false,snooze').split(','))
+    if (notificationActions.containsKey(a)) a,
+];
+
+/// Trois boutons au plus : la limite d'Android.
+class _ActionsSheet extends StatefulWidget {
+  const _ActionsSheet();
+
+  @override
+  State<_ActionsSheet> createState() => _ActionsSheetState();
+}
+
+class _ActionsSheetState extends State<_ActionsSheet> {
+  late final _chosen = chosenActions();
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: ListView(
+      shrinkWrap: true,
+      children: [
+        ListTile(
+          title: Text('Boutons des notifications', style: Theme.of(context).textTheme.titleMedium),
+          subtitle: const Text('Trois au plus, dans l\'ordre où vous les cochez.'),
+        ),
+        for (final MapEntry(key: id, value: (label, icon)) in notificationActions.entries)
+          CheckboxListTile(
+            secondary: Icon(icon),
+            title: Text(label),
+            value: _chosen.contains(id),
+            enabled: _chosen.contains(id) || _chosen.length < 3,
+            onChanged: (on) => setState(() {
+              on! ? _chosen.add(id) : _chosen.remove(id);
+              savePref('notifActions', _chosen.join(','));
+            }),
+          ),
+      ],
+    ),
+  );
+}
+
+/// Choisit une caméra et un objet, puis fait passer une alerte d'essai par les règles et l'affichage réels.
+Future<void> showSimulation(BuildContext context, List<ServerView> servers) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => _SimulationSheet(servers: servers),
+);
+
+class _SimulationSheet extends StatefulWidget {
+  const _SimulationSheet({required this.servers});
+  final List<ServerView> servers;
+
+  @override
+  State<_SimulationSheet> createState() => _SimulationSheetState();
+}
+
+class _SimulationSheetState extends State<_SimulationSheet> {
+  late ServerView _server = widget.servers.first;
+  late Future<List<CameraView>> _cameras = _load();
+  String? _camera, _label;
+  bool _busy = false;
+  String? _result;
+
+  Future<List<CameraView>> _load() async => rememberLabels(await listCameras(serverId: _server.id));
+
+  Future<void> _go(CameraView camera, String label) async {
+    setState(() {
+      _busy = true;
+      _result = null;
+    });
+    String result;
+    try {
+      final alert = await simulateAlert(serverId: _server.id, camera: camera.name, label: label);
+      final shown = await platform.invokeMethod<bool>('showAlert', {'json': alert.json, 'image': alert.image});
+      result = shown == false && !isTv
+          ? 'Android bloque les notifications de VIGYNOX : autorisez-les dans ses réglages.'
+          : alert.muted == null
+          ? 'Envoyée. Une vraie alerte de ce type s\'afficherait de la même façon.'
+          : 'Envoyée pour l\'essai, mais une vraie alerte serait restée muette : ${alert.muted}.';
+    } catch (e) {
+      result = describeError(e);
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _result = result;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      child: FutureBuilder(
+        future: _cameras,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return ErrorView(
+              snap.error!,
+              onRetry: () => setState(() {
+                _cameras = _load();
+              }),
+            );
+          }
+          final cams = snap.data;
+          if (cams == null) return const Padding(padding: EdgeInsets.all(48), child: Loading());
+          if (cams.isEmpty) return const EmptyList('Aucune caméra sur ce serveur.');
+          final camera = cams.where((c) => c.name == _camera).firstOrNull ?? cams.first;
+          final labels = camera.labels.isEmpty ? ['person'] : camera.labels;
+          final label = labels.contains(_label) ? _label! : labels.first;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Simuler une alerte', style: Theme.of(context).textTheme.titleMedium),
+              if (widget.servers.length > 1)
+                ChoiceTile(
+                  icon: Icons.dns_outlined,
+                  title: 'Serveur',
+                  value: _server.id,
+                  choices: {for (final s in widget.servers) s.id: s.name},
+                  onChanged: (id) => setState(() {
+                    _server = widget.servers.firstWhere((s) => s.id == id);
+                    _cameras = _load();
+                  }),
+                ),
+              ChoiceTile(
+                icon: Icons.videocam_outlined,
+                title: 'Caméra',
+                value: camera.name,
+                choices: {for (final c in cams) c.name: c.label},
+                onChanged: (v) => setState(() => _camera = v),
+              ),
+              ChoiceTile(
+                icon: Icons.category_outlined,
+                title: 'Objet',
+                value: label,
+                choices: {for (final l in labels) l: labelName(label: l)},
+                onChanged: (v) => setState(() => _label = v),
+              ),
+              const SizedBox(height: 8),
+              if (_result != null) Notice(_result!),
+              FilledButton.icon(
+                autofocus: isTv,
+                onPressed: _busy ? null : () => _go(camera, label),
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: const Text('Envoyer l\'alerte d\'essai'),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }
 
 class RuleForm extends StatefulWidget {
@@ -157,6 +391,7 @@ class RuleForm extends StatefulWidget {
 }
 
 class _RuleFormState extends State<RuleForm> {
+  late final _name = TextEditingController(text: widget.rule?.name);
   late PlatformInt64? _server = widget.rule?.serverId;
   late String? _camera = widget.rule?.camera;
   late final Set<String> _labels = {...?widget.rule?.labels};
@@ -166,6 +401,12 @@ class _RuleFormState extends State<RuleForm> {
   late int _days = widget.rule?.daysMask ?? _allDays;
   late TimeOfDay? _quietFrom = _parse(widget.rule?.quietFrom);
   late TimeOfDay? _quietTo = _parse(widget.rule?.quietTo);
+  late RuleStyleDto _style = widget.rule?.style ?? RuleStyleDto.normal;
+  late bool _image = widget.rule?.showImage ?? true;
+  late int _cooldown = widget.rule?.cooldownMin ?? 0;
+  late int _confirm = widget.rule?.confirmSecs ?? 0;
+  late bool _skipKnown = widget.rule?.skipKnown ?? false;
+  late int _modes = widget.rule?.modes ?? _allModes;
   // Caméras de chaque serveur : choix proposés pour caméra, objets et zones.
   Map<PlatformInt64, List<CameraView>> _cameras = {};
   bool _busy = false;
@@ -183,11 +424,17 @@ class _RuleFormState extends State<RuleForm> {
     _loadCameras();
   }
 
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadCameras() async {
     final entries = await Future.wait(
       widget.servers.map((s) async {
         try {
-          return MapEntry(s.id, await listCameras(serverId: s.id));
+          return MapEntry(s.id, rememberLabels(await listCameras(serverId: s.id)));
         } catch (_) {
           return MapEntry(s.id, <CameraView>[]); // serveur injoignable : pas de suggestions
         }
@@ -203,7 +450,8 @@ class _RuleFormState extends State<RuleForm> {
       ({...available, ...selected}.toList()..sort());
 
   Future<void> _save() async {
-    if (_days == 0) return _snack('Choisissez au moins un jour.');
+    if (_days == 0) return say(context, 'Choisissez au moins un jour.');
+    if (_modes == 0) return say(context, 'Choisissez au moins un mode.');
     setState(() => _busy = true);
     try {
       await saveRule(
@@ -219,32 +467,40 @@ class _RuleFormState extends State<RuleForm> {
           quietTo: _quietTo == null ? null : _fmt(_quietTo!),
           daysMask: _days,
           enabled: widget.rule?.enabled ?? true,
+          name: _name.text,
+          style: _style,
+          showImage: _image,
+          cooldownMin: _cooldown,
+          confirmSecs: _confirm,
+          skipKnown: _skipKnown,
+          modes: _modes,
         ),
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      _snack(describeError(e));
+      if (mounted) say(context, describeError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _delete() async {
-    await deleteRule(id: widget.rule!.id);
-    if (mounted) Navigator.pop(context, true);
+    setState(() => _busy = true);
+    try {
+      await deleteRule(id: widget.rule!.id);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) say(context, describeError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
-
-  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   Future<TimeOfDay?> _pick(TimeOfDay initial) => showTimePicker(context: context, initialTime: initial);
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    Widget section(String title) => Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 8),
-      child: Text(title, style: text.titleSmall),
-    );
     final cams = _serverCameras;
     final camera = cams.where((c) => c.name == _camera).firstOrNull;
     final labelChoices = _choices(
@@ -252,6 +508,10 @@ class _RuleFormState extends State<RuleForm> {
       _labels,
     );
     final zoneChoices = _choices(camera?.zones ?? const [], _zones);
+    // Valeur enregistrée hors des choix habituels : gardée dans la liste.
+    Map<int, String> delays(List<int> values, int current, String none, String unit) => {
+      for (final v in {...values, current}.toList()..sort()) v: v == 0 ? none : '$v $unit',
+    };
 
     Widget chips(List<String> choices, Set<String> selected, String none, {String Function(String)? show}) =>
         choices.isEmpty
@@ -277,11 +537,27 @@ class _RuleFormState extends State<RuleForm> {
             IconButton(tooltip: 'Supprimer', onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline)),
         ],
       ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: FilledButton(onPressed: _busy ? null : _save, child: const Text('Enregistrer')),
+        ),
+      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        padding: pagePadding,
         children: [
-          section('Type'),
+          TextField(
+            controller: _name,
+            maxLength: 60,
+            decoration: const InputDecoration(
+              labelText: 'Nom (facultatif)',
+              hintText: 'Inconnu devant la porte',
+              counterText: '',
+            ),
+          ),
+          const SectionTitle('Type'),
           SegmentedButton<RuleSeverityDto>(
+            showSelectedIcon: false,
             segments: const [
               ButtonSegment(value: RuleSeverityDto.alert, label: Text('Alertes')),
               ButtonSegment(value: RuleSeverityDto.detection, label: Text('Détections')),
@@ -290,7 +566,7 @@ class _RuleFormState extends State<RuleForm> {
             selected: {_severity},
             onSelectionChanged: (s) => setState(() => _severity = s.first),
           ),
-          section('Où'),
+          const SectionTitle('Où'),
           DropdownButtonFormField<PlatformInt64?>(
             initialValue: _server,
             decoration: const InputDecoration(labelText: 'Serveur'),
@@ -314,7 +590,8 @@ class _RuleFormState extends State<RuleForm> {
             ),
             items: [
               const DropdownMenuItem(value: null, child: Text('Toutes les caméras')),
-              for (final c in _choices(cams.map((c) => c.name), {?_camera})) DropdownMenuItem(value: c, child: Text(c)),
+              for (final c in _choices(cams.map((c) => c.name), {?_camera}))
+                DropdownMenuItem(value: c, child: Text(camLabel(c))),
             ],
             onChanged: _server == null
                 ? null
@@ -323,18 +600,109 @@ class _RuleFormState extends State<RuleForm> {
                     _zones.clear();
                   }),
           ),
-          section('Objets (aucun choisi = tous)'),
-          chips(labelChoices, _labels, 'Liste indisponible : serveur injoignable.', show: (l) => labelName(label: l)),
-          section('Zones (aucune choisie = toutes)'),
+          const SectionTitle('Zones (aucune choisie = toutes)'),
           chips(zoneChoices, _zones, 'Choisissez une caméra pour filtrer par zone.'),
-          section('Score minimum : ${_minScore == 0 ? 'aucun' : '${(_minScore * 100).round()} %'}'),
-          Slider(
-            value: _minScore,
-            divisions: 20,
-            label: '${(_minScore * 100).round()} %',
-            onChanged: (v) => setState(() => _minScore = v),
+          const SectionTitle('Objets (aucun choisi = tous)'),
+          chips(labelChoices, _labels, 'Liste indisponible : serveur injoignable.', show: (l) => labelName(label: l)),
+          const SectionTitle('Contre le bruit'),
+          SettingsCard(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.percent),
+                title: Text('Score minimum : ${_minScore == 0 ? 'aucun' : '${(_minScore * 100).round()} %'}'),
+                subtitle: Slider(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  value: _minScore,
+                  divisions: 20,
+                  label: '${(_minScore * 100).round()} %',
+                  onChanged: (v) => setState(() => _minScore = v),
+                ),
+              ),
+              ChoiceTile(
+                icon: Icons.timer_outlined,
+                title: 'Présence minimale',
+                subtitle: 'Ignore ce qui ne fait que passer',
+                value: _confirm,
+                choices: delays(const [0, 3, 5, 10, 20, 30, 45], _confirm, 'Aucune', 's'),
+                onChanged: (v) => setState(() => _confirm = v),
+              ),
+              ChoiceTile(
+                icon: Icons.hourglass_bottom,
+                title: 'Pause entre deux alertes',
+                subtitle: 'Pour une même caméra',
+                value: _cooldown,
+                choices: delays(const [0, 1, 2, 5, 10, 15, 30, 60], _cooldown, 'Aucune', 'min'),
+                onChanged: (v) => setState(() => _cooldown = v),
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.face_outlined),
+                title: const Text('Ignorer les personnes reconnues'),
+                subtitle: const Text(
+                  'Demande la reconnaissance faciale de Frigate. L\'alerte attend 10 s que le visage soit reconnu.',
+                ),
+                value: _skipKnown,
+                onChanged: (v) => setState(() => _skipKnown = v),
+              ),
+            ],
           ),
-          section('Jours'),
+          const SectionTitle('Présentation'),
+          SegmentedButton<RuleStyleDto>(
+            showSelectedIcon: false,
+            segments: [for (final s in RuleStyleDto.values) ButtonSegment(value: s, label: Text(styleName(s)))],
+            selected: {_style},
+            onSelectionChanged: (s) => setState(() => _style = s.first),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+            child: Text(switch (_style) {
+              RuleStyleDto.urgent =>
+                'Sonne comme une alarme, même en « Ne pas déranger » si Android y autorise les alarmes.',
+              RuleStyleDto.normal => 'Son et bandeau en haut de l\'écran.',
+              RuleStyleDto.silent =>
+                'Ni son ni bandeau${isTv ? ', ni fenêtre sur la télé' : ''} : elle attend dans le volet.',
+            }, style: text.bodySmall),
+          ),
+          SettingsCard(
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.image_outlined),
+                title: const Text('Afficher l\'image'),
+                value: _image,
+                onChanged: (v) => setState(() => _image = v),
+              ),
+              if (widget.rule != null && !isTv)
+                NavTile(
+                  icon: Icons.music_note_outlined,
+                  title: 'Son et vibration',
+                  subtitle: 'Propres à cette règle, dans les réglages Android',
+                  onTap: () async {
+                    // Le canal du style enregistré : changer de style se fait d'abord ici, puis « Enregistrer ».
+                    final r = widget.rule!;
+                    final ok = await platform.invokeMethod<bool>('openRuleChannel', {
+                      'id': r.id.toInt(),
+                      'name': r.name,
+                      'style': r.style.name,
+                    });
+                    if (ok == false && context.mounted) say(context, 'Réglage absent de cet appareil.');
+                  },
+                ),
+            ],
+          ),
+          const SectionTitle('Modes'),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (i, m) in alertModes.indexed)
+                FilterChip(
+                  avatar: Icon(m.$2, size: 18),
+                  showCheckmark: false,
+                  label: Text(m.$1),
+                  selected: _modes & (1 << i) != 0,
+                  onSelected: (_) => setState(() => _modes ^= 1 << i),
+                ),
+            ],
+          ),
+          const SectionTitle('Jours'),
           Wrap(
             spacing: 6,
             children: [
@@ -347,45 +715,46 @@ class _RuleFormState extends State<RuleForm> {
                 ),
             ],
           ),
-          section('Heures silencieuses'),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Pas de notification pendant une plage'),
-            value: _quietFrom != null,
-            onChanged: (on) => setState(() {
-              _quietFrom = on ? const TimeOfDay(hour: 22, minute: 0) : null;
-              _quietTo = on ? const TimeOfDay(hour: 7, minute: 0) : null;
-            }),
-          ),
-          if (_quietFrom != null)
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      final t = await _pick(_quietFrom!);
-                      if (t != null) setState(() => _quietFrom = t);
-                    },
-                    child: Text('De ${_fmt(_quietFrom!)}'),
+          const SectionTitle('Heures silencieuses'),
+          SettingsCard(
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.bedtime_outlined),
+                title: const Text('Pas de notification pendant une plage'),
+                value: _quietFrom != null,
+                onChanged: (on) => setState(() {
+                  _quietFrom = on ? const TimeOfDay(hour: 22, minute: 0) : null;
+                  _quietTo = on ? const TimeOfDay(hour: 7, minute: 0) : null;
+                }),
+              ),
+              if (_quietFrom != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            final t = await _pick(_quietFrom!);
+                            if (t != null) setState(() => _quietFrom = t);
+                          },
+                          child: Text('De ${_fmt(_quietFrom!)}'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            final t = await _pick(_quietTo!);
+                            if (t != null) setState(() => _quietTo = t);
+                          },
+                          child: Text('À ${_fmt(_quietTo!)}'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      final t = await _pick(_quietTo!);
-                      if (t != null) setState(() => _quietTo = t);
-                    },
-                    child: Text('À ${_fmt(_quietTo!)}'),
-                  ),
-                ),
-              ],
-            ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-            child: const Text('Enregistrer'),
+            ],
           ),
         ],
       ),
