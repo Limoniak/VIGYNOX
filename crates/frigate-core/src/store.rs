@@ -156,11 +156,11 @@ impl Store {
         let row = sqlx::query(
             "INSERT INTO notification_rules
                (id, server_id, camera, labels_json, zones_json, severity, min_score, quiet_from, quiet_to, days_mask, enabled,
-                name, style, show_image, cooldown_min, confirm_secs, skip_known, modes)
+                name, style, image, cooldown_min, confirm_secs, skip_known, modes)
              VALUES (NULLIF(?1, 0), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
              ON CONFLICT(id) DO UPDATE SET server_id = ?2, camera = ?3, labels_json = ?4, zones_json = ?5,
                severity = ?6, min_score = ?7, quiet_from = ?8, quiet_to = ?9, days_mask = ?10, enabled = ?11,
-               name = ?12, style = ?13, show_image = ?14, cooldown_min = ?15, confirm_secs = ?16, skip_known = ?17, modes = ?18
+               name = ?12, style = ?13, image = ?14, cooldown_min = ?15, confirm_secs = ?16, skip_known = ?17, modes = ?18
              RETURNING id",
         )
         .bind(rule.id)
@@ -176,7 +176,7 @@ impl Store {
         .bind(rule.enabled)
         .bind(&rule.name)
         .bind(&rule.style)
-        .bind(rule.show_image)
+        .bind(&rule.image)
         .bind(rule.cooldown_min)
         .bind(rule.confirm_secs)
         .bind(rule.skip_known)
@@ -187,11 +187,13 @@ impl Store {
     }
 
     /// Enregistre la review comme notifiée. `false` si elle l'était déjà.
-    pub async fn mark_notified(&self, server_id: i64, review_id: &str, camera: &str, now: f64) -> Result<bool, Error> {
-        let done = sqlx::query("INSERT OR IGNORE INTO notified (server_id, review_id, camera, at) VALUES (?, ?, ?, ?)")
+    /// `image` : chemin de l'image affichée, vide sans image.
+    pub async fn mark_notified(&self, server_id: i64, review_id: &str, camera: &str, image: &str, now: f64) -> Result<bool, Error> {
+        let done = sqlx::query("INSERT OR IGNORE INTO notified (server_id, review_id, camera, image_path, at) VALUES (?, ?, ?, ?, ?)")
             .bind(server_id)
             .bind(review_id)
             .bind(camera)
+            .bind(image)
             .bind(now)
             .execute(&self.pool)
             .await?;
@@ -205,6 +207,16 @@ impl Store {
             .fetch_optional(&self.pool)
             .await?;
         Ok(row.is_some())
+    }
+
+    /// Image choisie pour une alerte déjà affichée ; absente si elle date d'avant ce choix.
+    pub async fn notified_image(&self, server_id: i64, review_id: &str) -> Result<Option<String>, Error> {
+        let row = sqlx::query("SELECT image_path FROM notified WHERE server_id = ? AND review_id = ?")
+            .bind(server_id)
+            .bind(review_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.and_then(|r| r.get(0)))
     }
 
     /// Heure de la dernière alerte affichée pour cette caméra.
@@ -425,7 +437,7 @@ fn rule_from_row(r: &sqlx::sqlite::SqliteRow) -> Rule {
         enabled: r.get::<i64, _>("enabled") != 0,
         name: r.get("name"),
         style: r.get("style"),
-        show_image: r.get::<i64, _>("show_image") != 0,
+        image: r.get("image"),
         cooldown_min: r.get("cooldown_min"),
         confirm_secs: r.get("confirm_secs"),
         skip_known: r.get::<i64, _>("skip_known") != 0,

@@ -233,6 +233,51 @@ async fn confirmation_waits_then_reads_the_object_again() {
     assert!(decide(&conn, &store, &msg, start + 9.0, now).await.is_some(), "toujours là");
 }
 
+/// Image au choix de la règle : le bon objet, le même après la mise à jour GenAI, et un repli s'il manque.
+#[tokio::test]
+async fn image_follows_the_rule_choice() {
+    use wiremock::matchers::query_param;
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    for (id, label, score) in [("ev1", "car", 0.95), ("ev2", "person", 0.8)] {
+        let ev = serde_json::json!({"id": id, "label": label, "camera": "portail", "data": {"score": score}});
+        Mock::given(path(format!("/api/events/{id}"))).respond_with(ResponseTemplate::new(200).set_body_json(ev)).mount(&local).await;
+    }
+    for (crop, bbox, body) in [("1", "0", "zoom"), ("0", "0", "full"), ("0", "1", "boxed")] {
+        Mock::given(path("/api/events/ev2/snapshot.jpg"))
+            .and(query_param("crop", crop))
+            .and(query_param("bbox", bbox))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body))
+            .mount(&local)
+            .await;
+    }
+    Mock::given(path("/clips/review/thumb-portail-xyz.webp"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes("scene"))
+        .mount(&local)
+        .await;
+    let conn = ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap();
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap().and_hms_opt(12, 0, 0).unwrap();
+    let person = Some(vec!["person".to_owned()]);
+    let car = Some(vec!["car".to_owned(), "person".to_owned()]);
+    for (image, labels, want) in [
+        ("zoom", &person, Some("zoom")),
+        ("full", &person, Some("full")),
+        ("boxed", &person, Some("boxed")),
+        ("scene", &person, Some("scene")),
+        ("none", &person, None),
+        ("zoom", &car, Some("scene")), // la voiture, plus sûre, n'a pas d'image : repli
+    ] {
+        let (store, _dir) = store().await;
+        store.save_rule(&Rule { id: 1, image: image.into(), labels: labels.clone(), ..Rule::default() }).await.unwrap();
+        for (kind, summary) in [(ReviewMsgKind::New, false), (ReviewMsgKind::Genai, true)] {
+            let mut msg = alert_msg(kind, summary);
+            msg.after.data.detections = vec!["ev1".into(), "ev2".into()];
+            let n = decide(&conn, &store, &msg, 10.0, now).await.unwrap();
+            assert_eq!(n.image.as_deref(), want.map(str::as_bytes), "{image}, résumé : {summary}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn notifies_once_then_updates_with_genai() {
     let local = MockServer::start().await;
@@ -661,7 +706,7 @@ async fn new_server_does_not_inherit_a_deleted_one() {
     let old = store.save_server(&s).await.unwrap();
     store.set_poll_cursor(old, 1.0).await.unwrap();
     store.snooze(old, "portail", f64::MAX).await.unwrap();
-    store.mark_notified(old, "r1", "a", 10.0).await.unwrap();
+    store.mark_notified(old, "r1", "a", "", 10.0).await.unwrap();
 
     store.delete_server(old).await.unwrap();
     let new = store.save_server(&s).await.unwrap();
@@ -669,7 +714,7 @@ async fn new_server_does_not_inherit_a_deleted_one() {
 
     assert!(store.poll_cursor(new).await.unwrap().is_none(), "pas de vieux point de reprise");
     assert!(!store.is_snoozed(new, "portail", 100.0).await.unwrap(), "pas de vieux snooze");
-    assert!(store.mark_notified(new, "r1", "a", 20.0).await.unwrap(), "pas de vieil historique");
+    assert!(store.mark_notified(new, "r1", "a", "", 20.0).await.unwrap(), "pas de vieil historique");
 }
 
 #[tokio::test]
@@ -1120,7 +1165,9 @@ async fn real_frigate_alert_becomes_notification() {
         ServerConn::build(&s, &ServerSecrets { password: Some(password), ..Default::default() }).unwrap(),
     );
     let (store, _dir) = store().await;
-    store.save_rule(&Rule::default()).await.unwrap();
+    // `FRIGATE_DEMO_IMAGE=zoom` : la même alerte avec un autre cadrage.
+    let image = std::env::var("FRIGATE_DEMO_IMAGE").unwrap_or("scene".into());
+    store.save_rule(&Rule { image, ..Rule::default() }).await.unwrap();
 
     struct Collect(Mutex<Vec<notify::NotificationRequest>>);
     impl crate::realtime::Sink for Collect {
@@ -1142,12 +1189,19 @@ async fn real_frigate_alert_becomes_notification() {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     }
     task.abort();
+    // Les trois cadrages, à regarder.
+    for (crop, bbox) in [(1, 0), (0, 0), (0, 1)] {
+        let list: Vec<crate::model::Event> = conn.get_json("/api/events?limit=1&has_snapshot=1").await.unwrap();
+        let p = format!("/api/events/{}/snapshot.jpg?crop={crop}&bbox={bbox}&timestamp=0&height=480&quality=80", list[0].id);
+        std::fs::write(format!("{dir}/shot-{crop}{bbox}.jpg"), conn.get_bytes(&p, 2 << 20).await.unwrap()).unwrap();
+    }
     let got = sink.0.lock().unwrap();
     let n = got.iter().find(|n| !n.update_only).expect("aucune alerte notifiée en 3 min");
     assert!(["entree", "rue", "jardin"].contains(&n.camera.as_str()), "{}", n.camera);
     assert!(n.title.contains(&n.camera), "{}", n.title);
     assert!(n.deep_link.contains(&n.review_id), "{}", n.deep_link);
     let image = n.image.as_ref().expect("image de l'alerte");
+    std::fs::write(format!("{dir}/alerte"), image).unwrap();
     assert!(image.len() > 1000, "image de {} octets", image.len());
     println!("notifié : {} — {} ({} octets d'image)", n.title, n.body, image.len());
 }

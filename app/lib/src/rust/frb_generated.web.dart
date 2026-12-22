@@ -340,6 +340,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RuleDto dco_decode_rule_dto(dynamic raw);
 
   @protected
+  RuleImageDto dco_decode_rule_image_dto(dynamic raw);
+
+  @protected
   RuleSeverityDto dco_decode_rule_severity_dto(dynamic raw);
 
   @protected
@@ -756,6 +759,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RuleDto sse_decode_rule_dto(SseDeserializer deserializer);
+
+  @protected
+  RuleImageDto sse_decode_rule_image_dto(SseDeserializer deserializer);
 
   @protected
   RuleSeverityDto sse_decode_rule_severity_dto(SseDeserializer deserializer);
@@ -1299,6 +1305,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_rule_dto(RuleDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rule_image_dto(RuleImageDto self, SseSerializer serializer);
 
   @protected
   void sse_encode_rule_severity_dto(

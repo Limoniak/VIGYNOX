@@ -31,7 +31,9 @@ pub struct Rule {
     pub name: Option<String>,
     /// `urgent`, `normal` ou `silent`.
     pub style: String,
-    pub show_image: bool,
+    /// `scene` (cadrage de Frigate autour de l'action), `zoom` (l'objet), `full` (image entière),
+    /// `boxed` (image entière, objet encadré) ou `none`.
+    pub image: String,
     /// Minutes sans nouvelle alerte de la même caméra ; 0 = pas de limite.
     pub cooldown_min: i64,
     /// L'objet doit être resté au moins ce temps ; 0 = alerte immédiate.
@@ -65,7 +67,7 @@ impl Default for Rule {
             enabled: true,
             name: None,
             style: "normal".into(),
-            show_image: true,
+            image: "scene".into(),
             cooldown_min: 0,
             confirm_secs: 0,
             skip_known: false,
@@ -101,6 +103,9 @@ impl Rule {
         }
         if !matches!(self.style.as_str(), "urgent" | "normal" | "silent") {
             return bad("style inconnu");
+        }
+        if !matches!(self.image.as_str(), "scene" | "zoom" | "full" | "boxed" | "none") {
+            return bad("image inconnue");
         }
         if !(0..=1440).contains(&self.cooldown_min) || !(0..=MAX_CONFIRM_SECS).contains(&self.confirm_secs) {
             return bad("délai hors limites");
@@ -222,7 +227,9 @@ pub async fn handle(
 
     // Résumé GenAI arrivé après coup : on met à jour la notification existante.
     if has_summary && store.mark_summary_sent(sid, &review.id).await? {
-        return Ok(Outcome::Notify(Box::new(build(conn, store, review, None, now_ts).await)));
+        let image = store.notified_image(sid, &review.id).await?;
+        let image = image.or_else(|| review.thumb_url_path().map(str::to_owned)).unwrap_or_default();
+        return Ok(Outcome::Notify(Box::new(build(conn, store, review, None, &image, now_ts).await)));
     }
     if msg.kind == ReviewMsgKind::Unknown || store.was_notified(sid, &review.id).await? {
         return Ok(Outcome::Ignore);
@@ -251,13 +258,14 @@ pub async fn handle(
         let wait = waiting.iter().map(|r| r.wait_secs() - elapsed).reduce(f64::min);
         return Ok(wait.map_or(Outcome::Ignore, Outcome::Later));
     };
-    if !store.mark_notified(sid, &review.id, &review.camera, now_ts).await? {
+    let image = image_path(conn, review, &rule).await;
+    if !store.mark_notified(sid, &review.id, &review.camera, &image, now_ts).await? {
         return Ok(Outcome::Ignore); // déjà notifiée
     }
     if has_summary {
         store.mark_summary_sent(sid, &review.id).await?;
     }
-    Ok(Outcome::Notify(Box::new(build(conn, store, review, Some(&rule), now_ts).await)))
+    Ok(Outcome::Notify(Box::new(build(conn, store, review, Some(&rule), &image, now_ts).await)))
 }
 
 /// Ce que disent les objets suivis d'une review.
@@ -296,8 +304,55 @@ fn facts_of(events: &[Event], all_read: bool, names: &[String], now: f64) -> Fac
     }
 }
 
-/// `rule` absente : mise à jour silencieuse d'une notification déjà affichée.
-async fn build(conn: &ServerConn, store: &Store, review: &Review, rule: Option<&Rule>, now: f64) -> NotificationRequest {
+/// Image d'un objet suivi, pendant comme après son passage : recadrée, entière ou encadrée par Frigate.
+fn object_image(event_id: &str, choice: &str) -> String {
+    let (crop, bbox) = ((choice == "zoom") as u8, (choice == "boxed") as u8);
+    format!("/api/events/{event_id}/snapshot.jpg?crop={crop}&bbox={bbox}&timestamp=0&height=480&quality=80")
+}
+
+/// Chemin de l'image voulue par la règle ; vide sans image.
+async fn image_path(conn: &ServerConn, review: &Review, rule: &Rule) -> String {
+    let ids = &review.data.detections;
+    if rule.image == "none" {
+        return String::new();
+    }
+    if rule.image == "scene" || ids.is_empty() {
+        return review.thumb_url_path().unwrap_or_default().to_owned();
+    }
+    // Plusieurs objets : celui que la règle surveille, puis le plus sûr. Un serveur lent ne retarde pas l'alerte.
+    let mut best: Option<((bool, f64), &String)> = None;
+    if ids.len() > 1 {
+        let choose = async {
+            for id in ids.iter().take(MAX_SCORE_LOOKUPS) {
+                let Ok(ev) = conn.get_json::<Event>(&format!("/api/events/{id}")).await else { continue };
+                let wanted = rule.labels.as_ref().is_none_or(|l| l.contains(&ev.label));
+                let rank = (wanted, ev.best_score().unwrap_or(0.0));
+                if best.is_none_or(|(b, _)| rank > b) {
+                    best = Some((rank, id));
+                }
+            }
+        };
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), choose).await;
+    }
+    object_image(best.map_or(&ids[0], |(_, id)| id), &rule.image)
+}
+
+async fn fetch_image(conn: &ServerConn, path: &str) -> Option<Vec<u8>> {
+    if path.is_empty() {
+        return None;
+    }
+    conn.get_bytes(path, MAX_THUMB_BYTES).await.inspect_err(|e| tracing::warn!(error = %e, "image indisponible")).ok()
+}
+
+/// `rule` absente : mise à jour silencieuse d'une notification déjà affichée. `image` : chemin, vide sans image.
+async fn build(
+    conn: &ServerConn,
+    store: &Store,
+    review: &Review,
+    rule: Option<&Rule>,
+    image: &str,
+    now: f64,
+) -> NotificationRequest {
     let meta = review.data.metadata.clone().unwrap_or_default();
     let camera = store.camera_label(conn.id, &review.camera).await;
     let title = meta.title.unwrap_or_else(|| format!("{camera} : {}", who(review)));
@@ -306,13 +361,11 @@ async fn build(conn: &ServerConn, store: &Store, review: &Review, rule: Option<&
         (true, Severity::Alert) => "Alerte".into(),
         (true, _) => "Détection".into(),
     });
-    let image = match review.thumb_url_path().filter(|_| rule.is_none_or(|r| r.show_image)) {
-        Some(path) => conn
-            .get_bytes(path, MAX_THUMB_BYTES)
-            .await
-            .inspect_err(|e| tracing::warn!(error = %e, "miniature indisponible"))
-            .ok(),
-        None => None,
+    // Image de l'objet indisponible : celle de la review, plutôt que rien.
+    let thumb = review.thumb_url_path().filter(|t| !image.is_empty() && *t != image);
+    let image = match (fetch_image(conn, image).await, thumb) {
+        (None, Some(thumb)) => fetch_image(conn, thumb).await,
+        (found, _) => found,
     };
     let late = review.end_time.is_some_and(|end| now - end > LATE_SECS);
     NotificationRequest {
@@ -364,11 +417,20 @@ pub async fn simulate(
     } else {
         None
     };
-    let mut n = build(conn, store, &review, rule.or(Some(&Rule::default())), now_ts).await;
+    let mut n = build(conn, store, &review, rule.or(Some(&Rule::default())), "", now_ts).await;
     n.body = "Alerte d'essai".into();
     n.deep_link = format!("frigate://live/{}/{camera}", conn.id);
-    if rule.is_none_or(|r| r.show_image) {
-        n.image = conn.get_bytes(&format!("/api/{camera}/latest.webp?height=360"), MAX_THUMB_BYTES).await.ok();
+    let choice = rule.map_or("scene", |r| r.image.as_str());
+    if matches!(choice, "zoom" | "full" | "boxed") {
+        // Le dernier objet de ce type montre le cadrage choisi ; à défaut, la vue actuelle.
+        let query = [("camera", camera), ("label", label), ("has_snapshot", "1"), ("limit", "1")].map(|(k, v)| (k, v.to_owned()));
+        let last = conn.get_json::<Vec<Event>>(&format!("/api/events?{}", crate::query_string(&query))).await.unwrap_or_default();
+        if let Some(ev) = last.first() {
+            n.image = fetch_image(conn, &object_image(&ev.id, choice)).await;
+        }
+    }
+    if choice != "none" && n.image.is_none() {
+        n.image = fetch_image(conn, &format!("/api/{camera}/latest.webp?height=360")).await;
     }
     Ok((n, muted.map(str::to_owned)))
 }
@@ -410,6 +472,7 @@ mod tests {
         let bad = [
             Rule { severity: "toutes".into(), ..Rule::default() },
             Rule { style: "fort".into(), ..Rule::default() },
+            Rule { image: "floue".into(), ..Rule::default() },
             Rule { confirm_secs: 600, ..Rule::default() },
             Rule { cooldown_min: -1, ..Rule::default() },
             Rule { modes: 0, ..Rule::default() },

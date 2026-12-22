@@ -369,6 +369,14 @@ void main() {
     screen('regles-$sheet', (_, _, _, _) => const RulesScreen(), then: (t) => tap(t, find.text(sheet)));
   }
   screen('regle', (s, _, _, _) => RuleForm(servers: [s]));
+  screen(
+    'regle-image',
+    (s, _, _, _) => RuleForm(servers: [s]),
+    then: (t) async {
+      await t.scrollUntilVisible(find.text('Image'), 200, scrollable: find.byType(Scrollable).first);
+      await tap(t, find.text('Image'));
+    },
+  );
   screen('fausses-alertes', (s, _, _, _) => FalseAlarmsScreen(servers: [s]));
   screen('serveur-nouveau', (_, _, _, _) => const ServerForm());
   screen('serveur', (s, _, _, _) => ServerForm(server: s));

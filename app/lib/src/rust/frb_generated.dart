@@ -5276,12 +5276,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       enabled: dco_decode_bool(arr[10]),
       name: dco_decode_opt_String(arr[11]),
       style: dco_decode_rule_style_dto(arr[12]),
-      showImage: dco_decode_bool(arr[13]),
+      image: dco_decode_rule_image_dto(arr[13]),
       cooldownMin: dco_decode_i_64(arr[14]),
       confirmSecs: dco_decode_i_64(arr[15]),
       skipKnown: dco_decode_bool(arr[16]),
       modes: dco_decode_i_64(arr[17]),
     );
+  }
+
+  @protected
+  RuleImageDto dco_decode_rule_image_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return RuleImageDto.values[raw as int];
   }
 
   @protected
@@ -6746,7 +6752,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_enabled = sse_decode_bool(deserializer);
     var var_name = sse_decode_opt_String(deserializer);
     var var_style = sse_decode_rule_style_dto(deserializer);
-    var var_showImage = sse_decode_bool(deserializer);
+    var var_image = sse_decode_rule_image_dto(deserializer);
     var var_cooldownMin = sse_decode_i_64(deserializer);
     var var_confirmSecs = sse_decode_i_64(deserializer);
     var var_skipKnown = sse_decode_bool(deserializer);
@@ -6765,12 +6771,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       enabled: var_enabled,
       name: var_name,
       style: var_style,
-      showImage: var_showImage,
+      image: var_image,
       cooldownMin: var_cooldownMin,
       confirmSecs: var_confirmSecs,
       skipKnown: var_skipKnown,
       modes: var_modes,
     );
+  }
+
+  @protected
+  RuleImageDto sse_decode_rule_image_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return RuleImageDto.values[inner];
   }
 
   @protected
@@ -8070,11 +8083,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.enabled, serializer);
     sse_encode_opt_String(self.name, serializer);
     sse_encode_rule_style_dto(self.style, serializer);
-    sse_encode_bool(self.showImage, serializer);
+    sse_encode_rule_image_dto(self.image, serializer);
     sse_encode_i_64(self.cooldownMin, serializer);
     sse_encode_i_64(self.confirmSecs, serializer);
     sse_encode_bool(self.skipKnown, serializer);
     sse_encode_i_64(self.modes, serializer);
+  }
+
+  @protected
+  void sse_encode_rule_image_dto(RuleImageDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected

@@ -1,6 +1,7 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
+import 'actions.dart' show pickAction;
 import 'servers.dart' show camLabel, platform, rememberLabels, savePref, uiPrefs;
 import 'src/rust/api/alerts.dart';
 import 'src/rust/api/browse.dart' show labelName;
@@ -182,7 +183,7 @@ class _RulesScreenState extends State<RulesScreen> {
           enabled: enabled,
           name: r.name,
           style: r.style,
-          showImage: r.showImage,
+          image: r.image,
           cooldownMin: r.cooldownMin,
           confirmSecs: r.confirmSecs,
           skipKnown: r.skipKnown,
@@ -269,6 +270,15 @@ class _RulesScreenState extends State<RulesScreen> {
     );
   }
 }
+
+/// Images possibles d'une alerte.
+const ruleImages = {
+  RuleImageDto.scene: (Icons.crop_16_9, 'Autour de l\'action (cadrage de Frigate)'),
+  RuleImageDto.zoom: (Icons.center_focus_strong_outlined, 'Zoom sur l\'objet détecté'),
+  RuleImageDto.full: (Icons.image_outlined, 'Image entière de la caméra'),
+  RuleImageDto.boxed: (Icons.highlight_alt, 'Image entière, objet encadré'),
+  RuleImageDto.hidden: (Icons.hide_image_outlined, 'Sans image'),
+};
 
 /// Boutons possibles d'une notification (mêmes clés que Notifier.kt).
 const notificationActions = {
@@ -491,7 +501,7 @@ class _RuleFormState extends State<RuleForm> {
   late TimeOfDay? _quietFrom = parseHour(widget.rule?.quietFrom);
   late TimeOfDay? _quietTo = parseHour(widget.rule?.quietTo);
   late RuleStyleDto _style = widget.rule?.style ?? RuleStyleDto.normal;
-  late bool _image = widget.rule?.showImage ?? true;
+  late RuleImageDto _image = widget.rule?.image ?? RuleImageDto.scene;
   late int _cooldown = widget.rule?.cooldownMin ?? 0;
   late int _confirm = widget.rule?.confirmSecs ?? 0;
   late bool _skipKnown = widget.rule?.skipKnown ?? false;
@@ -551,7 +561,7 @@ class _RuleFormState extends State<RuleForm> {
           enabled: widget.rule?.enabled ?? true,
           name: _name.text,
           style: _style,
-          showImage: _image,
+          image: _image,
           cooldownMin: _cooldown,
           confirmSecs: _confirm,
           skipKnown: _skipKnown,
@@ -748,11 +758,16 @@ class _RuleFormState extends State<RuleForm> {
             ),
             SettingsCard(
               children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.image_outlined),
-                  title: const Text('Afficher l\'image'),
-                  value: _image,
-                  onChanged: (v) => setState(() => _image = v),
+                NavTile(
+                  icon: Icons.image_outlined,
+                  title: 'Image',
+                  subtitle: ruleImages[_image]!.$2,
+                  onTap: () async {
+                    final v = await pickAction(context, 'Image de l\'alerte', [
+                      for (final MapEntry(key: k, value: (icon, label)) in ruleImages.entries) (k, icon, label),
+                    ]);
+                    if (v != null && mounted) setState(() => _image = v);
+                  },
                 ),
                 if (widget.rule != null && !isTv)
                   NavTile(

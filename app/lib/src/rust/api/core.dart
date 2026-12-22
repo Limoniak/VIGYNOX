@@ -585,7 +585,7 @@ class RuleDto {
   final bool enabled;
   final String? name;
   final RuleStyleDto style;
-  final bool showImage;
+  final RuleImageDto image;
 
   /// Minutes entre deux alertes d'une même caméra ; 0 = pas de limite.
   final PlatformInt64 cooldownMin;
@@ -613,7 +613,7 @@ class RuleDto {
     required this.enabled,
     this.name,
     required this.style,
-    required this.showImage,
+    required this.image,
     required this.cooldownMin,
     required this.confirmSecs,
     required this.skipKnown,
@@ -635,7 +635,7 @@ class RuleDto {
       enabled.hashCode ^
       name.hashCode ^
       style.hashCode ^
-      showImage.hashCode ^
+      image.hashCode ^
       cooldownMin.hashCode ^
       confirmSecs.hashCode ^
       skipKnown.hashCode ^
@@ -659,11 +659,25 @@ class RuleDto {
           enabled == other.enabled &&
           name == other.name &&
           style == other.style &&
-          showImage == other.showImage &&
+          image == other.image &&
           cooldownMin == other.cooldownMin &&
           confirmSecs == other.confirmSecs &&
           skipKnown == other.skipKnown &&
           modes == other.modes;
+}
+
+/// Image de l'alerte.
+enum RuleImageDto {
+  /// Cadrage de Frigate autour de l'action.
+  scene,
+
+  /// Gros plan de l'objet.
+  zoom,
+  full,
+
+  /// Image entière, objet encadré.
+  boxed,
+  hidden,
 }
 
 enum RuleSeverityDto { alert, detection, any }

@@ -92,7 +92,7 @@ void main() {
         daysMask: 31,
         enabled: true,
         style: RuleStyleDto.urgent,
-        showImage: false,
+        image: RuleImageDto.zoom,
         cooldownMin: 5,
         confirmSecs: 10,
         skipKnown: true,
@@ -104,8 +104,8 @@ void main() {
     expect(saved.severity, RuleSeverityDto.any);
     expect(saved.style, RuleStyleDto.urgent);
     expect(
-      (saved.showImage, saved.cooldownMin, saved.confirmSecs, saved.skipKnown, saved.modes),
-      (false, 5, 10, true, 6),
+      (saved.image, saved.cooldownMin, saved.confirmSecs, saved.skipKnown, saved.modes),
+      (RuleImageDto.zoom, 5, 10, true, 6),
     );
     await expectLater(
       saveRule(
@@ -116,7 +116,7 @@ void main() {
           daysMask: 0,
           enabled: true,
           style: RuleStyleDto.normal,
-          showImage: true,
+          image: RuleImageDto.scene,
           cooldownMin: 0,
           confirmSecs: 0,
           skipKnown: false,
@@ -142,7 +142,7 @@ void main() {
       daysMask: 127,
       enabled: true,
       style: RuleStyleDto.normal,
-      showImage: true,
+      image: RuleImageDto.scene,
       cooldownMin: 0,
       confirmSecs: 0,
       skipKnown: false,
@@ -162,7 +162,7 @@ void main() {
       daysMask: 0x1F,
       enabled: true,
       style: RuleStyleDto.urgent,
-      showImage: false,
+      image: RuleImageDto.hidden,
       cooldownMin: 5,
       confirmSecs: 10,
       skipKnown: true,

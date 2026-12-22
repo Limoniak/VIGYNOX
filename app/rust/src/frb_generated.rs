@@ -5598,7 +5598,7 @@ impl SseDecode for crate::api::core::RuleDto {
         let mut var_enabled = <bool>::sse_decode(deserializer);
         let mut var_name = <Option<String>>::sse_decode(deserializer);
         let mut var_style = <crate::api::core::RuleStyleDto>::sse_decode(deserializer);
-        let mut var_showImage = <bool>::sse_decode(deserializer);
+        let mut var_image = <crate::api::core::RuleImageDto>::sse_decode(deserializer);
         let mut var_cooldownMin = <i64>::sse_decode(deserializer);
         let mut var_confirmSecs = <i64>::sse_decode(deserializer);
         let mut var_skipKnown = <bool>::sse_decode(deserializer);
@@ -5617,11 +5617,26 @@ impl SseDecode for crate::api::core::RuleDto {
             enabled: var_enabled,
             name: var_name,
             style: var_style,
-            show_image: var_showImage,
+            image: var_image,
             cooldown_min: var_cooldownMin,
             confirm_secs: var_confirmSecs,
             skip_known: var_skipKnown,
             modes: var_modes,
+        };
+    }
+}
+
+impl SseDecode for crate::api::core::RuleImageDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::core::RuleImageDto::Scene,
+            1 => crate::api::core::RuleImageDto::Zoom,
+            2 => crate::api::core::RuleImageDto::Full,
+            3 => crate::api::core::RuleImageDto::Boxed,
+            4 => crate::api::core::RuleImageDto::Hidden,
+            _ => unreachable!("Invalid variant for RuleImageDto: {}", inner),
         };
     }
 }
@@ -6986,7 +7001,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::RuleDto {
             self.enabled.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.style.into_into_dart().into_dart(),
-            self.show_image.into_into_dart().into_dart(),
+            self.image.into_into_dart().into_dart(),
             self.cooldown_min.into_into_dart().into_dart(),
             self.confirm_secs.into_into_dart().into_dart(),
             self.skip_known.into_into_dart().into_dart(),
@@ -6998,6 +7013,30 @@ impl flutter_rust_bridge::IntoDart for crate::api::core::RuleDto {
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::core::RuleDto {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::core::RuleDto> for crate::api::core::RuleDto {
     fn into_into_dart(self) -> crate::api::core::RuleDto {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::core::RuleImageDto {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Scene => 0.into_dart(),
+            Self::Zoom => 1.into_dart(),
+            Self::Full => 2.into_dart(),
+            Self::Boxed => 3.into_dart(),
+            Self::Hidden => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::core::RuleImageDto
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::core::RuleImageDto>
+    for crate::api::core::RuleImageDto
+{
+    fn into_into_dart(self) -> crate::api::core::RuleImageDto {
         self
     }
 }
@@ -8321,11 +8360,30 @@ impl SseEncode for crate::api::core::RuleDto {
         <bool>::sse_encode(self.enabled, serializer);
         <Option<String>>::sse_encode(self.name, serializer);
         <crate::api::core::RuleStyleDto>::sse_encode(self.style, serializer);
-        <bool>::sse_encode(self.show_image, serializer);
+        <crate::api::core::RuleImageDto>::sse_encode(self.image, serializer);
         <i64>::sse_encode(self.cooldown_min, serializer);
         <i64>::sse_encode(self.confirm_secs, serializer);
         <bool>::sse_encode(self.skip_known, serializer);
         <i64>::sse_encode(self.modes, serializer);
+    }
+}
+
+impl SseEncode for crate::api::core::RuleImageDto {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::core::RuleImageDto::Scene => 0,
+                crate::api::core::RuleImageDto::Zoom => 1,
+                crate::api::core::RuleImageDto::Full => 2,
+                crate::api::core::RuleImageDto::Boxed => 3,
+                crate::api::core::RuleImageDto::Hidden => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

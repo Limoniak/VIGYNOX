@@ -476,7 +476,7 @@ pub struct RuleDto {
     pub enabled: bool,
     pub name: Option<String>,
     pub style: RuleStyleDto,
-    pub show_image: bool,
+    pub image: RuleImageDto,
     /// Minutes entre deux alertes d'une même caméra ; 0 = pas de limite.
     pub cooldown_min: i64,
     /// Présence minimale de l'objet, en secondes ; 0 = alerte immédiate.
@@ -485,6 +485,18 @@ pub struct RuleDto {
     pub skip_known: bool,
     /// Bit 0 maison, 1 absent, 2 nuit.
     pub modes: i64,
+}
+
+/// Image de l'alerte.
+pub enum RuleImageDto {
+    /// Cadrage de Frigate autour de l'action.
+    Scene,
+    /// Gros plan de l'objet.
+    Zoom,
+    Full,
+    /// Image entière, objet encadré.
+    Boxed,
+    Hidden,
 }
 
 /// Façon dont Android présente l'alerte.
@@ -526,7 +538,13 @@ pub async fn list_rules() -> Result<Vec<RuleDto>, CoreError> {
                     "silent" => RuleStyleDto::Silent,
                     _ => RuleStyleDto::Normal,
                 },
-                show_image: r.show_image,
+                image: match r.image.as_str() {
+                    "zoom" => RuleImageDto::Zoom,
+                    "full" => RuleImageDto::Full,
+                    "boxed" => RuleImageDto::Boxed,
+                    "none" => RuleImageDto::Hidden,
+                    _ => RuleImageDto::Scene,
+                },
                 cooldown_min: r.cooldown_min,
                 confirm_secs: r.confirm_secs,
                 skip_known: r.skip_known,
@@ -566,7 +584,14 @@ pub async fn save_rule(rule: RuleDto) -> Result<i64, CoreError> {
             RuleStyleDto::Silent => "silent",
         }
         .into(),
-        show_image: rule.show_image,
+        image: match rule.image {
+            RuleImageDto::Scene => "scene",
+            RuleImageDto::Zoom => "zoom",
+            RuleImageDto::Full => "full",
+            RuleImageDto::Boxed => "boxed",
+            RuleImageDto::Hidden => "none",
+        }
+        .into(),
         cooldown_min: rule.cooldown_min,
         confirm_secs: rule.confirm_secs,
         skip_known: rule.skip_known,

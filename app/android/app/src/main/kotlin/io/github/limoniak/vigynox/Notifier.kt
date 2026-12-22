@@ -6,13 +6,17 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import androidx.annotation.Keep
 import org.json.JSONObject
@@ -84,6 +88,23 @@ class Notifier(private val ctx: Context) {
                 .forEach(nm::deleteNotificationChannel)
         }
 
+        /**
+         * Largeur sur hauteur de la place laissée à la grande image. Une notification dépliée ne dépasse pas 294 dp
+         * (358 depuis Android 12), dont 158 pour le texte et les boutons.
+         */
+        fun pictureRatio(ctx: Context): Float =
+            if (Build.VERSION.SDK_INT >= 31) 1.6f
+            else (ctx.resources.configuration.screenWidthDp.coerceAtMost(552) - 48) / 136f
+
+        /** Android rogne le haut et le bas d'une image trop haute, donc la tête d'une personne : bandes sur les côtés. */
+        fun widened(image: Bitmap, ratio: Float): Bitmap {
+            val width = (image.height * ratio).toInt()
+            if (image.width >= width) return image
+            return Bitmap.createBitmap(width, image.height, Bitmap.Config.ARGB_8888).also {
+                Canvas(it).apply { drawColor(Color.BLACK) }.drawBitmap(image, (width - image.width) / 2f, 0f, null)
+            }
+        }
+
         /** Ouvre l'app sur un lien frigate://… (traité par Flutter). */
         fun linkIntent(ctx: Context, link: String, requestCode: Int): PendingIntent =
             PendingIntent.getActivity(
@@ -134,7 +155,7 @@ class Notifier(private val ctx: Context) {
         if (n.getInt("threat") >= 2) builder.setColor(0xFFB3261E.toInt())
         if (bitmap != null) {
             builder.setLargeIcon(bitmap)
-                .setStyle(Notification.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Icon?).setSummaryText(body))
+                .setStyle(Notification.BigPictureStyle().bigPicture(widened(bitmap, pictureRatio(ctx))).bigLargeIcon(null as Icon?).setSummaryText(body))
         } else {
             builder.setStyle(Notification.BigTextStyle().bigText(body))
         }
