@@ -162,7 +162,7 @@ class Notifier(private val ctx: Context) {
         nm.notify(id, builder.build())
         if (!update) {
             // Alerte silencieuse (ou très en retard) : pas de fenêtre par-dessus l'image non plus.
-            if (style != "silent") TvPopup.show(ctx, server, camera, title, body, link, bitmap)
+            if (style != "silent") TvPopup.show(ctx, server, camera, title, body, link, bitmap, id, style == "urgent")
             CameraWidget.refreshAll(ctx) // compteur d'alertes et image à jour
             RecentAlertsWidget.refreshAll(ctx)
         }

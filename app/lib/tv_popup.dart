@@ -13,7 +13,7 @@ Map<String, Object?> popupPrefs() {
   final saved = uiPrefs['popup'];
   return {
     'on': true, 'cams': null, 'size': 35, 'pos': 'tr', 'secs': 12, 'media': 'live', 'text': true, //
-    'sound': false, 'opacity': 100, 'wake': false, 'remote': false,
+    'sound': false, 'opacity': 100, 'wake': false, 'remote': false, 'urgent': null,
     if (saved != null) ...jsonDecode(saved) as Map<String, Object?>,
   };
 }
@@ -29,6 +29,7 @@ class TvPopupScreen extends StatefulWidget {
 class _TvPopupScreenState extends State<TvPopupScreen> {
   final _prefs = popupPrefs();
   bool _allowed = true;
+  bool _editUrgent = false; // réglages affichés : ceux des alertes urgentes
   List<ServerView> _servers = [];
 
   /// `<serveur>/<caméra>` → nom affiché.
@@ -82,6 +83,18 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
     savePref('popup', jsonEncode(_prefs));
   }
 
+  Map<String, Object?>? get _urgent => _prefs['urgent'] as Map<String, Object?>?;
+
+  /// Réglage de la fenêtre affichée à l'écran ; une urgence suit les autres alertes tant qu'on ne change rien.
+  T _look<T>(String key) => ((_editUrgent ? _urgent![key] : null) ?? _prefs[key]) as T;
+
+  void _setLook(String key, Object value) => _editUrgent ? _set('urgent', {..._urgent!, key: value}) : _set(key, value);
+
+  void _toggleUrgent(bool on) {
+    _editUrgent = on;
+    _set('urgent', on ? {'size': 60, 'pos': 'cc', 'secs': 30, 'sound': true} : null);
+  }
+
   void _toggleCamera(String id, bool on) {
     // null = toutes, y compris les caméras ajoutées plus tard.
     final now = (_prefs['cams'] as List?)?.cast<String>().toSet() ?? _cameras.keys.toSet();
@@ -102,6 +115,7 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
         'title': '${_cameras[id]} : personne',
         'body': 'Aperçu de la fenêtre',
         'link': 'frigate://live/$id',
+        'urgent': _editUrgent,
       }),
     });
   }
@@ -155,11 +169,35 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
                   ),
                 ],
               ),
+              const SectionTitle('Alertes urgentes'),
+              SettingsCard(
+                children: [
+                  SwitchListTile(
+                    secondary: const Icon(Icons.priority_high),
+                    title: const Text('Une autre fenêtre pour les urgences'),
+                    subtitle: const Text('Pour les règles dont la présentation est « Urgente ».'),
+                    value: _urgent != null,
+                    onChanged: _toggleUrgent,
+                  ),
+                  if (_urgent != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: false, label: FitText('Régler les normales')),
+                          ButtonSegment(value: true, label: FitText('Régler les urgentes')),
+                        ],
+                        selected: {_editUrgent},
+                        onSelectionChanged: (v) => setState(() => _editUrgent = v.first),
+                      ),
+                    ),
+                ],
+              ),
               const SectionTitle('Position et taille'),
               _PositionPicker(
-                pos: _prefs['pos']! as String,
-                size: _prefs['size']! as int,
-                onChanged: (p) => _set('pos', p),
+                pos: _look<String>('pos'),
+                size: _look<int>('size'),
+                onChanged: (p) => _setLook('pos', p),
               ),
               const SizedBox(height: 12),
               SettingsCard(
@@ -167,32 +205,32 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
                   StepTile(
                     icon: Icons.aspect_ratio,
                     title: 'Taille',
-                    value: _prefs['size']! as int,
+                    value: _look<int>('size'),
                     min: 15,
                     max: 100,
                     step: 5,
                     unit: '% de l\'écran',
-                    onChanged: (v) => _set('size', v),
+                    onChanged: (v) => _setLook('size', v),
                   ),
                   StepTile(
                     icon: Icons.timer_outlined,
                     title: 'Durée',
-                    value: _prefs['secs']! as int,
+                    value: _look<int>('secs'),
                     min: 3,
                     max: 120,
-                    step: (_prefs['secs']! as int) < 15 ? 1 : 5,
+                    step: _look<int>('secs') < 15 ? 1 : 5,
                     unit: 'secondes',
-                    onChanged: (v) => _set('secs', v),
+                    onChanged: (v) => _setLook('secs', v),
                   ),
                   StepTile(
                     icon: Icons.opacity,
                     title: 'Opacité',
-                    value: _prefs['opacity']! as int,
+                    value: _look<int>('opacity'),
                     min: 20,
                     max: 100,
                     step: 10,
                     unit: '%',
-                    onChanged: (v) => _set('opacity', v),
+                    onChanged: (v) => _setLook('opacity', v),
                   ),
                 ],
               ),
@@ -202,22 +240,22 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
                   ChoiceTile(
                     icon: Icons.videocam_outlined,
                     title: 'Image',
-                    value: _prefs['media']! as String,
+                    value: _look<String>('media'),
                     choices: const {'live': 'Vidéo en direct', 'photo': 'Image fixe', 'none': 'Texte seul'},
-                    onChanged: (v) => _set('media', v),
+                    onChanged: (v) => _setLook('media', v),
                   ),
-                  if (_prefs['media'] != 'none')
+                  if (_look<String>('media') != 'none')
                     SwitchListTile(
                       secondary: const Icon(Icons.title),
                       title: const Text('Afficher le texte'),
-                      value: _prefs['text']! as bool,
-                      onChanged: (v) => _set('text', v),
+                      value: _look<bool>('text'),
+                      onChanged: (v) => _setLook('text', v),
                     ),
                   SwitchListTile(
                     secondary: const Icon(Icons.volume_up_outlined),
                     title: const Text('Émettre un bip'),
-                    value: _prefs['sound']! as bool,
-                    onChanged: (v) => _set('sound', v),
+                    value: _look<bool>('sound'),
+                    onChanged: (v) => _setLook('sound', v),
                   ),
                 ],
               ),
@@ -226,9 +264,10 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
                 children: [
                   SwitchListTile(
                     secondary: const Icon(Icons.settings_remote_outlined),
-                    title: const Text('Télécommande : OK ouvre la caméra, Retour ferme'),
+                    title: const Text('Boutons à la télécommande'),
                     subtitle: const Text(
-                      'Pendant la fenêtre, la télécommande ne pilote plus l\'app que vous regardez.',
+                      'Caméra, Revoir, Silence 30 min ; Retour ferme. Pendant la fenêtre, la télécommande ne pilote plus '
+                      'l\'app que vous regardez.',
                     ),
                     value: _prefs['remote']! as bool,
                     onChanged: (v) => _set('remote', v),
@@ -237,8 +276,8 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
                     secondary: const Icon(Icons.power_settings_new),
                     title: const Text('Allumer la télé si elle est en veille'),
                     subtitle: const Text('Selon les modèles : l\'écran s\'allume, ou seulement le boîtier.'),
-                    value: _prefs['wake']! as bool,
-                    onChanged: (v) => _set('wake', v),
+                    value: _look<bool>('wake'),
+                    onChanged: (v) => _setLook('wake', v),
                   ),
                 ],
               ),

@@ -276,7 +276,7 @@ class MainActivity : FlutterActivity() {
                 "previewPopup" -> {
                     val n = org.json.JSONObject(call.argument<String>("json")!!)
                     TvPopup.show(this, n.getLong("server"), n.getString("camera"), n.getString("title"), n.getString("body"),
-                        n.getString("link"), null, preview = true)
+                        n.getString("link"), null, 0, n.getBoolean("urgent"), preview = true)
                     result.success(null)
                 }
                 "ruleChannels" -> { Notifier.syncRuleChannels(this, call.arguments()!!); result.success(null) }

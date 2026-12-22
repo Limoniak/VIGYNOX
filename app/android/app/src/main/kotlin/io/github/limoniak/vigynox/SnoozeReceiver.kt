@@ -14,7 +14,7 @@ import kotlin.concurrent.thread
 /** Boutons d'une notification d'alerte : « Silence 1 h », « Marquer vue », « Ce n'était rien ». */
 class SnoozeReceiver : BroadcastReceiver() {
     companion object {
-        /** [action] : `snooze` ([target] = caméra), `reviewed` ou `false` ([target] = review). */
+        /** [action] : `snooze` ou `snooze30` ([target] = caméra), `reviewed` ou `false` ([target] = review). */
         fun intent(ctx: Context, action: String, serverId: Long, target: String, notificationId: Int): PendingIntent =
             PendingIntent.getBroadcast(
                 ctx,
@@ -41,11 +41,16 @@ class SnoozeReceiver : BroadcastReceiver() {
             }
             if (err == null) {
                 app.getSystemService(NotificationManager::class.java).cancel(intent.getIntExtra("id", 0))
+                // Fenêtre TV : elle est déjà fermée, rien d'autre ne le confirmerait.
+                if (action == "snooze30") toast(app, "Caméra en silence pendant 30 min")
             } else {
                 Log.w("frigate", "action non enregistrée : $err")
-                Handler(Looper.getMainLooper()).post { Toast.makeText(app, "Action impossible : $err", Toast.LENGTH_LONG).show() }
+                toast(app, "Action impossible : $err")
             }
             pending.finish()
         }
     }
+
+    private fun toast(ctx: Context, text: String) =
+        Handler(Looper.getMainLooper()).post { Toast.makeText(ctx, text, Toast.LENGTH_LONG).show() }
 }

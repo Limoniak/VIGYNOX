@@ -398,6 +398,20 @@ void main() {
   screen('serveur-nouveau', (_, _, _, _) => const ServerForm());
   screen('serveur', (s, _, _, _) => ServerForm(server: s));
   screen('tv-installer', (_, _, _, _) => const TvInstallScreen());
+  Widget popup() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async => call.method == 'overlayAllowed' ? true : null,
+    );
+    return const TvPopupScreen();
+  }
+
   screen('tv-fenetre', (_, _, _, _) => const TvPopupScreen());
+  screen('tv-fenetre-reglages', (_, _, _, _) => popup());
+  screen(
+    'tv-fenetre-urgente',
+    (_, _, _, _) => popup(),
+    then: (t) => tap(t, find.text('Une autre fenêtre pour les urgences')),
+  );
   screen('tv-qr', (_, _, _, _) => const TvPairScreen());
 }

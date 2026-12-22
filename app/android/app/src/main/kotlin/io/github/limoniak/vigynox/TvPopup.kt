@@ -6,11 +6,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.PixelFormat
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.net.Uri
@@ -26,6 +29,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -58,15 +62,17 @@ data class PopupPrefs(
     val opacity: Int = 100,
     /** Allume l'écran s'il est éteint. */
     val wake: Boolean = false,
-    /** La télécommande agit sur la fenêtre : OK ouvre la caméra, Retour ferme. */
+    /** La télécommande agit sur la fenêtre : boutons Caméra, Revoir et Silence ; Retour ferme. */
     val remote: Boolean = false,
 ) {
     fun accepts(server: Long, camera: String) = on && (cams == null || "$server/$camera" in cams)
 
     companion object {
-        fun parse(json: String?): PopupPrefs {
+        /** [urgent] : les réglages propres aux alertes urgentes (`urgent`), s'il y en a, remplacent les autres. */
+        fun parse(json: String?, urgent: Boolean = false): PopupPrefs {
             val d = PopupPrefs()
             val o = try { JSONObject(json ?: return d) } catch (e: org.json.JSONException) { return d }
+            if (urgent) o.optJSONObject("urgent")?.let { u -> u.keys().forEach { o.put(it, u.get(it)) } }
             return PopupPrefs(
                 on = o.optBoolean("on", d.on),
                 cams = o.optJSONArray("cams")?.let { a -> (0 until a.length()).map(a::getString).toSet() },
@@ -98,11 +104,17 @@ object TvPopup {
 
     fun allowed(ctx: Context) = Settings.canDrawOverlays(ctx)
 
-    /** [preview] : aperçu demandé dans les réglages, quels que soient les caméras choisies et l'interrupteur. */
-    fun show(ctx: Context, server: Long, camera: String, title: String, body: String, link: String, thumb: Bitmap?, preview: Boolean = false) {
+    /**
+     * [id] : celui de la notification. [preview] : aperçu demandé dans les réglages, quels que soient les caméras
+     * choisies et l'interrupteur ; « Revoir » et « Silence » n'y font rien.
+     */
+    fun show(
+        ctx: Context, server: Long, camera: String, title: String, body: String, link: String, thumb: Bitmap?,
+        id: Int, urgent: Boolean, preview: Boolean = false,
+    ) {
         if (!isTv(ctx) || !allowed(ctx)) return
         val app = ctx.applicationContext
-        val prefs = PopupPrefs.parse(app.getSharedPreferences(MainActivity.UI_PREFS, Context.MODE_PRIVATE).getString("popup", null))
+        val prefs = PopupPrefs.parse(app.getSharedPreferences(MainActivity.UI_PREFS, Context.MODE_PRIVATE).getString("popup", null), urgent)
         if (!preview && !prefs.accepts(server, camera)) return
         val power = app.getSystemService(PowerManager::class.java)
         if (!power.isInteractive) {
@@ -112,22 +124,34 @@ object TvPopup {
                 .acquire(prefs.secs * 1000L)
         }
         main.post {
+            if (current?.urgent == true && !urgent && !preview) return@post // une alerte normale ne chasse pas une urgence
             current?.close()
+            val buttons = buildList {
+                add("Caméra" to { open(app, "frigate://live/$server/${Uri.encode(camera)}") })
+                // Alerte d'essai : aucun enregistrement à revoir.
+                if (preview || Uri.parse(link).host == "review") add("Revoir" to { if (!preview) open(app, "$link?clip=1") })
+                add("Silence 30 min" to { if (!preview) SnoozeReceiver.intent(app, "snooze30", server, camera, id).send() })
+            }
             try {
-                current = Window(app, prefs, title, body, link, thumb).also { it.open(server, camera) }
+                current = Window(app, prefs, title, body, buttons, thumb, urgent).also { it.open(server, camera) }
             } catch (e: Exception) {
                 Log.w("frigate", "fenêtre d'alerte TV : $e") // autorisation retirée entre-temps
             }
         }
     }
 
+    private fun open(ctx: Context, link: String) = ctx.startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+
     private class Window(
         private val ctx: Context,
         private val prefs: PopupPrefs,
         title: String,
         body: String,
-        private val link: String,
-        thumb: Bitmap?,
+        buttons: List<Pair<String, () -> Unit>>,
+        private val thumb: Bitmap?,
+        val urgent: Boolean,
     ) {
         private val wm = ctx.getSystemService(WindowManager::class.java)
         // Pas « width » : dans un « View.apply », ce serait la largeur de la vue, soit 0.
@@ -138,7 +162,25 @@ object TvPopup {
         private val video = TextureView(ctx)
         private var player: ExoPlayer? = null
         @Volatile private var closed = false
-        private val root = FrameLayout(ctx).apply {
+        private val timeout = Runnable(::close)
+        private val row = LinearLayout(ctx).apply {
+            // Fenêtre étroite : les boutons s'empilent.
+            orientation = if (popupWidth < dp(320)) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            buttons.forEach { (label, run) ->
+                val share = if (orientation == LinearLayout.VERTICAL) LinearLayout.LayoutParams(-1, dp(40)) else LinearLayout.LayoutParams(-2, dp(40), 1f)
+                addView(button(label, run), share)
+            }
+        }
+        private val root = object : LinearLayout(ctx) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                postClose() // on s'en sert : elle ne se ferme pas entre-temps
+                if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+                if (event.action == KeyEvent.ACTION_UP) close()
+                return true
+            }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
             val radius = if (prefs.size == 100) 0f else dp(20).toFloat()
             setBackgroundColor(0xFF101827.toInt())
             outlineProvider = object : ViewOutlineProvider() {
@@ -146,12 +188,40 @@ object TvPopup {
             }
             clipToOutline = true
             alpha = prefs.opacity / 100f
-            if (media) {
-                val fill = FrameLayout.LayoutParams(popupWidth, popupWidth * 9 / 16)
-                addView(video, fill)
-                addView(photo, fill)
+            addView(FrameLayout(ctx).apply {
+                if (media) {
+                    // En plein écran, la rangée de boutons garde sa place.
+                    val height = minOf(popupWidth * 9 / 16, ctx.resources.displayMetrics.heightPixels - if (prefs.remote) dp(52) else 0)
+                    val fill = FrameLayout.LayoutParams(popupWidth, height)
+                    addView(video, fill)
+                    addView(photo, fill)
+                }
+                if (prefs.text || !media) addView(caption(title, body), FrameLayout.LayoutParams(popupWidth, -2, Gravity.BOTTOM))
+            })
+            if (prefs.remote) addView(row, LinearLayout.LayoutParams(popupWidth, -2))
+        }
+
+        /** Blanc quand la télécommande est dessus. */
+        private fun button(label: String, run: () -> Unit) = Button(ctx).apply {
+            text = label
+            isAllCaps = false
+            maxLines = 1
+            stateListAnimator = null
+            isFocusableInTouchMode = true
+            setPadding(dp(6), 0, dp(6), 0)
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f)
+            val focused = intArrayOf(android.R.attr.state_focused)
+            setTextColor(ColorStateList(arrayOf(focused, intArrayOf()), intArrayOf(0xFF101827.toInt(), Color.WHITE)))
+            background = StateListDrawable().apply {
+                addState(focused, GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(20).toFloat() })
+                addState(intArrayOf(), ColorDrawable(Color.TRANSPARENT))
             }
-            if (prefs.text || !media) addView(caption(title, body), FrameLayout.LayoutParams(popupWidth, -2, Gravity.BOTTOM))
+            setOnClickListener { close(); run() }
+        }
+
+        private fun postClose() {
+            main.removeCallbacks(timeout)
+            main.postDelayed(timeout, prefs.secs * 1000L)
         }
 
         private fun dp(v: Int) =
@@ -191,27 +261,12 @@ object TvPopup {
                 y = if (prefs.pos[0] == 'c') 0 else margin
                 windowAnimations = android.R.style.Animation_Toast
             }
-            if (prefs.remote) {
-                root.isFocusableInTouchMode = true
-                root.setOnKeyListener { _, code, event -> key(code, event) }
-            }
             wm.addView(root, params)
-            if (prefs.remote) root.requestFocus()
+            if (prefs.remote) row.getChildAt(0).requestFocus()
             if (prefs.sound) beep()
-            main.postDelayed(::close, prefs.secs * 1000L)
-            if (media) load(server, camera)
-        }
-
-        private fun key(code: Int, event: KeyEvent): Boolean {
-            val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
-            if (!ok && code != KeyEvent.KEYCODE_BACK) return false
-            if (event.action == KeyEvent.ACTION_UP) {
-                if (ok) ctx.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(link), ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-                close()
-            }
-            return true
+            postClose()
+            // « Image fixe » : celle de l'alerte, choisie par la règle ; la caméra ne montre peut-être déjà plus rien.
+            if (prefs.media == "live" || media && thumb == null) load(server, camera)
         }
 
         private fun beep() = try {
@@ -276,6 +331,7 @@ object TvPopup {
         fun close() {
             if (closed) return
             closed = true
+            main.removeCallbacks(timeout)
             player?.release()
             runCatching { wm.removeView(root) }
             if (current === this) current = null

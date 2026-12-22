@@ -1096,6 +1096,23 @@ void main() {
     await tester.tap(find.text('Voir la fenêtre maintenant'));
     await tester.pump();
     expect(calls, contains('previewPopup'));
+
+    // Fenêtre propre aux urgences : ses changements ne touchent pas l'autre.
+    await tester.tap(find.text('Une autre fenêtre pour les urgences'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Taille : plus'));
+    await tester.pump();
+    var both = jsonDecode(uiPrefs['popup']!) as Map<String, dynamic>;
+    expect((both['size'], both['pos'], both['urgent']['size'], both['urgent']['pos']), (40, 'bl', 65, 'cc'));
+    await tester.tap(find.text('Régler les normales'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Taille : moins'));
+    await tester.pump();
+    both = jsonDecode(uiPrefs['popup']!) as Map<String, dynamic>;
+    expect((both['size'], both['urgent']['size']), (35, 65));
+    await tester.tap(find.text('Une autre fenêtre pour les urgences'));
+    await tester.pump();
+    expect((jsonDecode(uiPrefs['popup']!) as Map)['urgent'], isNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

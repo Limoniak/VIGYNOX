@@ -204,7 +204,7 @@ async fn widget_data(
     Ok(serde_json::json!({ "server_id": server.id, "server": server.name, "camera": cam.name, "alerts": alerts }))
 }
 
-/// Bouton d'une notification : `snooze` (`target` = caméra, silence d'une heure), `reviewed` ou `false`
+/// Bouton d'une notification : `snooze` (`target` = caméra, silence d'une heure), `snooze30` (30 min), `reviewed` ou `false`
 /// (`target` = review : marquée vue, ou signalée fausse). Renvoie `null`, ou le message d'erreur.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_alertAction<'l>(
@@ -239,6 +239,7 @@ fn alert_action(server_id: i64, action: &str, target: String) -> Result<(), Stri
             tokio::time::timeout(std::time::Duration::from_secs(8), async {
                 match action {
                     "snooze" => crate::api::core::silence_camera(server_id, target, 60).await,
+                    "snooze30" => crate::api::core::silence_camera(server_id, target, 30).await,
                     "false" => crate::api::alerts::mark_false_alarm(server_id, target).await,
                     _ => crate::api::control::set_reviewed(server_id, vec![target], true).await,
                 }
@@ -332,7 +333,7 @@ mod tests {
 
     #[test]
     fn notification_buttons_report_errors_instead_of_crashing() {
-        for action in ["snooze", "false", "reviewed"] {
+        for action in ["snooze", "snooze30", "false", "reviewed"] {
             assert!(alert_action(999, action, "../x".into()).is_err(), "{action}");
         }
     }

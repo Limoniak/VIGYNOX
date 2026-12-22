@@ -124,8 +124,9 @@ tout se pilote à la télécommande (flèches, OK, retour ; cadre bleu sur l'él
   l'installe et accorde les droits de fenêtre et de mise à jour. À activer d'abord sur la télé : Options pour
   les développeurs › Débogage USB. À couper ensuite. Testé sur un émulateur Android 10 ; menus variables selon la marque.
 - **Fenêtres d'alerte** : par-dessus l'app regardée, sans l'interrompre. Réglages › « Fenêtres d'alerte » : caméras,
-  vidéo en direct, image ou texte seul, taille (15 à 100 %), neuf positions, durée, opacité, bip, réveil de l'écran,
-  télécommande (OK ouvre la caméra, Retour ferme). « Voir la fenêtre maintenant » et « Simuler une vraie alerte » pour essayer.
+  vidéo en direct, image de l'alerte ou texte seul, taille (15 à 100 %), neuf positions, durée, opacité, bip, réveil de l'écran,
+  boutons à la télécommande (Caméra, Revoir, Silence 30 min ; Retour ferme), autre fenêtre pour les alertes urgentes, qu'une
+  alerte normale ne remplace pas. « Voir la fenêtre maintenant » et « Simuler une vraie alerte » pour essayer.
   Si la TV ne propose pas l'autorisation : `adb shell appops set io.github.limoniak.vigynox SYSTEM_ALERT_WINDOW allow`.
 - **Configurer depuis le téléphone** : sur la TV, « Configurer depuis mon téléphone » (accueil) ou l'icône téléphone
   de Réglages affiche un QR code. Sur le téléphone : Réglages › ⋮ du serveur › « Envoyer vers une télé », scan, confirmation.

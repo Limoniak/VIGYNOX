@@ -21,6 +21,14 @@ class PopupPrefsTest {
     }
 
     @Test
+    fun urgentAlertsOverrideOnlyWhatTheyChange() {
+        val json = """{"size":25,"pos":"bl","remote":true,"urgent":{"size":60,"sound":true}}"""
+        assertEquals(PopupPrefs(size = 25, pos = "bl", remote = true), PopupPrefs.parse(json))
+        assertEquals(PopupPrefs(size = 60, pos = "bl", remote = true, sound = true), PopupPrefs.parse(json, urgent = true))
+        assertEquals(PopupPrefs(size = 25), PopupPrefs.parse("""{"size":25,"urgent":null}""", urgent = true))
+    }
+
+    @Test
     fun onlyChosenCamerasPop() {
         val p = PopupPrefs.parse("""{"cams":["1/entree"]}""")
         assertTrue(p.accepts(1, "entree"))
