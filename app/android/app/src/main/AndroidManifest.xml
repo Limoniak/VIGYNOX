@@ -96,6 +96,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/recent_widget_info" />
         </receiver>
         <receiver android:name=".SnoozeReceiver" android:exported="false" />
+        <receiver android:name=".PollReceiver" android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.share"

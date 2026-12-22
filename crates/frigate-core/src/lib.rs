@@ -80,6 +80,7 @@ pub struct Core {
     servers: Servers,
     pub proxy: MediaProxy,
     wake: watch::Sender<u64>,
+    pace: watch::Sender<realtime::Pace>,
     watchers: Mutex<Vec<JoinHandle<()>>>,
     /// Présent tant que la surveillance est demandée.
     sink: Mutex<Option<Arc<dyn Sink>>>,
@@ -102,6 +103,7 @@ impl Core {
             proxy: MediaProxy::start(servers.clone()).await?,
             servers,
             wake: watch::channel(0).0,
+            pace: watch::channel(Default::default()).0,
             watchers: Mutex::new(Vec::new()),
             sink: Mutex::new(None),
         });
@@ -194,7 +196,7 @@ impl Core {
             return;
         };
         for conn in self.servers.read().unwrap().values().cloned() {
-            let task = realtime::watch(conn, self.store.clone(), sink.clone(), self.wake.subscribe());
+            let task = realtime::watch(conn, self.store.clone(), sink.clone(), self.wake.subscribe(), self.pace.subscribe());
             handles.push(tokio::spawn(task));
         }
     }
@@ -210,6 +212,30 @@ impl Core {
             conn.forget_route();
         }
         self.wake.send_modify(|n| *n += 1);
+    }
+
+    /// Téléphone en veille (`true`) : lectures espacées, une tout de suite puis à chaque [`Core::poll`].
+    pub fn set_polling(&self, polling: bool) {
+        self.pace.send_if_modified(|p| std::mem::replace(&mut p.polling, polling) != polling);
+    }
+
+    /// Lecture demandée par Android ; rend la main une fois faite (ou au bout de 55 s), pour laisser le téléphone se rendormir.
+    pub async fn poll(&self) {
+        if self.sink.lock().unwrap().is_none() || !self.pace.borrow().polling {
+            return;
+        }
+        let mut tick = 0;
+        self.pace.send_modify(|p| {
+            p.tick += 1;
+            tick = p.tick;
+        });
+        let conns: Vec<_> = self.servers.read().unwrap().values().cloned().collect();
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(55), async {
+            for conn in conns {
+                let _ = conn.polled.subscribe().wait_for(|done| *done >= tick).await;
+            }
+        })
+        .await;
     }
 
     /// Cookies capturés par la WebView SSO pour ce serveur.

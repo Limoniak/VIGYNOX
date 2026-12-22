@@ -3,8 +3,10 @@ package io.github.limoniak.vigynox
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -27,6 +29,8 @@ class WatchService : Service() {
         private val lock = Any()
         private var alive: WatchService? = null
 
+        fun isRunning() = synchronized(lock) { alive != null }
+
         fun isOn(ctx: Context) = ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ON, false)
 
         fun setOn(ctx: Context, on: Boolean) {
@@ -43,6 +47,13 @@ class WatchService : Service() {
     }
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    /** Écran allumé ou éteint, chargeur branché ou non : le rythme de lecture suit. */
+    private val paceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            PollReceiver.apply(ctx)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -70,8 +81,14 @@ class WatchService : Service() {
                         .notify(1, ongoing("Surveillance en panne", "Ouvrez l'app pour la relancer. $err"))
                 }
             }
-            synchronized(lock) { if (alive == null) NativeCore.stop() }
+            synchronized(lock) { if (alive == null) NativeCore.stop() else PollReceiver.apply(app) }
         }
+        registerReceiver(paceReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
         val cm = getSystemService(ConnectivityManager::class.java)
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = NativeCore.networkChanged()
@@ -91,6 +108,8 @@ class WatchService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
 
     override fun onDestroy() {
+        unregisterReceiver(paceReceiver)
+        PollReceiver.cancel(this)
         networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
         synchronized(lock) {
             if (alive === this) {

@@ -28,6 +28,12 @@ pub const SWITCHES: &[(&str, &str)] = &[
 /// Commandes PTZ sans paramètre (frigate/ptz/onvif.py: OnvifCommandEnum).
 pub const PTZ_MOVES: &[&str] = &["MOVE_UP", "MOVE_DOWN", "MOVE_LEFT", "MOVE_RIGHT", "ZOOM_IN", "ZOOM_OUT", "STOP"];
 
+/// Silence après lequel la connexion des commandes est fermée.
+#[cfg(not(test))]
+const CONTROL_IDLE: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const CONTROL_IDLE: Duration = Duration::from_millis(300);
+
 /// Noms de caméra Frigate : `[a-zA-Z0-9_-]`. Ils entrent dans des chemins et des topics.
 pub fn valid_camera(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -83,7 +89,8 @@ impl ServerConn {
     /// Envoie `{"topic","payload"}` sur la connexion de commande (ouverte au besoin).
     pub async fn ws_send(&self, topic: &str, payload: &str) -> Result<(), Error> {
         let text = serde_json::json!({ "topic": topic, "payload": payload }).to_string();
-        let mut slot = self.control.lock().await;
+        let mut guard = self.control.lock().await;
+        let (slot, sent) = &mut *guard;
         for attempt in 0..2 {
             if slot.is_none() {
                 *slot = Some(self.open_ws().await?);
@@ -96,7 +103,19 @@ impl ServerConn {
                 }
             }
             match tokio::time::timeout(Duration::from_secs(10), ws.send(Message::Text(text.clone()))).await {
-                Ok(Ok(())) => return Ok(()),
+                Ok(Ok(())) => {
+                    *sent += 1;
+                    let (last, control) = (*sent, self.control.clone());
+                    // Gardée le temps d'une suite de commandes (PTZ) : oubliée ouverte, elle recevrait tout, écran éteint compris.
+                    tokio::spawn(async move {
+                        tokio::time::sleep(CONTROL_IDLE).await;
+                        let mut guard = control.lock().await;
+                        if guard.1 == last {
+                            guard.0 = None;
+                        }
+                    });
+                    return Ok(());
+                }
                 // Connexion fermée entre-temps : une seule reconnexion.
                 Ok(Err(e)) if attempt == 0 => {
                     tracing::debug!("connexion de commande perdue : {e}");

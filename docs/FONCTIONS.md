@@ -96,6 +96,10 @@ Rien n'est changé sans confirmation ; le réglage est écrit dans Frigate et ap
 - **Changer de caméra** en plein écran : touchez son nom dans la barre du haut.
 - **Image dans l'image** : le direct continue en petite fenêtre (bouton, ou en quittant l'app).
 - **Raccourcis du lanceur** : appui long sur l'icône → « Live » ou « Alertes ».
+- **Batterie en veille** (Réglages › « Alertes en veille ») : alertes immédiates par une connexion permanente, ou lues toutes les 1 ou
+  5 min quand l'écran est éteint et le téléphone non branché. Frigate envoie toute son activité à chaque connexion ouverte : la lecture
+  espacée laisse la radio dormir. Écran allumé ou en charge, les alertes restent immédiates. Aucune n'est perdue, seulement retardée.
+- Écran éteint ou autre app : direct, micro et rafraîchissements s'arrêtent, et reprennent au retour.
 - **Batterie** : si Android optimise l'app, l'onglet Réglages propose de l'exclure (certains constructeurs coupent sinon les alertes).
 - **Caméra hors ligne** : notification quand une caméra activée ne transmet plus d'image (une fois par heure au plus ; canal « Caméras hors ligne », à couper dans les réglages Android). Pas d'alerte pour une caméra déjà hors ligne à la connexion.
 - **Marquer vue** depuis la notification : la review est marquée vue dans Frigate sans ouvrir l'app.

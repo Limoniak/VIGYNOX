@@ -17,9 +17,11 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 /// Faux core : pas de WebRTC, un flux MP4, et un serveur dont la session peut expirer.
 class _Core implements RustLibApi {
   bool expired = false;
+  int calls = 0;
 
   @override
   dynamic noSuchMethod(Invocation i) {
+    calls++;
     final name = i.memberName.toString();
     if (name.contains('LiveMp4Url')) return 'http://127.0.0.1/live.mp4';
     if (name.contains('SnapshotUrl')) return 'http://127.0.0.1/x.webp';
@@ -40,6 +42,7 @@ class _Core implements RustLibApi {
 class _Player extends VideoPlayerPlatform {
   final streams = <StreamController<VideoEvent>>[];
   bool broken = false, frozen = false;
+  int get open => streams.where((s) => s.hasListener).length;
   int _position = 0;
 
   @override
@@ -49,7 +52,8 @@ class _Player extends VideoPlayerPlatform {
   @override
   Future<int?> createWithOptions(VideoCreationOptions options) async => _new();
   int _new() {
-    streams.add(StreamController<VideoEvent>());
+    // Sans onCancel, la fermeture du lecteur n'aboutit jamais dans l'horloge des tests.
+    streams.add(StreamController<VideoEvent>(onCancel: () async {}));
     if (broken) {
       streams.last.addError(PlatformException(code: 'VideoError', message: 'Source error'));
     } else {
@@ -153,6 +157,22 @@ void main() {
     await tester.pump(const Duration(seconds: 10));
     await settle();
     expect(find.text('Direct · MP4'), findsOneWidget, reason: 'relancé tout seul');
+
+    // Écran éteint : le service garde l'app en vie, mais plus rien ne doit passer par le réseau.
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settle();
+    expect(player.open, 0, reason: 'vidéo fermée');
+    final calls = core.calls;
+    await tester.pump(const Duration(minutes: 3));
+    expect((core.calls, player.open), (calls, 0), reason: 'aucune requête en arrière-plan');
+    for (final s in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settle();
+    expect(find.text('Direct · MP4'), findsOneWidget, reason: 'repris au retour');
+    expect(player.open, 1);
 
     core.expired = player.broken = true;
     player.streams.last.addError(PlatformException(code: 'VideoError', message: 'Source error'));

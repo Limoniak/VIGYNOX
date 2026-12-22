@@ -225,6 +225,11 @@ class NavTile extends StatelessWidget {
   );
 }
 
+/// App à l'écran (petite fenêtre comprise). Le service d'alertes garde l'app en vie écran éteint : les minuteries y
+/// tournent encore, et ne doivent rien demander au réseau.
+bool get appVisible =>
+    !const [AppLifecycleState.hidden, AppLifecycleState.paused].contains(WidgetsBinding.instance.lifecycleState);
+
 /// Ligne avec une liste de choix à droite.
 class ChoiceTile<T> extends StatelessWidget {
   const ChoiceTile({

@@ -95,8 +95,10 @@ pub struct ServerConn {
     /// entre-temps réessaie sans se reconnecter.
     login_gen: AtomicU64,
     watch_status: Mutex<WatchStatus>,
-    /// Connexion WebSocket des commandes (voir `control.rs`), ouverte au premier usage.
-    pub(crate) control: tokio::sync::Mutex<Option<WebSocket>>,
+    /// Dernière lecture espacée terminée (`Pace::tick`).
+    pub(crate) polled: tokio::sync::watch::Sender<u64>,
+    /// Connexion WebSocket des commandes (voir `control.rs`), ouverte à l'usage, et numéro du dernier envoi.
+    pub(crate) control: Arc<tokio::sync::Mutex<(Option<WebSocket>, u64)>>,
 }
 
 impl ServerConn {
@@ -151,7 +153,8 @@ impl ServerConn {
             login_lock: tokio::sync::Mutex::new(()),
             login_gen: AtomicU64::new(0),
             watch_status: Mutex::new(WatchStatus { state: WatchState::Stopped, since: 0.0 }),
-            control: tokio::sync::Mutex::new(None),
+            polled: tokio::sync::watch::channel(0).0,
+            control: Arc::default(),
         };
         if let Some(c) = &sec.sso_cookies {
             conn.set_sso_cookies(c);

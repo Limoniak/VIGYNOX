@@ -18,6 +18,12 @@ object NativeCore {
     external fun stop()
     external fun networkChanged()
 
+    /** Téléphone en veille : lectures espacées (voir [PollReceiver]) au lieu de la connexion permanente. */
+    external fun setPolling(on: Boolean)
+
+    /** Une lecture. Bloquant, 55 s au plus. */
+    external fun poll()
+
     /** Bouton d'une notification (voir SnoozeReceiver). Renvoie null, ou le message d'erreur. */
     external fun alertAction(dbPath: String, dataKey: ByteArray, serverId: Long, action: String, target: String): String?
 

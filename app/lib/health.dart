@@ -45,7 +45,7 @@ class _HealthScreenState extends State<HealthScreen> {
   StatsHistory? _history;
   List<CameraStorage>? _perCamera; // idem : admin seulement
   late final Timer _timer = Timer.periodic(const Duration(seconds: 15), (_) {
-    if (widget.visible && mounted) setState(_load);
+    if (widget.visible && mounted && appVisible) setState(_load);
   });
 
   @override

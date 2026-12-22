@@ -512,7 +512,8 @@ async fn silent_ws_death_resumes_from_last_message() {
     let (store, _dir) = store().await;
     let (_tx, mut wake) = tokio::sync::watch::channel(0u64);
 
-    let result = run_once(&conn, &store, &NoSink, &mut wake, &mut Default::default()).await;
+    let (_pace, mut pace) = tokio::sync::watch::channel(Default::default());
+    let result = run_once(&conn, &store, &NoSink, &mut wake, &mut pace, &mut Default::default()).await;
     assert!(matches!(result, Err(Error::Offline)), "coupure détectée");
     assert_eq!(conn.watch_status().state, crate::realtime::WatchState::Connected, "état connecté pendant le WebSocket");
     let sent = *sent_at.lock().unwrap();
@@ -625,7 +626,7 @@ async fn watcher_stops_when_core_is_gone() {
     let (store, _dir) = store().await;
     let (tx, rx) = tokio::sync::watch::channel(0u64);
     drop(tx); // le Core a disparu
-    let run = crate::realtime::watch(conn, store, Arc::new(NoSink), rx);
+    let run = crate::realtime::watch(conn, store, Arc::new(NoSink), rx, tokio::sync::watch::channel(Default::default()).1);
     let done = tokio::time::timeout(std::time::Duration::from_secs(3), run).await;
     assert!(done.is_ok(), "la surveillance doit s'arrêter, pas boucler");
 }
@@ -902,7 +903,11 @@ async fn commands_keep_their_order_on_one_socket_and_reconnect() {
             tokio::spawn(async move {
                 // La première connexion se ferme après deux commandes : l'envoi suivant doit se reconnecter.
                 let mut count = 0;
-                while let Some(Ok(WsMsg::Text(t))) = ws.next().await {
+                loop {
+                    let Some(Ok(WsMsg::Text(t))) = ws.next().await else {
+                        let _ = tx.send((n, "fermée".into()));
+                        return;
+                    };
                     tx.send((n, t.to_string())).unwrap();
                     count += 1;
                     if n == 0 && count == 2 {
@@ -934,10 +939,62 @@ async fn commands_keep_their_order_on_one_socket_and_reconnect() {
         if let Ok(Some((n, t))) = tokio::time::timeout(std::time::Duration::from_millis(500), rx.recv()).await {
             assert_eq!(n, 1, "nouvelle connexion après fermeture");
             assert!(t.contains("jardin/detect/set"));
+            let end = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv()).await;
+            assert_eq!(end.expect("fermée après un silence").unwrap(), (1, "fermée".to_owned()));
             return;
         }
     }
     panic!("commande jamais reçue après reconnexion (envoyée : {sent})");
+}
+
+/// Téléphone en veille : plus de WebSocket, une lecture par demande, chaque alerte une seule fois, puis retour au direct.
+#[tokio::test]
+async fn polling_replaces_the_socket_until_the_phone_wakes() {
+    use std::sync::Mutex;
+    struct Collect(Mutex<Vec<String>>);
+    impl crate::realtime::Sink for Collect {
+        fn notify(&self, n: notify::NotificationRequest) {
+            self.0.lock().unwrap().push(n.review_id);
+        }
+        fn auth_required(&self, _: i64, _: bool) {}
+    }
+    let local = MockServer::start().await;
+    version_ok(&local).await;
+    let review = |id: &str| {
+        let t = crate::realtime::now_ts() - 5.0;
+        serde_json::json!({"id": id, "camera": "rue", "start_time": t, "end_time": null, "severity": "alert", "thumb_path": "", "data": {"objects": ["person"]}})
+    };
+    Mock::given(path("/api/review")).respond_with(ResponseTemplate::new(200).set_body_json([review("a")])).up_to_n_times(2).mount(&local).await;
+    Mock::given(path("/api/review"))
+        .respond_with(ResponseTemplate::new(200).set_body_json([review("a"), review("b")]))
+        .mount(&local)
+        .await;
+    let count = |p: &'static str| {
+        let local = &local;
+        async move { local.received_requests().await.unwrap().iter().filter(|r| r.url.path() == p).count() }
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db"), &[7u8; 32]).await.unwrap();
+    let conn = Arc::new(ServerConn::build(&settings(Some(local.uri()), None, AuthKind::None), &secrets()).unwrap());
+    core.servers.write().unwrap().insert(1, conn);
+    core.store.set_poll_cursor(1, crate::realtime::now_ts()).await.unwrap();
+    core.set_polling(true);
+    let sink = Arc::new(Collect(Mutex::new(Vec::new())));
+    core.start_watchers(sink.clone());
+
+    for _ in 0..3 {
+        core.poll().await; // rend la main une fois la lecture faite
+    }
+    assert_eq!(*sink.0.lock().unwrap(), ["a", "b"]);
+    let read = count("/api/review").await;
+    assert!((3..=4).contains(&read), "{read} lectures");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(count("/api/review").await, read, "rien entre deux demandes");
+    assert_eq!(count("/ws").await, 0, "pas de connexion permanente");
+
+    core.set_polling(false);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(count("/ws").await, 1, "direct rétabli au réveil");
 }
 
 #[tokio::test]
@@ -1180,9 +1237,15 @@ async fn real_frigate_alert_becomes_notification() {
     }
     let sink = Arc::new(Collect(Mutex::new(Vec::new())));
     let (_wake_tx, wake) = tokio::sync::watch::channel(0u64);
-    let task = tokio::spawn(crate::realtime::watch(conn.clone(), store, sink.clone(), wake));
+    // `FRIGATE_DEMO_POLL=1` : téléphone en veille, une lecture toutes les 10 s et pas de WebSocket.
+    let polling = std::env::var_os("FRIGATE_DEMO_POLL").is_some();
+    let (pace_tx, pace) = tokio::sync::watch::channel(crate::realtime::Pace { polling, tick: 0 });
+    let task = tokio::spawn(crate::realtime::watch(conn.clone(), store, sink.clone(), wake, pace));
     // Les vidéos de démo tournent en boucle : une nouvelle personne entre au moins toutes les deux minutes.
-    for _ in 0..180 {
+    for i in 0..180 {
+        if i % 10 == 0 {
+            pace_tx.send_modify(|p| p.tick += 1);
+        }
         if sink.0.lock().unwrap().iter().any(|n| !n.update_only) {
             break;
         }
@@ -1232,7 +1295,8 @@ async fn real_frigate_camera_offline_is_reported() {
     }
     let sink = Arc::new(Offline(Mutex::new(Vec::new())));
     let (_wake_tx, wake) = tokio::sync::watch::channel(0u64);
-    let task = tokio::spawn(crate::realtime::watch(conn, store, sink.clone(), wake));
+    let (_pace, pace) = tokio::sync::watch::channel(Default::default());
+    let task = tokio::spawn(crate::realtime::watch(conn, store, sink.clone(), wake, pace));
     // Les stats arrivent une fois par minute ; la caméra doit tomber après la première (sinon : « déjà hors ligne »).
     for _ in 0..240 {
         if !sink.0.lock().unwrap().is_empty() {
@@ -1262,7 +1326,8 @@ async fn refused_login_is_reported_once() {
     }
     let sink = Arc::new(Auth(Mutex::new(Vec::new())));
     let (wake_tx, wake) = tokio::sync::watch::channel(0u64);
-    let task = tokio::spawn(crate::realtime::watch(conn, store, sink.clone(), wake));
+    let (_pace, pace) = tokio::sync::watch::channel(Default::default());
+    let task = tokio::spawn(crate::realtime::watch(conn, store, sink.clone(), wake, pace));
     let logins = async || {
         local.received_requests().await.unwrap().iter().filter(|r| r.url.path() == "/api/login").count()
     };

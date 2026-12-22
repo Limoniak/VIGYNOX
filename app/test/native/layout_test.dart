@@ -27,6 +27,7 @@ import 'package:frigate_mobile/player.dart';
 import 'package:frigate_mobile/recordings.dart';
 import 'package:frigate_mobile/review.dart';
 import 'package:frigate_mobile/rules.dart';
+import 'package:frigate_mobile/settings.dart';
 import 'package:frigate_mobile/servers.dart';
 import 'package:frigate_mobile/src/rust/api/browse.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
@@ -34,6 +35,7 @@ import 'package:frigate_mobile/src/rust/frb_generated.dart';
 import 'package:frigate_mobile/stats.dart';
 import 'package:frigate_mobile/tv_install.dart';
 import 'package:frigate_mobile/tv_popup.dart';
+import 'package:frigate_mobile/tv.dart' show isTv;
 import 'package:material_ui/material_ui.dart';
 // ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -369,6 +371,21 @@ void main() {
     screen('regles-$sheet', (_, _, _, _) => const RulesScreen(), then: (t) => tap(t, find.text(sheet)));
   }
   screen('regle', (s, _, _, _) => RuleForm(servers: [s]));
+  // Alertes activées : les réglages qui n'apparaissent qu'alors.
+  Widget watching() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async => call.method == 'watching' || call.method == 'notificationsAllowed' ? true : null,
+    );
+    return const SettingsScreen();
+  }
+
+  screen('regle-alertes', (_, _, _, _) => watching());
+  screen(
+    'regle-veille',
+    (_, _, _, _) => watching(),
+    then: (t) async => isTv ? null : tap(t, find.text('Alertes en veille')),
+  );
   screen(
     'regle-image',
     (s, _, _, _) => RuleForm(servers: [s]),

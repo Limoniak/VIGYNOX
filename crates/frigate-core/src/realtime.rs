@@ -1,6 +1,7 @@
 //! Surveillance en arrière-plan d'un serveur : WebSocket Frigate `/ws` (LAN, VPN ou
 //! Pangolin), rattrapage par `/api/review?after=` à chaque (re)connexion, et polling
-//! toutes les minutes au plus si le WebSocket est indisponible.
+//! toutes les minutes au plus si le WebSocket est indisponible. Téléphone en veille, au choix de l'utilisateur :
+//! lecture espacée (`Pace`), car Frigate diffuse tout à chaque WebSocket et réveillerait la radio sans arrêt.
 
 use crate::model::{FrigateConfig, Review, ReviewMsg, ReviewMsgKind, Stats, WsEnvelope};
 use crate::net::ServerConn;
@@ -28,6 +29,8 @@ fn ws_idle_timeout() -> Duration {
 const RETRY_MIN: Duration = Duration::from_secs(5);
 /// Intervalle maximal entre deux tentatives, donc période du polling de secours.
 const RETRY_MAX: Duration = Duration::from_secs(60);
+/// Entre deux lectures espacées, c'est Android qui réveille ; au-delà, on relit quand même.
+const POLL_IDLE: Duration = Duration::from_secs(3600);
 /// Attente quand une connexion SSO est requise (relancée plus tôt par un réveil).
 const AUTH_WAIT: Duration = Duration::from_secs(15 * 60);
 /// Refus signalé une fois, puis rappelé à ce rythme : pas une sonnerie à chaque essai.
@@ -38,6 +41,14 @@ const CATCH_UP_OVERLAP_SECS: f64 = 60.0;
 const CATCH_UP_PAGE: usize = 100;
 /// Garde-fou : 2 000 reviews au plus par rattrapage, soit bien plus que 6 h d'activité.
 const CATCH_UP_MAX_PAGES: usize = 20;
+
+/// Rythme de la surveillance, fixé par Android.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Pace {
+    /// Pas de WebSocket : une lecture à chaque `tick`.
+    pub polling: bool,
+    pub tick: u64,
+}
 
 /// État de la surveillance d'un serveur, affiché par l'interface.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,7 +84,7 @@ pub trait Sink: Send + Sync + 'static {
 }
 
 /// Coupure trop longue pour un redémarrage : l'utilisateur croit être prévenu et ne l'est plus.
-const DOWN_ALERT: Duration = Duration::from_secs(10 * 60);
+const DOWN_ALERT: f64 = 600.0;
 
 /// Ce que la surveillance d'un serveur retient d'une connexion à l'autre.
 #[derive(Default)]
@@ -81,7 +92,8 @@ pub(crate) struct Memory {
     pub(crate) offline: OfflineWatch,
     /// Reviews à réévaluer : échéance, id, début.
     pending: Vec<(Instant, String, f64)>,
-    down_since: Option<Instant>,
+    /// Secondes Unix : `Instant` s'arrête quand le téléphone dort.
+    down_since: Option<f64>,
     down_reported: bool,
     /// Dernier signalement d'un refus de connexion.
     auth_reported: Option<Instant>,
@@ -139,7 +151,7 @@ impl OfflineWatch {
 /// Boucle de surveillance d'un serveur ; s'arrête quand la tâche est annulée ou quand
 /// l'émetteur de `wake` (le `Core`) disparaît.
 /// `wake` est incrémenté à chaque changement de réseau ou nouvelle session SSO.
-pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut wake: watch::Receiver<u64>) {
+pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut wake: watch::Receiver<u64>, mut pace: watch::Receiver<Pace>) {
     let mut delay = RETRY_MIN;
     let mut mem = Memory::default();
     conn.set_watch_state(WatchState::Connecting);
@@ -148,11 +160,17 @@ pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut
         if wake.has_changed().is_err() {
             return;
         }
-        let result = run_once(&conn, &store, &*sink, &mut wake, &mut mem).await;
+        let now = *pace.borrow_and_update();
+        let result = match now.polling {
+            true => poll_once(&conn, &store, &*sink, &mut mem).await,
+            false => run_once(&conn, &store, &*sink, &mut wake, &mut pace, &mut mem).await,
+        };
         if conn.watch_status().state == WatchState::Connected {
             delay = RETRY_MIN; // la connexion marchait : une coupure ponctuelle se rattrape vite
         }
+        let auth = matches!(result, Err(Error::AuthRequired | Error::BadCredentials));
         let wait = match result {
+            Ok(()) if now.polling => POLL_IDLE,
             Ok(()) => {
                 delay = RETRY_MIN;
                 mem.down_since = None; // le réseau du téléphone a changé : le compte repart
@@ -174,8 +192,8 @@ pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut
                 conn.set_watch_state(WatchState::Failed(e.to_string()));
                 // Route locale devenue injoignable (ou de nouveau joignable) : refaire le choix.
                 conn.forget_route();
-                let since = *mem.down_since.get_or_insert_with(Instant::now);
-                if !mem.down_reported && since.elapsed() >= DOWN_ALERT {
+                let since = *mem.down_since.get_or_insert_with(now_ts);
+                if !mem.down_reported && now_ts() - since >= DOWN_ALERT {
                     mem.down_reported = sink.server_down(conn.id, &conn.name, true);
                 }
                 let wait = delay;
@@ -183,22 +201,62 @@ pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut
                 wait
             }
         };
-        tokio::select! {
-            _ = tokio::time::sleep(wait) => {}
-            _ = wake.changed() => {
-                delay = RETRY_MIN;
-                mem.down_since = None;
+        conn.polled.send_replace(now.tick);
+        let until = now_ts() + wait.as_secs_f64();
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs_f64((until - now_ts()).max(0.0))) => break,
+                _ = wake.changed() => {
+                    delay = RETRY_MIN;
+                    mem.down_since = None;
+                    break;
+                }
+                changed = pace.changed() => {
+                    if changed.is_err() || !auth || now_ts() >= until {
+                        break;
+                    }
+                    // Identifiants refusés : une lecture programmée n'insiste pas avant l'heure.
+                    conn.polled.send_replace(pace.borrow_and_update().tick);
+                }
             }
         }
     }
 }
 
-/// `Ok(())` : réveil demandé. `Err` : à réessayer plus tard.
+/// Connexion acceptée : la panne ou le refus éventuel est terminé.
+fn connected(conn: &ServerConn, sink: &dyn Sink, mem: &mut Memory) {
+    conn.set_watch_state(WatchState::Connected);
+    mem.down_since = None;
+    mem.down_reported = false;
+    mem.auth_reported = None;
+    // À chaque connexion : une notification de panne a pu survivre à un redémarrage de la surveillance.
+    sink.server_down(conn.id, &conn.name, false);
+}
+
+/// Une lecture, téléphone en veille : alertes depuis la précédente (celles en cours comprises) et caméras hors ligne.
+async fn poll_once(conn: &ServerConn, store: &Store, sink: &dyn Sink, mem: &mut Memory) -> Result<(), Error> {
+    mem.pending.clear(); // relues par le rattrapage
+    catch_up(conn, store, sink, mem).await?;
+    connected(conn, sink, mem);
+    // Présence à confirmer, visage à reconnaître : quelques secondes, le téléphone reste éveillé.
+    while let Some(due) = mem.next_due() {
+        tokio::time::sleep_until(due).await;
+        recheck(conn, store, sink, mem).await?;
+    }
+    // Les alertes sont passées : des statistiques refusées ne font pas une panne.
+    if let Ok(stats) = conn.get_json::<Stats>("/api/stats").await {
+        report_offline(conn, store, sink, mem.offline.changes(&stats, now_ts())).await;
+    }
+    Ok(())
+}
+
+/// `Ok(())` : réveil ou lecture espacée demandés. `Err` : à réessayer plus tard.
 pub(crate) async fn run_once(
     conn: &ServerConn,
     store: &Store,
     sink: &dyn Sink,
     wake: &mut watch::Receiver<u64>,
+    pace: &mut watch::Receiver<Pace>,
     mem: &mut Memory,
 ) -> Result<(), Error> {
     mem.offline.previous = None;
@@ -206,12 +264,7 @@ pub(crate) async fn run_once(
     conn.ensure_session().await?;
     catch_up(conn, store, sink, mem).await?;
     let mut ws = conn.websocket("/ws").await?;
-    conn.set_watch_state(WatchState::Connected);
-    mem.down_since = None;
-    mem.down_reported = false;
-    mem.auth_reported = None;
-    // À chaque connexion : une notification de panne a pu survivre à un redémarrage de la surveillance.
-    sink.server_down(conn.id, &conn.name, false);
+    connected(conn, sink, mem);
     // Dernier instant où la connexion était sûrement vivante. Une connexion morte en
     // silence n'est détectée qu'après ws_idle_timeout() : reprendre plus tard perdrait
     // les reviews de cet intervalle.
@@ -238,6 +291,7 @@ pub(crate) async fn run_once(
                 conn.forget_route();
                 break Ok(());
             }
+            _ = async { pace.wait_for(|p| p.polling).await.map(drop) } => break Ok(()),
         }
     };
     // Le rattrapage suivant reprendra d'ici.

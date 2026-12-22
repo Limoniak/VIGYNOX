@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'actions.dart' show pickAction;
 import 'brand.dart';
 import 'false_alarms.dart';
 import 'lock.dart';
@@ -237,7 +238,7 @@ class _WatchState extends State<_Watch> {
   }
 
   void _refresh() {
-    if (!mounted) return;
+    if (!mounted || !appVisible) return;
     // La tuile des Réglages rapides a pu changer l'état.
     platform.invokeMethod<bool>('watching').then((v) => mounted && v != _on ? setState(() => _on = v) : null);
     platform
@@ -351,6 +352,24 @@ class _WatchState extends State<_Watch> {
             ),
           ),
         if (_on == true) ...[
+          if (!isTv)
+            NavTile(
+              icon: Icons.battery_saver_outlined,
+              title: 'Alertes en veille',
+              subtitle: switch (uiPrefs['pollMinutes']) {
+                null => 'Immédiates, écran éteint aussi. Consomme le plus de batterie.',
+                final m =>
+                  'Écran éteint et non branché : lues ${m == '1' ? 'chaque minute' : 'toutes les $m min'}. Sinon, immédiates.',
+              },
+              onTap: () async {
+                final v = await pickAction(context, 'Alertes en veille', const [
+                  ('0', Icons.bolt_outlined, 'Immédiates'),
+                  ('1', Icons.battery_5_bar, 'Chaque minute'),
+                  ('5', Icons.battery_saver_outlined, 'Toutes les 5 min : le plus économe'),
+                ]);
+                if (v != null && mounted) setState(() => savePref('pollMinutes', v == '0' ? null : v));
+              },
+            ),
           ListTile(
             leading: const Icon(Icons.shield_outlined),
             title: const Text('Mode'),

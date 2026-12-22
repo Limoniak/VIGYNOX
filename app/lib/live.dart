@@ -720,14 +720,42 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   List<String> _liveLabels = const []; // objets en mouvement sur la caméra, en direct
   // Avance la chronologie chaque minute (et la recharge).
   late final Timer _historyTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-    if (!_disposed) setState(() => _historyTo = _nowSecs());
+    if (!_disposed && !_away) setState(() => _historyTo = _nowSecs());
   });
   int _beats = 0; // battements de 10 s : les miniatures du bandeau changent tous les trois
   late final Timer _activityTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+    if (_away) return;
     _beats++;
     _loadActivity();
     _watchLive();
   });
+
+  // Écran éteint ou autre app : tout s'arrête, vidéo et micro compris, et reprend au retour.
+  bool _away = false;
+  int _run = 0; // une pause ou un nouvel essai invalide la connexion en cours
+  late final _life = AppLifecycleListener(onHide: _leave, onShow: _return);
+
+  Future<void> _leave() async {
+    _away = true;
+    if (_replayAt != null) return; // la revue se met en pause seule
+    _run++;
+    setState(() {
+      _mode = _Mode.connecting;
+      _talk = false;
+    });
+    final video = _video;
+    _video = null;
+    await _closeWebRtc();
+    await video?.dispose();
+  }
+
+  void _return() {
+    if (!_away) return;
+    _away = false;
+    setState(() => _historyTo = _nowSecs());
+    if (_replayAt == null) _start();
+    _loadActivity();
+  }
 
   // Téléphone à l'horizontale : la vidéo seule ; la barre s'efface et revient au toucher.
   final _playerKey = GlobalKey(); // le lecteur survit à la rotation et à la petite fenêtre
@@ -803,6 +831,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _start();
     _historyTimer;
     _activityTimer;
+    _life;
     _loadActivity();
     ptzInfo(serverId: widget.server.id, camera: widget.camera.name).then((p) {
       if (!_disposed && (p.features.isNotEmpty || p.presets.isNotEmpty)) setState(() => _ptz = p);
@@ -987,6 +1016,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   }
 
   Future<void> _start() async {
+    if (_disposed || _away) return;
+    final run = ++_run;
     setState(() {
       _mode = _Mode.connecting;
       _error = null;
@@ -996,16 +1027,18 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     final soundViaMp4 = _webrtcNoAudio && !_muted && !_talk;
     try {
       if (soundViaMp4) throw StateError('son via MP4');
-      await _startWebRtc();
+      await _startWebRtc(run);
+      if (run != _run) return;
       // Revue lancée pendant la connexion : le direct attendra le retour.
       if (_replayAt != null) return await _closeWebRtc();
       if (!_disposed) setState(() => _mode = _Mode.webrtc);
       return;
     } catch (_) {
+      if (run != _run) return; // la pause ou l'essai suivant a déjà fermé celui-ci
       // WebRTC passe mal par Pangolin (UDP) : repli MP4, sans bruit pour l'utilisateur.
       await _closeWebRtc();
     }
-    if (_disposed || _replayAt != null) return;
+    if (_disposed || _replayAt != null || run != _run) return;
     final video = VideoPlayerController.networkUrl(Uri.parse(liveMp4Url(serverId: widget.server.id, stream: _stream)));
     _video = video;
     try {
@@ -1017,7 +1050,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         _video = null;
         return await video.dispose();
       }
-      if (_disposed) return;
+      if (_disposed || !identical(_video, video)) return;
       setState(() => _mode = _Mode.mp4);
       video.addListener(() {
         if (identical(_video, video) && video.value.hasError) scheduleMicrotask(_lost);
@@ -1033,7 +1066,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       } catch (e) {
         reason = e;
       }
-      if (_disposed || _replayAt != null) return;
+      if (_disposed || _replayAt != null || run != _run) return;
       setState(() {
         _mode = _Mode.failed;
         _failure = reason;
@@ -1042,13 +1075,17 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     }
   }
 
-  Future<void> _startWebRtc() async {
+  Future<void> _startWebRtc(int run) async {
     await _rendererReady;
     // Son du direct au volume média ; mode « appel » seulement pour l'interphone (annulation d'écho).
     await Helper.setAndroidAudioConfiguration(
       _talk ? AndroidAudioConfiguration.communication : AndroidAudioConfiguration.media,
     );
     final pc = await createPeerConnection({'sdpSemantics': 'unified-plan'});
+    if (run != _run) {
+      await pc.close();
+      throw StateError('interrompu');
+    }
     _pc = pc;
     if (_disposed) throw StateError('écran fermé'); // dispose() fermera _pc
     await pc.addTransceiver(
@@ -1058,6 +1095,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     if (_talk) {
       // flutter_webrtc demande la permission micro à Android.
       final mic = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': false});
+      if (run != _run) {
+        for (final t in mic.getTracks()) {
+          await t.stop();
+        }
+        await mic.dispose();
+        throw StateError('interrompu');
+      }
       _mic = mic;
       await pc.addTransceiver(
         track: mic.getAudioTracks().first,
@@ -1126,6 +1170,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _hideBars?.cancel();
     _historyTimer.cancel();
     _activityTimer.cancel();
+    _life.dispose();
     _recordingTick?.cancel();
     final recording = _recording;
     if (recording != null) {
@@ -1649,7 +1694,7 @@ class _WallScreenState extends State<WallScreen> {
   String? _focus;
   late final _lifecycle = AppLifecycleListener(onStateChange: (_) => mounted ? setState(() {}) : null);
   late final Timer _timer = Timer.periodic(const Duration(seconds: 10), (_) {
-    if (!mounted) return;
+    if (!mounted || !appVisible) return;
     // Le lecteur plein écran coupe ce réglage en se fermant : on le remet.
     platform.invokeMethod('keepScreenOn', true);
     setState(() => _tick++);

@@ -129,6 +129,22 @@ pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_networkChanged
     }
 }
 
+/// Téléphone en veille : lectures espacées au lieu de la connexion permanente.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_setPolling(_env: JNIEnv, _class: JClass, on: jni::sys::jboolean) {
+    if let Ok(core) = core() {
+        core.set_polling(on != 0);
+    }
+}
+
+/// Une lecture. Bloquant, 55 s au plus.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_poll(_env: JNIEnv, _class: JClass) {
+    if let Ok(core) = core() {
+        RUNTIME.block_on(core.poll());
+    }
+}
+
 /// Données d'un widget d'écran d'accueil : choisit le serveur et la caméra (ceux demandés s'ils
 /// existent encore, sinon les premiers), compte les alertes depuis `since` et écrit la dernière
 /// image dans `image_path`. Renvoie un JSON `{server_id, server, camera, alerts}` ou `{error}`.

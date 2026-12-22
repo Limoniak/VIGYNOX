@@ -35,9 +35,9 @@ class _DebugScreenState extends State<DebugScreen> {
   CameraActivityView? _activity;
   Object? _error;
   late final Timer _frames = Timer.periodic(const Duration(seconds: 1), (_) {
-    if (mounted) setState(() => _tick++);
+    if (mounted && appVisible) setState(() => _tick++);
   });
-  late final Timer _objects = Timer.periodic(const Duration(seconds: 3), (_) => _loadActivity());
+  late final Timer _objects = Timer.periodic(const Duration(seconds: 3), (_) => appVisible ? _loadActivity() : null);
   bool _loadingActivity = false;
 
   @override
