@@ -166,8 +166,15 @@ class _VodPlayerState extends State<VodPlayer> {
     return wallClock(DateTime.fromMillisecondsSinceEpoch((start * 1000).round() + position.inMilliseconds));
   }
 
+  /// Retour : quitte d'abord le plein écran.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_fullscreen,
+    onPopInvokedWithResult: (popped, _) => popped ? null : _setFullscreen(false),
+    child: _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     final video = _video;
     if (_error != null) {
       return Center(
@@ -199,8 +206,7 @@ class _VodPlayerState extends State<VodPlayer> {
           valueListenable: video,
           builder: (context, v, _) => timeline(
             start + v.position.inMilliseconds / 1000,
-            (at) =>
-                video.seekTo(Duration(milliseconds: ((at - start) * 1000).round().clamp(0, v.duration.inMilliseconds))),
+            (at) => video.seekTo(Duration(milliseconds: ((at - start) * 1000).round().clamp(0, _end(v)))),
           ),
         ),
       ],
@@ -256,9 +262,12 @@ class _VodPlayerState extends State<VodPlayer> {
     );
   }
 
+  /// Fin de la vidéo en ms ; durée inconnue (donnée négative par Android) : pas de borne.
+  static int _end(VideoPlayerValue v) => v.duration > Duration.zero ? v.duration.inMilliseconds : 1 << 40;
+
   Widget _overlay(VideoPlayerController video, VideoPlayerValue v) {
     final total = v.duration.inMilliseconds.toDouble();
-    final pos = _dragging ?? v.position.inMilliseconds.clamp(0, v.duration.inMilliseconds).toDouble();
+    final pos = _dragging ?? v.position.inMilliseconds.clamp(0, _end(v)).toDouble();
     final ended = total > 0 && v.position >= v.duration && !v.isPlaying;
     const white = TextStyle(color: Colors.white);
     return Align(

@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/live.dart';
+import 'package:frigate_mobile/live_panel.dart';
+import 'package:frigate_mobile/player.dart';
+import 'package:frigate_mobile/review.dart';
+import 'package:frigate_mobile/src/rust/api/browse.dart';
 import 'package:frigate_mobile/src/rust/api/control.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
@@ -19,6 +23,9 @@ class _Core implements RustLibApi {
     final name = i.memberName.toString();
     if (name.contains('LiveMp4Url')) return 'http://127.0.0.1/live.mp4';
     if (name.contains('SnapshotUrl')) return 'http://127.0.0.1/x.webp';
+    if (name.contains('MediaFileUrl')) return 'http://127.0.0.1/x.mp4';
+    if (name.contains('ReviewClipUrl')) return 'http://127.0.0.1/clip.m3u8';
+    if (name.contains('ReviewEvents')) return Future.value(<EventView>[]);
     if (name.contains('ActiveObjects')) return Future.value(<CameraActivity>[]);
     if (name.contains('CheckServer')) {
       return expired
@@ -83,7 +90,20 @@ class _Player extends VideoPlayerPlatform {
   Future<void> setPlaybackSpeed(int playerId, double speed) async {}
 }
 
+final _server = ServerView(
+  id: 1,
+  name: 'Maison',
+  remoteUrl: 'https://frigate.exemple.fr',
+  authKind: AuthKindDto.none,
+  active: true,
+  hasPassword: false,
+  headerNames: List.of([]),
+  hasClientIdentity: false,
+);
+
 void main() {
+  final core = _Core();
+  setUpAll(() => RustLib.initMock(api: core));
   testWidgets('direct coupé : signalé puis relancé, et la session expirée se renouvelle', (tester) async {
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1;
@@ -97,22 +117,11 @@ void main() {
       const MethodChannel('FlutterWebRTC.Method'),
       (_) async => throw PlatformException(code: 'indisponible'),
     );
-    final core = _Core();
-    RustLib.initMock(api: core);
     final player = VideoPlayerPlatform.instance = _Player();
     await tester.pumpWidget(
       MaterialApp(
         home: LivePlayerScreen(
-          server: ServerView(
-            id: 1,
-            name: 'Maison',
-            remoteUrl: 'https://frigate.exemple.fr',
-            authKind: AuthKindDto.none,
-            active: true,
-            hasPassword: false,
-            headerNames: List.of([]),
-            hasClientIdentity: false,
-          ),
+          server: _server,
           camera: const CameraView(name: 'rue', label: 'Rue', stream: 'rue', labels: [], zones: [], streams: []),
         ),
       ),
@@ -152,6 +161,117 @@ void main() {
     await settle();
     expect(find.text('Connexion SSO requise (Pangolin).'), findsOneWidget);
     expect(find.text('Se connecter'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('téléphone à l\'horizontale : la vidéo seule, commandes au toucher', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('frigate/platform'), (_) async => null);
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('FlutterWebRTC.Method'),
+      (_) async => throw PlatformException(code: 'indisponible'),
+    );
+    final system = <String>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'SystemChrome.setEnabledSystemUIMode') system.add(c.arguments as String);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    core.expired = false;
+    VideoPlayerPlatform.instance = _Player();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LivePlayerScreen(
+          server: _server,
+          camera: const CameraView(name: 'rue', label: 'Rue', stream: 'rue', labels: [], zones: [], streams: []),
+        ),
+      ),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await settle();
+    expect(find.byType(LiveActivityPanel), findsOneWidget);
+    expect(tester.getTopLeft(find.byType(ZoomView)).dy, kToolbarHeight, reason: 'vidéo collée à la barre');
+
+    tester.view.physicalSize = const Size(915, 412);
+    await settle();
+    expect(find.byType(LiveActivityPanel), findsNothing, reason: 'pas de frise à côté de la vidéo');
+    expect(tester.getSize(find.byType(ZoomView)), const Size(915, 412));
+    expect(system.last, 'SystemUiMode.immersiveSticky');
+    expect(find.byTooltip('Activer le son'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byTooltip('Activer le son'), findsNothing, reason: 'la barre s\'efface');
+    await tester.tapAt(const Offset(450, 200));
+    await settle();
+    expect(find.byTooltip('Activer le son'), findsOneWidget, reason: 'un toucher la ramène');
+
+    tester.view.physicalSize = const Size(412, 915);
+    await settle();
+    expect(find.byType(LiveActivityPanel), findsOneWidget);
+    expect(system.last, 'SystemUiMode.edgeToEdge');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('clip de review : « Plein écran » tient quand l\'écran pivote', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('frigate/platform'), (_) async => null);
+    // Comme Android : l'orientation demandée fait pivoter l'écran.
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'SystemChrome.setPreferredOrientations' && (c.arguments as List).isNotEmpty) {
+        final landscape = '${(c.arguments as List).first}'.contains('landscape');
+        tester.view.physicalSize = landscape ? const Size(915, 412) : const Size(412, 915);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final player = VideoPlayerPlatform.instance = _Player();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClipPlayerScreen(
+          server: _server,
+          review: const ReviewView(
+            id: 'r1',
+            camera: 'rue',
+            startTime: 1718000000,
+            endTime: 1718000060,
+            alert: true,
+            labels: ['person'],
+            zones: [],
+            detections: [],
+            reviewed: false,
+          ),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await settle();
+    await tester.tap(find.byTooltip('Plein écran'));
+    await settle();
+    expect(tester.view.physicalSize, const Size(915, 412), reason: 'reste à l\'horizontale');
+    expect(player.streams, hasLength(1), reason: 'la vidéo continue, sans repartir du début');
+
+    await tester.binding.handlePopRoute(); // retour : quitte le plein écran, pas la vidéo
+    await settle();
+    expect(tester.view.physicalSize, const Size(412, 915));
+    expect(find.byTooltip('Plein écran'), findsOneWidget);
+    expect(player.streams, hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
 }

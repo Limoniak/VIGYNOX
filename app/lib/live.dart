@@ -15,7 +15,7 @@ import 'camera_controls.dart';
 import 'camera_groups.dart';
 import 'debug.dart';
 import 'lock.dart' show pipMode;
-import 'player.dart' show VodPlayer, ZoomView, clipPadding, clockLabel, wallClock;
+import 'player.dart' show VodPlayer, ZoomView, clipPadding, clockLabel, videoFullscreen, wallClock;
 import 'recordings.dart';
 import 'live_panel.dart';
 import 'review.dart' show dayLabel, localTime;
@@ -743,6 +743,30 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _watchLive();
   });
 
+  // Téléphone à l'horizontale : la vidéo seule ; la barre s'efface et revient au toucher.
+  final _playerKey = GlobalKey(); // le lecteur survit à la rotation et à la petite fenêtre
+  bool _fullscreen = false, _bars = true;
+  Timer? _hideBars;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final fullscreen = videoFullscreen(context) && !isTv; // la télécommande a besoin de la barre
+    if (fullscreen == _fullscreen) return;
+    _fullscreen = fullscreen;
+    SystemChrome.setEnabledSystemUIMode(fullscreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+    _showBars();
+  }
+
+  void _showBars() {
+    _hideBars?.cancel();
+    if (!_bars) setState(() => _bars = true);
+    if (!_fullscreen || MediaQuery.accessibleNavigationOf(context)) return;
+    _hideBars = Timer(const Duration(seconds: 4), () {
+      if (!_disposed) setState(() => _bars = false);
+    });
+  }
+
   double get _to => _day == null ? _historyTo : math.min(_dayStart(1), _historyTo);
   double get _from => _day == null ? _historyTo - _history : _dayStart(0);
   double _dayStart(int plus) => DateTime(_day!.year, _day!.month, _day!.day + plus).millisecondsSinceEpoch / 1000;
@@ -1110,8 +1134,10 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     if (--_open == 0) {
       platform.invokeMethod('keepScreenOn', false);
       platform.invokeMethod('setPip', false);
+      if (_fullscreen) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     _disposed = true;
+    _hideBars?.cancel();
     _historyTimer.cancel();
     _activityTimer.cancel();
     _recordingTick?.cancel();
@@ -1131,7 +1157,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     final video = _video;
     final swipe = widget.cameras.length > 1 ? _swipeCamera : null;
     final at = _replayAt;
-    final Widget player = at != null
+    final Widget content = at != null
         ? VodPlayer(
             key: ValueKey(at),
             url: reviewClipUrl(
@@ -1196,6 +1222,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             ),
             _ => _swipeArea(swipe, const Loading()),
           };
+    final player = KeyedSubtree(key: _playerKey, child: content);
     return ValueListenableBuilder(
       valueListenable: pipMode,
       // Petite fenêtre : la vidéo seule.
@@ -1204,156 +1231,165 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   }
 
   Widget _full(Widget player) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        titleTextStyle: videoTitle(context),
-        title: widget.cameras.length < 2
-            ? _title(Text(widget.camera.label))
-            : PopupMenuButton<CameraView>(
-                tooltip: 'Changer de caméra',
-                onSelected: _switchTo,
-                itemBuilder: (_) => [
-                  for (final c in widget.cameras)
-                    CheckedPopupMenuItem(value: c, checked: c.name == widget.camera.name, child: Text(c.label)),
-                ],
-                child: _title(
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(child: Text(widget.camera.label)),
-                      const Icon(Icons.arrow_drop_down),
-                    ],
-                  ),
+    final bar = AppBar(
+      // Posée sur la vidéo en plein écran : un voile la garde lisible.
+      backgroundColor: _fullscreen ? Colors.black54 : Colors.transparent,
+      foregroundColor: Colors.white,
+      titleTextStyle: videoTitle(context),
+      title: widget.cameras.length < 2
+          ? _title(Text(widget.camera.label))
+          : PopupMenuButton<CameraView>(
+              tooltip: 'Changer de caméra',
+              onSelected: _switchTo,
+              itemBuilder: (_) => [
+                for (final c in widget.cameras)
+                  CheckedPopupMenuItem(value: c, checked: c.name == widget.camera.name, child: Text(c.label)),
+              ],
+              child: _title(
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: Text(widget.camera.label)),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
                 ),
               ),
-        actions: [
-          if (_replayAt != null)
-            IconButton(
-              tooltip: 'Retour au direct',
-              onPressed: _backToLive,
-              icon: const Icon(Icons.sensors),
-              color: Colors.redAccent,
             ),
-          IconButton(tooltip: 'Choisir le jour', icon: const Icon(Icons.calendar_month_outlined), onPressed: _pickDay),
+      actions: [
+        if (_replayAt != null)
           IconButton(
-            tooltip: _recording == null ? 'Enregistrer' : 'Arrêter l\'enregistrement',
-            onPressed: _toggleRecording,
-            icon: Icon(_recording == null ? Icons.fiber_manual_record_outlined : Icons.stop_circle_outlined),
-            color: _recording == null ? null : Colors.redAccent,
+            tooltip: 'Retour au direct',
+            onPressed: _backToLive,
+            icon: const Icon(Icons.sensors),
+            color: Colors.redAccent,
           ),
+        IconButton(tooltip: 'Choisir le jour', icon: const Icon(Icons.calendar_month_outlined), onPressed: _pickDay),
+        IconButton(
+          tooltip: _recording == null ? 'Enregistrer' : 'Arrêter l\'enregistrement',
+          onPressed: _toggleRecording,
+          icon: Icon(_recording == null ? Icons.fiber_manual_record_outlined : Icons.stop_circle_outlined),
+          color: _recording == null ? null : Colors.redAccent,
+        ),
+        IconButton(
+          tooltip: _muted ? 'Activer le son' : 'Couper le son',
+          onPressed: _toggleMute,
+          icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+        ),
+        if ((_mode == _Mode.webrtc || _talk) && !isTv)
           IconButton(
-            tooltip: _muted ? 'Activer le son' : 'Couper le son',
-            onPressed: _toggleMute,
-            icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+            tooltip: _talk ? 'Couper l\'interphone' : 'Parler (interphone)',
+            onPressed: _toggleTalk,
+            icon: Icon(_talk ? Icons.mic : Icons.mic_none),
+            color: _talk ? Colors.redAccent : null,
           ),
-          if ((_mode == _Mode.webrtc || _talk) && !isTv)
-            IconButton(
-              tooltip: _talk ? 'Couper l\'interphone' : 'Parler (interphone)',
-              onPressed: _toggleTalk,
-              icon: Icon(_talk ? Icons.mic : Icons.mic_none),
-              color: _talk ? Colors.redAccent : null,
-            ),
-          if (_ptz != null)
-            IconButton(
-              tooltip: _showPtz ? 'Masquer les commandes PTZ' : 'Commandes PTZ',
-              onPressed: () => setState(() => _showPtz = !_showPtz),
-              icon: Icon(_showPtz ? Icons.control_camera : Icons.open_with),
-            ),
-          PopupMenuButton<int>(
-            tooltip: 'Plus',
-            onSelected: (i) => switch (i) {
-              0 => showCameraSwitches(context, widget.server, widget.camera),
-              3 => _pinWidget(),
-              10 => _pinShortcut(),
-              5 || 6 => shareMedia(
-                context,
-                mediaFileUrl(serverId: widget.server.id, kind: 'latest', id: widget.camera.name),
-                '${widget.camera.name}-${DateTime.now().millisecondsSinceEpoch ~/ 1000}.jpg',
-                'image/jpeg',
-                save: i == 6,
-              ),
-              7 => platform.invokeMethod('enterPip'),
-              8 => _pickStream(),
-              9 => _quickClip(),
-              4 => runAction(
-                context,
-                () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
-                'Pas d\'alerte de ${widget.camera.label} pendant 1 h (annulable dans Réglages)',
-              ),
-              _ => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => i == 1
-                      ? RecordingsScreen(server: widget.server, camera: widget.camera)
-                      : DebugScreen(server: widget.server, camera: widget.camera),
-                ),
-              ),
-            },
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 7,
-                child: ListTile(
-                  leading: Icon(Icons.picture_in_picture_alt_outlined),
-                  title: Text('Image dans l\'image'),
-                ),
-              ),
-              if (widget.camera.streams.length > 1)
-                const PopupMenuItem(
-                  value: 8,
-                  child: ListTile(leading: Icon(Icons.hd_outlined), title: Text('Flux')),
-                ),
-              const PopupMenuItem(
-                value: 9,
-                child: ListTile(
-                  leading: Icon(Icons.movie_creation_outlined),
-                  title: Text('Garder les dernières minutes'),
-                ),
-              ),
-              const PopupMenuItem(
-                value: 5,
-                child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager une capture')),
-              ),
-              const PopupMenuItem(
-                value: 6,
-                child: ListTile(leading: Icon(Icons.download_outlined), title: Text('Enregistrer une capture')),
-              ),
-              const PopupMenuItem(
-                value: 2,
-                child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Vue debug')),
-              ),
-              const PopupMenuItem(
-                value: 4,
-                child: ListTile(
-                  leading: Icon(Icons.notifications_paused_outlined),
-                  title: Text('Silence des alertes 1 h'),
-                ),
-              ),
-              if (!isTv)
-                const PopupMenuItem(
-                  value: 3,
-                  child: ListTile(leading: Icon(Icons.widgets_outlined), title: Text('Widget sur l\'écran d\'accueil')),
-                ),
-              if (!isTv)
-                const PopupMenuItem(
-                  value: 10,
-                  child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Raccourci vers ce direct')),
-                ),
-              const PopupMenuItem(
-                value: 0,
-                child: ListTile(leading: Icon(Icons.tune), title: Text('Réglages caméra')),
-              ),
-              const PopupMenuItem(
-                value: 1,
-                child: ListTile(leading: Icon(Icons.history), title: Text('Enregistrements')),
-              ),
-            ],
+        if (_ptz != null)
+          IconButton(
+            tooltip: _showPtz ? 'Masquer les commandes PTZ' : 'Commandes PTZ',
+            onPressed: () => setState(() => _showPtz = !_showPtz),
+            icon: Icon(_showPtz ? Icons.control_camera : Icons.open_with),
           ),
-        ],
+        PopupMenuButton<int>(
+          tooltip: 'Plus',
+          onSelected: (i) => switch (i) {
+            0 => showCameraSwitches(context, widget.server, widget.camera),
+            3 => _pinWidget(),
+            10 => _pinShortcut(),
+            5 || 6 => shareMedia(
+              context,
+              mediaFileUrl(serverId: widget.server.id, kind: 'latest', id: widget.camera.name),
+              '${widget.camera.name}-${DateTime.now().millisecondsSinceEpoch ~/ 1000}.jpg',
+              'image/jpeg',
+              save: i == 6,
+            ),
+            7 => platform.invokeMethod('enterPip'),
+            8 => _pickStream(),
+            9 => _quickClip(),
+            4 => runAction(
+              context,
+              () => silenceCamera(serverId: widget.server.id, camera: widget.camera.name, minutes: 60),
+              'Pas d\'alerte de ${widget.camera.label} pendant 1 h (annulable dans Réglages)',
+            ),
+            _ => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => i == 1
+                    ? RecordingsScreen(server: widget.server, camera: widget.camera)
+                    : DebugScreen(server: widget.server, camera: widget.camera),
+              ),
+            ),
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: 7,
+              child: ListTile(leading: Icon(Icons.picture_in_picture_alt_outlined), title: Text('Image dans l\'image')),
+            ),
+            if (widget.camera.streams.length > 1)
+              const PopupMenuItem(
+                value: 8,
+                child: ListTile(leading: Icon(Icons.hd_outlined), title: Text('Flux')),
+              ),
+            const PopupMenuItem(
+              value: 9,
+              child: ListTile(
+                leading: Icon(Icons.movie_creation_outlined),
+                title: Text('Garder les dernières minutes'),
+              ),
+            ),
+            const PopupMenuItem(
+              value: 5,
+              child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager une capture')),
+            ),
+            const PopupMenuItem(
+              value: 6,
+              child: ListTile(leading: Icon(Icons.download_outlined), title: Text('Enregistrer une capture')),
+            ),
+            const PopupMenuItem(
+              value: 2,
+              child: ListTile(leading: Icon(Icons.bug_report_outlined), title: Text('Vue debug')),
+            ),
+            const PopupMenuItem(
+              value: 4,
+              child: ListTile(
+                leading: Icon(Icons.notifications_paused_outlined),
+                title: Text('Silence des alertes 1 h'),
+              ),
+            ),
+            if (!isTv)
+              const PopupMenuItem(
+                value: 3,
+                child: ListTile(leading: Icon(Icons.widgets_outlined), title: Text('Widget sur l\'écran d\'accueil')),
+              ),
+            if (!isTv)
+              const PopupMenuItem(
+                value: 10,
+                child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('Raccourci vers ce direct')),
+              ),
+            const PopupMenuItem(
+              value: 0,
+              child: ListTile(leading: Icon(Icons.tune), title: Text('Réglages caméra')),
+            ),
+            const PopupMenuItem(
+              value: 1,
+              child: ListTile(leading: Icon(Icons.history), title: Text('Enregistrements')),
+            ),
+          ],
+        ),
+      ],
+    );
+    return Listener(
+      onPointerDown: _fullscreen ? (_) => _showBars() : null,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: PreferredSize(
+          preferredSize: bar.preferredSize,
+          child: Visibility(
+            visible: _bars,
+            maintainState: true,
+            child: bar,
+          ), // état gardé : un menu ouvert reste valable
+        ),
+        extendBodyBehindAppBar: _fullscreen,
+        body: SafeArea(top: !_fullscreen, child: _body(player)),
       ),
-      extendBodyBehindAppBar: true,
-      body: SafeArea(child: _body(player)),
     );
   }
 
@@ -1557,8 +1593,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         Positioned.fill(child: player),
         Positioned(
           left: 12,
-          top: MediaQuery.orientationOf(context) == Orientation.portrait ? 12 : kToolbarHeight + 8,
-          child: _stamp(),
+          top: _fullscreen ? kToolbarHeight + 8 : 12,
+          child: Visibility(visible: _bars || _recording != null, child: _stamp()),
         ),
         if (ptz)
           Positioned(
@@ -1568,7 +1604,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
           ),
       ],
     );
-    if (ptz) return video;
+    if (ptz || _fullscreen) return video;
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     final timeline = ValueListenableBuilder(
       valueListenable: _replayTime,
@@ -1586,11 +1622,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         },
       ),
     );
-    // La barre du haut est transparente et posée sur le corps : rien d'utile ne doit passer dessous.
     if (portrait) {
       return Column(
         children: [
-          const SizedBox(height: kToolbarHeight),
           AspectRatio(aspectRatio: _aspect, child: video),
           if (widget.cameras.length > 1) _cameraStrip(),
           Expanded(child: timeline),
@@ -1602,10 +1636,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         Expanded(child: video),
         SizedBox(
           width: (MediaQuery.sizeOf(context).width * 0.32).clamp(320, 420), // onglets nommés sur tablette
-          child: Padding(
-            padding: const EdgeInsets.only(top: kToolbarHeight),
-            child: timeline,
-          ),
+          child: timeline,
         ),
       ],
     );

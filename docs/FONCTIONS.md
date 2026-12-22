@@ -20,6 +20,7 @@ un compte « viewer » reste presque partout en lecture. Les objets et les sons 
 - WebRTC, repli MP4. Une caméra en AAC n'a pas de son en WebRTC : activer le son passe le direct en MP4.
 - Direct coupé ou image figée : l'écran le dit et relance tout seul toutes les 10 s. Session expirée : bouton « Se connecter ».
 - Choix du flux, zoom jusqu'à ×8 (pincer ou double toucher), glisser pour passer à la caméra voisine.
+- Téléphone à l'horizontale : la vidéo seule ; toucher l'écran ramène la barre. Tablette : la chronologie reste à droite.
 - Commandes PTZ et presets, interphone, vue debug (calques Frigate et objets suivis).
 - Réglages de la caméra : détection, enregistrement, captures, audio, alertes, suivi PTZ.
 - « Enregistrer » crée un événement manuel (30 min au plus, arrêté en quittant l'écran).

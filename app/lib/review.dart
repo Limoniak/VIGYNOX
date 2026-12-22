@@ -652,6 +652,8 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
   );
   late final Future<List<EventView>> _events = reviewEvents(serverId: widget.server.id, ids: widget.review.detections);
   late bool _reviewed = widget.reviewed ?? widget.review.reviewed;
+  // La mise en page change avec l'orientation : sans cette clé, pivoter recréait le lecteur (et quittait le plein écran).
+  final _playerKey = GlobalKey();
 
   Future<void> _toggleReviewed() async {
     final target = !_reviewed;
@@ -764,7 +766,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
     final start = localTime(r.startTime);
     final fullscreen = videoFullscreen(context);
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-    final player = VodPlayer(url: _url, startTime: widget.review.startTime - clipPadding);
+    final player = VodPlayer(key: _playerKey, url: _url, startTime: widget.review.startTime - clipPadding);
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: fullscreen

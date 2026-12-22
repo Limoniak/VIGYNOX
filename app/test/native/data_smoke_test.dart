@@ -737,8 +737,8 @@ void main() {
     expect(tester.getSize(chrono).height - view, closeTo(before * 2, 1));
     await tester.tap(find.byTooltip('Dézoomer la chronologie'));
     await tester.pump();
-    // Paysage : la chronologie passe à droite de la vidéo.
-    tester.view.physicalSize = const Size(915, 412);
+    // Tablette en paysage : la chronologie passe à droite de la vidéo.
+    tester.view.physicalSize = const Size(960, 640);
     await settle(tester);
     final side = tester.getRect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')));
     expect(side.left, greaterThan(550), reason: 'à droite');
