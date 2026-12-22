@@ -143,6 +143,12 @@ async fn handle(req: Request<Incoming>, servers: &Servers, token: &str) -> Respo
     }
 }
 
+/// Une caméra envoie des images en continu : au-delà, le flux est mort et le lecteur doit le savoir.
+/// Tests : 1 s, sauf contre un vrai Frigate.
+fn live_idle() -> Duration {
+    Duration::from_secs(if cfg!(test) && std::env::var_os("FRIGATE_DEMO").is_none() { 1 } else { 15 })
+}
+
 async fn live_mp4(conn: Arc<ServerConn>, stream: &str) -> Result<Response<Body>, Error> {
     let valid = !stream.is_empty() && stream.chars().all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c));
     if !valid || stream.contains("..") {
@@ -175,7 +181,7 @@ async fn live_mp4(conn: Arc<ServerConn>, stream: &str) -> Result<Response<Body>,
             // Le lecteur ferme (ou le proxy s'arrête) : on ferme le WebSocket tout de suite,
             // même si la caméra n'envoie plus rien.
             let msg = tokio::select! {
-                m = ws.next() => m,
+                m = tokio::time::timeout(live_idle(), ws.next()) => m.unwrap_or(None),
                 _ = tx.closed() => break,
             };
             match msg {

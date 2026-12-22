@@ -62,7 +62,7 @@ class _LogsScreenState extends State<LogsScreen> {
               future: _logs,
               builder: (context, snap) {
                 if (snap.hasError) {
-                  return ErrorView(snap.error!, onRetry: _reload);
+                  return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
                 }
                 final tail = snap.data;
                 if (tail == null) return const Loading();

@@ -29,9 +29,9 @@ impl Sink for JavaSink {
         });
     }
 
-    fn auth_required(&self, server_id: i64) {
+    fn auth_required(&self, server_id: i64, sso: bool) {
         self.with_env("authRequired", |env, notifier| {
-            env.call_method(notifier, "authRequired", "(J)V", &[JValue::Long(server_id)])?;
+            env.call_method(notifier, "authRequired", "(JZ)V", &[JValue::Long(server_id), JValue::Bool(sso.into())])?;
             Ok(())
         });
     }

@@ -152,11 +152,14 @@ class Notifier(private val ctx: Context) {
     }
 
     @Keep
-    fun authRequired(serverId: Long) {
+    fun authRequired(serverId: Long, sso: Boolean) {
         val n = Notification.Builder(ctx, CH_AUTH)
             .setSmallIcon(R.drawable.ic_stat_vigynox)
             .setContentTitle("Reconnexion requise")
-            .setContentText("La session d'accès distant a expiré. Touchez pour vous reconnecter.")
+            .setContentText(
+                if (sso) "La session d'accès distant a expiré : plus d'alertes. Touchez pour vous reconnecter."
+                else "Frigate refuse le mot de passe : plus d'alertes. Touchez pour le corriger.",
+            )
             .setAutoCancel(true)
             .setContentIntent(linkIntent(ctx, "frigate://server/$serverId", serverId.toInt()))
             .build()
@@ -180,6 +183,7 @@ class Notifier(private val ctx: Context) {
     fun serverDown(serverId: Long, name: String, down: Boolean): Boolean {
         if (!down) {
             nm.cancel("down", serverId.toInt())
+            nm.cancel(-1 - serverId.toInt()) // « Reconnexion requise »
             return true
         }
         val cm = ctx.getSystemService(ConnectivityManager::class.java)

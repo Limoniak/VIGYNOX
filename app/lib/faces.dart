@@ -92,7 +92,7 @@ class _FaceLibraryScreenState extends State<FaceLibraryScreen> {
           future: _lib,
           builder: (context, snap) {
             if (snap.hasError) {
-              return ErrorView(snap.error!, onRetry: _reload);
+              return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
             }
             final lib = snap.data;
             if (lib == null) return const Loading();

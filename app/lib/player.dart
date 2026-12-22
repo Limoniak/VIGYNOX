@@ -98,6 +98,10 @@ class _VodPlayerState extends State<VodPlayer> {
       );
       _video = video;
       video.addListener(() {
+        // Coupure en pleine lecture : sans cela, la vidéo resterait figée sans explication.
+        if (mounted && identical(_video, video) && video.value.hasError && _error == null) {
+          return setState(() => _error = StateError(video.value.errorDescription ?? 'lecture interrompue'));
+        }
         final start = widget.startTime;
         if (start != null) widget.onTime?.call(start + video.value.position.inMilliseconds / 1000);
       });
@@ -375,6 +379,7 @@ class VodScreen extends StatelessWidget {
           : AppBar(
               backgroundColor: Colors.transparent,
               foregroundColor: Colors.white,
+              titleTextStyle: videoTitle(context),
               title: Text(title),
               actions: actions,
               bottom: PreferredSize(

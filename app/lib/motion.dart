@@ -177,7 +177,7 @@ class _MotionScreenState extends State<MotionScreen> {
         ],
       ),
       body: _error != null
-          ? ErrorView(_error!, onRetry: _load)
+          ? ErrorView(_error!, server: widget.server, onRetry: _load)
           : _loading
           ? const Loading()
           : Column(

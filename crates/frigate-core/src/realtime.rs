@@ -30,6 +30,8 @@ const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(60);
 /// Attente quand une connexion SSO est requise (relancée plus tôt par un réveil).
 const AUTH_WAIT: Duration = Duration::from_secs(15 * 60);
+/// Refus signalé une fois, puis rappelé à ce rythme : pas une sonnerie à chaque essai.
+const AUTH_REPEAT: Duration = Duration::from_secs(12 * 3600);
 /// Au premier lancement ou après une longue coupure, on ne rattrape pas au-delà.
 const MAX_CATCH_UP_SECS: f64 = 6.0 * 3600.0;
 const CATCH_UP_OVERLAP_SECS: f64 = 60.0;
@@ -59,11 +61,11 @@ pub struct WatchStatus {
 /// Reçoit les résultats du moteur (implémenté côté Kotlin via JNI).
 pub trait Sink: Send + Sync + 'static {
     fn notify(&self, n: NotificationRequest);
-    /// La session SSO a expiré : afficher « Reconnexion requise ».
-    fn auth_required(&self, server_id: i64);
+    /// Le serveur refuse la connexion : session SSO expirée (`sso`), sinon identifiants Frigate refusés.
+    fn auth_required(&self, server_id: i64, sso: bool);
     /// Une caméra activée ne transmet plus d'image. `label` : nom d'affichage.
     fn camera_offline(&self, _server_id: i64, _camera: &str, _label: &str) {}
-    /// Serveur injoignable depuis `DOWN_ALERT` (`down`), ou de nouveau joignable.
+    /// Serveur injoignable depuis `DOWN_ALERT` (`down`), ou de nouveau joignable (connexion acceptée comprise).
     /// Rend `false` pour être rappelé plus tard (téléphone lui-même sans réseau).
     fn server_down(&self, _server_id: i64, _name: &str, _down: bool) -> bool {
         true
@@ -81,6 +83,8 @@ pub(crate) struct Memory {
     pending: Vec<(Instant, String, f64)>,
     down_since: Option<Instant>,
     down_reported: bool,
+    /// Dernier signalement d'un refus de connexion.
+    auth_reported: Option<Instant>,
 }
 
 impl Memory {
@@ -157,11 +161,12 @@ pub async fn watch(conn: Arc<ServerConn>, store: Store, sink: Arc<dyn Sink>, mut
             }
             // Mot de passe changé : insister ferait bloquer le compte par Frigate, et personne ne le saurait.
             Err(e @ (Error::AuthRequired | Error::BadCredentials)) => {
-                conn.set_watch_state(match e {
-                    Error::AuthRequired => WatchState::AuthRequired,
-                    e => WatchState::Failed(e.to_string()),
-                });
-                sink.auth_required(conn.id);
+                let sso = matches!(e, Error::AuthRequired);
+                conn.set_watch_state(if sso { WatchState::AuthRequired } else { WatchState::Failed(e.to_string()) });
+                if mem.auth_reported.is_none_or(|t| t.elapsed() >= AUTH_REPEAT) {
+                    mem.auth_reported = Some(Instant::now());
+                    sink.auth_required(conn.id, sso);
+                }
                 AUTH_WAIT
             }
             Err(e) => {
@@ -203,9 +208,10 @@ pub(crate) async fn run_once(
     let mut ws = conn.websocket("/ws").await?;
     conn.set_watch_state(WatchState::Connected);
     mem.down_since = None;
-    if std::mem::take(&mut mem.down_reported) {
-        sink.server_down(conn.id, &conn.name, false);
-    }
+    mem.down_reported = false;
+    mem.auth_reported = None;
+    // À chaque connexion : une notification de panne a pu survivre à un redémarrage de la surveillance.
+    sink.server_down(conn.id, &conn.name, false);
     // Dernier instant où la connexion était sûrement vivante. Une connexion morte en
     // silence n'est détectée qu'après ws_idle_timeout() : reprendre plus tard perdrait
     // les reviews de cet intervalle.

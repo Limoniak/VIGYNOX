@@ -98,7 +98,7 @@ class _CameraGroupsScreenState extends State<CameraGroupsScreen> {
                   label: const Text('Nouveau groupe'),
                 ),
           body: snap.hasError
-              ? ErrorView(snap.error!, onRetry: _reload)
+              ? ErrorView(snap.error!, server: widget.server, onRetry: _reload)
               : groups == null
               ? const Loading()
               : groups.isEmpty

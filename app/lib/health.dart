@@ -138,7 +138,7 @@ class _HealthScreenState extends State<HealthScreen> {
               builder: (context, snap) {
                 final Widget child;
                 if (snap.hasError) {
-                  child = ErrorView(snap.error!, onRetry: () => setState(_load));
+                  child = ErrorView(snap.error!, server: widget.server, onRetry: () => setState(_load));
                 } else if (snap.data == null) {
                   child = const Loading();
                 } else {

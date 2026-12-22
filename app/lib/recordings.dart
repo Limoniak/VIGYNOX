@@ -38,6 +38,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
           if (snap.hasError) {
             return ErrorView(
               snap.error!,
+              server: widget.server,
               onRetry: () => setState(() {
                 _days = _load();
               }),

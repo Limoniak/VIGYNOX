@@ -98,6 +98,8 @@ class MainActivity : FlutterActivity() {
 
     /** Empreinte, visage ou code du téléphone. Rend vrai si l'utilisateur est reconnu. */
     private fun authenticate(result: MethodChannel.Result) {
+        // Code du téléphone retiré depuis : plus rien à demander, l'app resterait fermée pour toujours.
+        if (!getSystemService(KeyguardManager::class.java).isDeviceSecure) return result.success(true)
         pendingUnlock?.success(false)
         pendingUnlock = result
         if (Build.VERSION.SDK_INT >= 30) {
@@ -173,7 +175,8 @@ class MainActivity : FlutterActivity() {
                     mapOf(
                         "dataKey" to KeyVault.dataKey(this),
                         "dbPath" to NativeCore.dbPath(this),
-                        "link" to intent?.dataString,
+                        // Rouverte depuis les apps récentes : l'ancien lien de notification ne doit pas rejouer.
+                        "link" to intent?.takeIf { it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }?.dataString,
                         "lock" to lockOn(),
                         "tv" to packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
                         "version" to packageManager.getPackageInfo(packageName, 0).versionName,
@@ -225,6 +228,15 @@ class MainActivity : FlutterActivity() {
                     else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     result.success(null)
                 }
+                // Notifications coupées dans Android : la surveillance tourne, mais rien ne s'affiche.
+                "notificationsAllowed" -> result.success(
+                    getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled(),
+                )
+                "openNotificationSettings" -> result.success(runCatching {
+                    startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                    )
+                }.isSuccess)
                 "setWatching" -> setWatching(call.arguments as Boolean, result)
                 // Alerte d'essai (voir simulate_alert), par le même chemin qu'une vraie. Faux si Android la bloque.
                 "showAlert" -> {

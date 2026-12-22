@@ -111,6 +111,7 @@ class _StatsScreenState extends State<StatsScreen> {
         if (snap.hasError) {
           return ErrorView(
             snap.error!,
+            server: widget.server,
             onRetry: () => setState(() {
               _stats = _load();
             }),

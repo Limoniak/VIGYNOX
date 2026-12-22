@@ -80,6 +80,9 @@ void main() {
     await tester.pageBack();
     await settle(tester);
     expect(find.text('Bienvenue'), findsNothing, reason: 'liste des serveurs relue au retour');
+    expect(find.text('Recevoir les alertes ?'), findsOneWidget, reason: 'proposé une fois, dès le premier serveur');
+    await tester.tap(find.text('Annuler'));
+    await settle(tester);
     expect(find.text('Maison'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

@@ -130,7 +130,7 @@ class _ConfigEditorScreenState extends State<ConfigEditorScreen> {
               : null,
         ),
         body: _error != null
-            ? ErrorView(_error!, onRetry: _load)
+            ? ErrorView(_error!, server: widget.server, onRetry: _load)
             : _saved == null
             ? const Loading()
             : TextField(

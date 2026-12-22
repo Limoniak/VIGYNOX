@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'src/rust/api/core.dart' show CoreError, CoreErrorKind;
+import 'servers.dart' show serversChanged;
+import 'src/rust/api/core.dart' show CoreError, CoreErrorKind, ServerView;
+import 'sso.dart';
 
 /// Éléments communs à tous les écrans : mêmes marges, mêmes messages, mêmes états.
 
@@ -31,6 +33,19 @@ void say(BuildContext context, String message) => ScaffoldMessenger.of(context)
 Future<T?> openScreen<T>(BuildContext context, Widget screen) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => screen));
 
+bool needsSignIn(Object? e) => e is CoreError && e.kind == CoreErrorKind.authRequired;
+
+/// Ouvre la page Pangolin de ce serveur. Session obtenue : [onDone] relit l'écran, puis toute l'app suit.
+Future<void> signIn(BuildContext context, ServerView server, {VoidCallback? onDone}) async {
+  if (await openScreen<bool>(context, SsoScreen(server: server)) != true) return;
+  if (context.mounted) onDone?.call();
+  serversChanged.value++;
+}
+
+/// Titre blanc des écrans vidéo, noirs dans les deux thèmes : la couleur du thème y serait illisible.
+TextStyle? videoTitle(BuildContext context) =>
+    Theme.of(context).appBarTheme.titleTextStyle?.copyWith(color: Colors.white);
+
 class Loading extends StatelessWidget {
   const Loading({super.key});
 
@@ -40,8 +55,11 @@ class Loading extends StatelessWidget {
 
 /// Échec : le message, et toujours de quoi réessayer. Défile, pour rester lisible en police agrandie.
 class ErrorView extends StatelessWidget {
-  const ErrorView(this.error, {super.key, required this.onRetry});
+  const ErrorView(this.error, {super.key, this.server, required this.onRetry});
   final Object error;
+
+  /// Serveur concerné : session Pangolin expirée, l'écran propose de s'y reconnecter.
+  final ServerView? server;
   final VoidCallback onRetry;
 
   @override
@@ -56,6 +74,14 @@ class ErrorView extends StatelessWidget {
           const SizedBox(height: 16),
           Text(describeError(error), textAlign: TextAlign.center),
           const SizedBox(height: 16),
+          if (server case final server? when needsSignIn(error)) ...[
+            FilledButton.icon(
+              onPressed: () => signIn(context, server, onDone: onRetry),
+              icon: const Icon(Icons.login),
+              label: const Text('Se connecter'),
+            ),
+            const SizedBox(height: 8),
+          ],
           FilledButton.tonal(onPressed: onRetry, child: const Text('Réessayer')),
         ],
       ),

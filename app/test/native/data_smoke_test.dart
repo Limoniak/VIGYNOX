@@ -335,6 +335,7 @@ void main() {
   });
 
   setUp(() {
+    uiPrefs['alertsAsked'] = '1'; // proposition du premier serveur déjà vue : testée dans app_smoke_test
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('frigate/platform'),
       (call) async => switch (call.method) {
@@ -684,7 +685,11 @@ void main() {
     // Chronologie des dernières heures sous le direct.
     expect(find.bySemanticsLabel(RegExp('Chronologie : toucher un instant')), findsOneWidget);
     expect(find.textContaining('Activité indisponible'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('^Direct')), findsOneWidget, reason: 'pastille sur la vidéo');
+    expect(
+      find.bySemanticsLabel(RegExp('^(Connexion|Interrompu)')),
+      findsOneWidget,
+      reason: 'pas de vidéo ici : pas « Direct »',
+    );
     // Enregistrer : événement manuel dans Frigate, durée sur la vidéo, puis arrêt.
     await tester.tap(find.byTooltip('Enregistrer'));
     await settle(tester);

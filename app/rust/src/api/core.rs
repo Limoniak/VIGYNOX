@@ -60,6 +60,7 @@ impl From<Error> for CoreError {
             _ => CoreErrorKind::Other,
         };
         let message = match e {
+            Error::UnknownServer => "identifiants illisibles : ouvrez ce serveur dans Réglages et ressaisissez-les".to_owned(),
             Error::Http(403) => "action refusée : réservée aux administrateurs Frigate".to_owned(),
             e => e.to_string(),
         };
@@ -209,7 +210,12 @@ pub async fn save_server(input: ServerInput) -> Result<i64, CoreError> {
             (None, ServerSecrets::default())
         } else {
             let prev = core.servers().await?.into_iter().find(|s| s.id == settings.id);
-            (prev.and_then(|s| s.remote_url), core.secrets(settings.id).await?)
+            // Secrets illisibles (clé du téléphone perdue) : les ressaisir suffit, sans supprimer le serveur.
+            let old = match core.secrets(settings.id).await {
+                Err(Error::Config(_)) => ServerSecrets::default(),
+                other => other?,
+            };
+            (prev.and_then(|s| s.remote_url), old)
         };
         let secrets = merge_secrets(
             old,

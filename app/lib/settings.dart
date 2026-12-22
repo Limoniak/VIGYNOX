@@ -212,6 +212,8 @@ class _Watch extends StatefulWidget {
 
 class _WatchState extends State<_Watch> {
   bool? _on;
+  bool _allowed = true; // notifications de l'app autorisées par Android
+  bool _refused = false; // activation demandée ici, mais refusée par Android
   bool _batteryFree = true; // exclu de l'optimisation de batterie d'Android
   List<WatchStatusView> _statuses = [];
   List<SilenceView> _silences = [];
@@ -241,6 +243,11 @@ class _WatchState extends State<_Watch> {
     platform
         .invokeMethod<bool>('batteryFree')
         .then((v) => mounted && v != null && v != _batteryFree ? setState(() => _batteryFree = v) : null);
+    platform.invokeMethod<bool>('notificationsAllowed').then((v) {
+      if (!mounted || v == null || v == _allowed) return;
+      setState(() => _allowed = v);
+      if (v && _refused) _set(true); // autorisées depuis les réglages Android : finir l'activation
+    });
     try {
       setState(() => _statuses = watchStatuses());
     } catch (_) {} // core pas encore prêt
@@ -275,10 +282,11 @@ class _WatchState extends State<_Watch> {
   Future<void> _set(bool on) async {
     final now = await platform.invokeMethod<bool>('setWatching', on) ?? false;
     if (!mounted) return;
-    setState(() => _on = now);
-    if (on && !now) {
-      say(context, 'Autorisez les notifications dans les réglages Android.');
-    }
+    setState(() {
+      _on = now;
+      _refused = on && !now;
+      if (_refused) _allowed = false;
+    });
   }
 
   @override
@@ -292,6 +300,16 @@ class _WatchState extends State<_Watch> {
           value: _on ?? false,
           onChanged: _on == null ? null : _set,
         ),
+        if (!_allowed && (_on == true || _refused))
+          ListTile(
+            leading: Icon(Icons.notifications_off_outlined, color: Theme.of(context).colorScheme.error),
+            title: const Text('Bloquées par Android'),
+            subtitle: const Text('Aucune alerte ne peut s\'afficher tant que VIGYNOX n\'est pas autorisée.'),
+            trailing: TextButton(
+              onPressed: () => platform.invokeMethod('openNotificationSettings'),
+              child: const Text('Autoriser'),
+            ),
+          ),
         if (_on == true && !_batteryFree)
           ListTile(
             leading: Icon(Icons.battery_alert_outlined, color: Theme.of(context).colorScheme.error),
@@ -511,13 +529,30 @@ class _ServerTile extends StatefulWidget {
 }
 
 class _ServerTileState extends State<_ServerTile> {
-  late Future<ServerStatus> _status = checkServer(id: widget.server.id);
+  late Future<ServerStatus> _status = _check();
+  bool _certificate = false; // certificat local à accepter : seule raison de ne pas passer par le réseau local
+
+  Future<ServerStatus> _check() async {
+    final s = widget.server;
+    _certificate = false;
+    var local = false;
+    try {
+      final st = await checkServer(id: s.id);
+      local = st.route == RouteDto.local;
+      return st;
+    } finally {
+      if (s.localUrl case final url? when !local) {
+        final seen = await untrustedFingerprint(url: url, pin: s.localTlsPin).then((v) => v, onError: (_) => null);
+        _certificate = seen != null;
+      }
+    }
+  }
 
   @override
   void didUpdateWidget(_ServerTile old) {
     super.didUpdateWidget(old);
     // Liste relue (serveur modifié, connexion Pangolin faite) : l'ancien résultat ne vaut plus.
-    if (!identical(old.server, widget.server)) _status = checkServer(id: widget.server.id);
+    if (!identical(old.server, widget.server)) _status = _check();
   }
 
   @override
@@ -532,12 +567,24 @@ class _ServerTileState extends State<_ServerTile> {
         future: _status,
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const Text('Vérification…');
-          if (snap.hasError) {
-            return Text(describeError(snap.error!), style: TextStyle(color: colors.error));
-          }
-          final st = snap.data!;
-          final route = st.route == RouteDto.local ? 'réseau local' : 'accès distant';
-          return Text('Frigate ${st.version} · $route');
+          final st = snap.data;
+          final route = st?.route == RouteDto.local ? 'réseau local' : 'accès distant';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              st == null
+                  ? Text(describeError(snap.error!), style: TextStyle(color: colors.error))
+                  : Text('Frigate ${st.version} · $route'),
+              if (_certificate)
+                const Text('Chez vous ? Touchez, puis « Enregistrer et tester », pour accepter le certificat local.'),
+              if (needsSignIn(snap.error))
+                TextButton.icon(
+                  onPressed: () => signIn(context, s),
+                  icon: const Icon(Icons.login),
+                  label: const Text('Se connecter'),
+                ),
+            ],
+          );
         },
       ),
       trailing: Row(

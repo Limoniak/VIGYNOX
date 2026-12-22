@@ -466,7 +466,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
     }
     final Widget footer;
     if (_error != null) {
-      footer = ErrorView(_error!, onRetry: _more);
+      footer = ErrorView(_error!, server: widget.server, onRetry: _more);
     } else if (_loading) {
       footer = const Loading();
     } else if (_items.isEmpty) {
@@ -772,6 +772,7 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
           : AppBar(
               backgroundColor: Colors.transparent,
               foregroundColor: Colors.white,
+              titleTextStyle: videoTitle(context),
               title: Text(r.title ?? r.camera),
               actions: _actions(),
               bottom: PreferredSize(

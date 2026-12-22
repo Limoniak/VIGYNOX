@@ -55,7 +55,7 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
       body: FutureBuilder(
         future: _models,
         builder: (context, snap) {
-          if (snap.hasError) return ErrorView(snap.error!, onRetry: _reload);
+          if (snap.hasError) return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
           final models = snap.data;
           if (models == null) return const Loading();
           if (models.isEmpty) {
@@ -191,7 +191,7 @@ class _ModelScreenState extends State<_ModelScreen> {
           future: _data,
           builder: (context, snap) {
             if (snap.hasError) {
-              return ErrorView(snap.error!, onRetry: _reload);
+              return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
             }
             final m = snap.data;
             if (m == null) return const Loading();

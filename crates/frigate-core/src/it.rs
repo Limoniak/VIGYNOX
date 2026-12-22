@@ -356,7 +356,7 @@ async fn first_catch_up_does_not_replay_history() {
         fn notify(&self, _: notify::NotificationRequest) {
             panic!("aucune notification attendue")
         }
-        fn auth_required(&self, _: i64) {}
+        fn auth_required(&self, _: i64, _: bool) {}
     }
     crate::realtime::catch_up(&conn, &store, &Panic, &mut Default::default()).await.unwrap();
     assert!(store.poll_cursor(1).await.unwrap().is_some());
@@ -401,7 +401,7 @@ async fn websocket_frame_from_frigate_becomes_notification() {
         fn notify(&self, n: notify::NotificationRequest) {
             self.0.lock().unwrap().push(n);
         }
-        fn auth_required(&self, _: i64) {}
+        fn auth_required(&self, _: i64, _: bool) {}
     }
     let sink = Collect(Mutex::new(Vec::new()));
 
@@ -420,7 +420,7 @@ async fn websocket_frame_from_frigate_becomes_notification() {
 struct NoSink;
 impl crate::realtime::Sink for NoSink {
     fn notify(&self, _: notify::NotificationRequest) {}
-    fn auth_required(&self, _: i64) {}
+    fn auth_required(&self, _: i64, _: bool) {}
 }
 
 #[tokio::test]
@@ -560,7 +560,7 @@ async fn catch_up_reads_past_the_first_hundred_reviews() {
         fn notify(&self, n: notify::NotificationRequest) {
             self.0.lock().unwrap().push(n.review_id);
         }
-        fn auth_required(&self, _: i64) {}
+        fn auth_required(&self, _: i64, _: bool) {}
     }
     let sink = Collect(Mutex::new(Vec::new()));
     crate::realtime::catch_up(&conn, &store, &sink, &mut Default::default()).await.unwrap();
@@ -1022,7 +1022,7 @@ async fn offline_alert_skips_disabled_cameras() {
     struct Collect(std::sync::Mutex<Vec<String>>);
     impl crate::realtime::Sink for Collect {
         fn notify(&self, _: notify::NotificationRequest) {}
-        fn auth_required(&self, _: i64) {}
+        fn auth_required(&self, _: i64, _: bool) {}
         fn camera_offline(&self, _: i64, camera: &str, _: &str) {
             self.0.lock().unwrap().push(camera.to_owned());
         }
@@ -1127,7 +1127,7 @@ async fn real_frigate_alert_becomes_notification() {
         fn notify(&self, n: notify::NotificationRequest) {
             self.0.lock().unwrap().push(n);
         }
-        fn auth_required(&self, _: i64) {
+        fn auth_required(&self, _: i64, _: bool) {
             panic!("session refusée");
         }
     }
@@ -1171,7 +1171,7 @@ async fn real_frigate_camera_offline_is_reported() {
     struct Offline(Mutex<Vec<String>>);
     impl crate::realtime::Sink for Offline {
         fn notify(&self, _: notify::NotificationRequest) {}
-        fn auth_required(&self, _: i64) {}
+        fn auth_required(&self, _: i64, _: bool) {}
         fn camera_offline(&self, _: i64, camera: &str, _: &str) {
             self.0.lock().unwrap().push(camera.to_owned());
         }
@@ -1188,4 +1188,101 @@ async fn real_frigate_camera_offline_is_reported() {
     }
     task.abort();
     assert_eq!(*sink.0.lock().unwrap(), vec![camera], "seule la caméra figée est signalée");
+}
+
+/// Mot de passe refusé : signalé une seule fois, même si chaque changement de réseau relance un essai.
+#[tokio::test]
+async fn refused_login_is_reported_once() {
+    use std::sync::Mutex;
+    let local = MockServer::start().await;
+    Mock::given(path("/api/version")).respond_with(ResponseTemplate::new(401)).mount(&local).await;
+    Mock::given(path("/api/login")).respond_with(ResponseTemplate::new(401)).mount(&local).await;
+    let conn = Arc::new(ServerConn::build(&settings(Some(local.uri()), None, AuthKind::Frigate), &secrets()).unwrap());
+    let (store, _dir) = store().await;
+    struct Auth(Mutex<Vec<bool>>);
+    impl crate::realtime::Sink for Auth {
+        fn notify(&self, _: notify::NotificationRequest) {}
+        fn auth_required(&self, _: i64, sso: bool) {
+            self.0.lock().unwrap().push(sso);
+        }
+    }
+    let sink = Arc::new(Auth(Mutex::new(Vec::new())));
+    let (wake_tx, wake) = tokio::sync::watch::channel(0u64);
+    let task = tokio::spawn(crate::realtime::watch(conn, store, sink.clone(), wake));
+    let logins = async || {
+        local.received_requests().await.unwrap().iter().filter(|r| r.url.path() == "/api/login").count()
+    };
+    for attempt in 1..=3 {
+        for _ in 0..100 {
+            if logins().await >= attempt {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        assert!(logins().await >= attempt, "essai {attempt}");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        wake_tx.send_modify(|n| *n += 1);
+    }
+    task.abort();
+    assert_eq!(*sink.0.lock().unwrap(), vec![false], "un seul signalement, sans parler de SSO");
+}
+
+/// Caméra qui se tait sans fermer : le flux MP4 se termine, sinon l'image resterait figée sans que l'app le sache.
+#[tokio::test]
+async fn silent_live_stream_ends() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message as WsMsg;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
+        ws.next().await;
+        ws.send(WsMsg::Text(r#"{"type":"mse","value":"video/mp4"}"#.into())).await.unwrap();
+        ws.send(WsMsg::Binary(vec![1, 2, 3].into())).await.unwrap();
+        while ws.next().await.is_some() {}
+    });
+    let conn =
+        Arc::new(ServerConn::build(&settings(Some(format!("http://127.0.0.1:{port}")), None, AuthKind::None), &secrets()).unwrap());
+    conn.set_route(Route::Local);
+    let servers = Servers::default();
+    servers.write().unwrap().insert(1, conn);
+    let proxy = MediaProxy::start(servers).await.unwrap();
+    let tls = crate::tls::client_config(None, None).unwrap();
+    let http = reqwest::Client::builder().tls_backend_preconfigured(tls).no_proxy().build().unwrap();
+    let read = async { http.get(proxy.url(1, "/live/cam.mp4")).send().await.unwrap().bytes().await.unwrap() };
+    let body = tokio::time::timeout(std::time::Duration::from_secs(5), read).await.expect("flux jamais terminé");
+    assert_eq!(&body[..], &[1, 2, 3]);
+}
+
+/// Contre un vrai Frigate : le direct MP4 dure, sans trou ni fin.
+#[tokio::test]
+#[ignore = "demande un vrai Frigate (FRIGATE_DEMO)"]
+async fn real_frigate_live_stream_keeps_going() {
+    use futures_util::StreamExt;
+    let dir = std::env::var("FRIGATE_DEMO_DIR").unwrap();
+    let mut s = settings(Some(std::env::var("FRIGATE_DEMO").unwrap()), None, AuthKind::Frigate);
+    s.local_tls_pin = Some(std::env::var("FRIGATE_DEMO_PIN").unwrap());
+    let password = std::fs::read_to_string(format!("{dir}/admin.pw")).unwrap().trim().to_owned();
+    let conn = Arc::new(
+        ServerConn::build(&s, &ServerSecrets { password: Some(password), ..Default::default() }).unwrap(),
+    );
+    conn.ensure_session().await.unwrap();
+    let servers = Servers::default();
+    servers.write().unwrap().insert(1, conn);
+    let proxy = MediaProxy::start(servers).await.unwrap();
+    let tls = crate::tls::client_config(None, None).unwrap();
+    let http = reqwest::Client::builder().tls_backend_preconfigured(tls).no_proxy().build().unwrap();
+    let mut body = http.get(proxy.url(1, "/live/entree.mp4")).send().await.unwrap().bytes_stream();
+    let start = std::time::Instant::now();
+    let (mut last, mut gap, mut bytes) = (start, 0.0f64, 0);
+    while start.elapsed().as_secs() < 45 {
+        let Ok(chunk) = tokio::time::timeout(std::time::Duration::from_secs(20), body.next()).await else { break };
+        let Some(chunk) = chunk else { break };
+        bytes += chunk.unwrap().len();
+        gap = gap.max(last.elapsed().as_secs_f64());
+        last = std::time::Instant::now();
+    }
+    println!("{:.1} s, {bytes} octets, plus long silence {gap:.1} s", start.elapsed().as_secs_f64());
+    assert!(start.elapsed().as_secs() >= 45, "direct terminé tout seul");
 }

@@ -48,7 +48,7 @@ class _LiveScreenState extends State<LiveScreen> {
   int _beats = 0;
   Map<String, List<String>> _active = {}; // objets en mouvement par caméra
   Map<String, CameraHealth> _health = {}; // état de chaque caméra (désactivée, sans image)
-  bool _unreachable = false; // serveur injoignable : la grille garde les dernières images
+  Object? _unreachable; // serveur injoignable ou session expirée : la grille garde les dernières images
   bool _metered = false; // données mobiles : images espacées, pas de vidéo dans la grille
   // Vidéo de la grille arrêtée dès que l'app passe en arrière-plan.
   late final _lifecycle = AppLifecycleListener(onStateChange: (_) => mounted ? setState(() {}) : null);
@@ -72,11 +72,11 @@ class _LiveScreenState extends State<LiveScreen> {
       if (mounted && widget.server?.id == s.id) {
         setState(() {
           _health = {for (final c in h.cameras) c.name: c};
-          _unreachable = false;
+          _unreachable = null;
         });
       }
-    } catch (_) {
-      if (mounted && widget.server?.id == s.id) setState(() => _unreachable = true);
+    } catch (e) {
+      if (mounted && widget.server?.id == s.id) setState(() => _unreachable = e);
     }
     try {
       final list = await activeObjects(serverId: s.id);
@@ -117,7 +117,7 @@ class _LiveScreenState extends State<LiveScreen> {
     _groups = [];
     _active = {};
     _health = {};
-    _unreachable = false;
+    _unreachable = null;
     _group = s == null ? null : uiPrefs['group/${s.id}'];
     if (s == null) return;
     _loadActivity();
@@ -193,7 +193,7 @@ class _LiveScreenState extends State<LiveScreen> {
               future: _cameras,
               builder: (context, snap) {
                 if (snap.hasError) {
-                  return ErrorView(snap.error!, onRetry: () => setState(_load));
+                  return ErrorView(snap.error!, server: widget.server, onRetry: () => setState(_load));
                 }
                 final all = snap.data;
                 if (all == null) return const Loading();
@@ -234,11 +234,15 @@ class _LiveScreenState extends State<LiveScreen> {
                       );
                 return Column(
                   children: [
-                    if (_unreachable)
+                    if (_unreachable case final e?)
                       MaterialBanner(
                         leading: const Icon(Icons.cloud_off_outlined),
-                        content: const Text('Serveur injoignable : dernières images connues.'),
-                        actions: [TextButton(onPressed: _loadActivity, child: const Text('Réessayer'))],
+                        content: Text('${describeError(e)}\nDernières images connues.'),
+                        actions: [
+                          needsSignIn(e)
+                              ? TextButton(onPressed: () => signIn(context, server), child: const Text('Se connecter'))
+                              : TextButton(onPressed: _loadActivity, child: const Text('Réessayer')),
+                        ],
                       ),
                     if (_groups.isNotEmpty)
                       SizedBox(
@@ -391,7 +395,8 @@ class _CameraTileState extends State<_CameraTile> {
   RTCVideoRenderer? _renderer;
   bool _rtcReady = false;
   int _attempt = 0; // un arrêt pendant la connexion invalide l'essai en cours
-  bool _videoFailed = false; // pas de nouvel essai avant que la vidéo soit coupée puis remise
+  final _stall = _Stall();
+  DateTime? _retryAt; // vidéo refusée : nouvel essai plus tard, un serveur redémarré doit retrouver son direct
 
   @override
   void initState() {
@@ -402,9 +407,14 @@ class _CameraTileState extends State<_CameraTile> {
   @override
   void didUpdateWidget(_CameraTile old) {
     super.didUpdateWidget(old);
-    if (widget.liveVideo && _video == null && _pc == null && !_videoFailed) _startVideo();
+    if ((_rtcReady || _videoReady) && widget.tick != old.tick) {
+      final attempt = _attempt;
+      _stall.frozen(_pc, _video).then((frozen) => frozen && attempt == _attempt ? _stopVideo() : null);
+    }
+    final wait = _retryAt?.isAfter(DateTime.now()) ?? false;
+    if (widget.liveVideo && _video == null && _pc == null && !wait) _startVideo();
     if (!widget.liveVideo) {
-      _videoFailed = false;
+      _retryAt = null;
       if (_video != null || _pc != null) _stopVideo();
     }
   }
@@ -454,9 +464,13 @@ class _CameraTileState extends State<_CameraTile> {
       await video.setVolume(0);
       await video.play();
       if (mounted && identical(_video, video)) setState(() => _videoReady = true);
+      // Flux coupé plus tard : retour à l'image rafraîchie plutôt qu'une vidéo figée.
+      video.addListener(() {
+        if (identical(_video, video) && video.value.hasError) scheduleMicrotask(_stopVideo);
+      });
     } catch (_) {
       if (identical(_video, video)) {
-        _videoFailed = true;
+        _retryAt = DateTime.now().add(const Duration(minutes: 1));
         _stopVideo();
       }
     }
@@ -635,6 +649,37 @@ class _CameraTileState extends State<_CameraTile> {
   }
 }
 
+/// Octets vidéo reçus d'après les statistiques WebRTC ; null si elles ne le disent pas.
+int? videoBytes(List<StatsReport> stats) {
+  for (final r in stats) {
+    if (r.type != 'inbound-rtp' || (r.values['kind'] ?? r.values['mediaType']) != 'video') continue;
+    return int.tryParse('${r.values['bytesReceived']}');
+  }
+  return null;
+}
+
+/// Image figée sans que la connexion le dise (caméra débranchée, flux terminé) : vrai si [progress] n'a pas avancé
+/// depuis l'appel précédent pour la même [source]. En MP4, `isCompleted` ne dit rien : toujours vrai sans durée.
+class _Stall {
+  Object? _source;
+  Object? _last;
+
+  Future<bool> check(Object source, Future<Object?> progress) async {
+    final now = await progress.catchError((_) => null);
+    final stalled = identical(source, _source) && now != null && now == _last;
+    _source = source;
+    _last = now;
+    return stalled;
+  }
+
+  /// Un seul des deux lecteurs est ouvert à la fois.
+  Future<bool> frozen(RTCPeerConnection? pc, VideoPlayerController? video) async {
+    if (pc != null) return check(pc, pc.getStats().then(videoBytes));
+    if (video != null) return check(video, video.position);
+    return false;
+  }
+}
+
 enum _Mode { connecting, webrtc, mp4, failed }
 
 /// Direct plein écran : WebRTC (faible latence), sinon flux MP4 via le proxy du core.
@@ -660,6 +705,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   VideoPlayerController? _video;
   _Mode _mode = _Mode.connecting;
   String? _error;
+  final _stall = _Stall();
+  Object? _failure; // cause de l'échec côté serveur, si elle est connue
   bool _muted = uiPrefs['liveSound'] != '1'; // préférence « Son du direct activé »
   // Dernière réponse WebRTC sans audio : go2rtc ne transmet en WebRTC que l'Opus et le G.711,
   // une caméra en AAC n'a de son qu'en MP4.
@@ -693,6 +740,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   late final Timer _activityTimer = Timer.periodic(const Duration(seconds: 10), (_) {
     _beats++;
     _loadActivity();
+    _watchLive();
   });
 
   double get _to => _day == null ? _historyTo : math.min(_dayStart(1), _historyTo);
@@ -905,10 +953,34 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     }
   }
 
+  /// Toutes les 10 s : relance un direct en échec, repère une image figée. Rien en arrière-plan, où Android met en pause.
+  Future<void> _watchLive() async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (_disposed || (state != AppLifecycleState.resumed && !pipMode.value)) return;
+    if (_mode == _Mode.failed) return _start();
+    if (_mode == _Mode.connecting) return;
+    final pc = _pc, video = _video;
+    if (await _stall.frozen(pc, video) && identical(_pc, pc) && identical(_video, video)) await _lost();
+  }
+
+  /// Direct coupé en cours de route : le dire, plutôt qu'une image figée. [_activityTimer] relance.
+  Future<void> _lost() async {
+    if (_disposed || _replayAt != null || _mode == _Mode.connecting) return;
+    setState(() {
+      _mode = _Mode.failed;
+      _error = 'Direct interrompu. Reconnexion…';
+    });
+    final video = _video;
+    _video = null;
+    await _closeWebRtc();
+    await video?.dispose();
+  }
+
   Future<void> _start() async {
     setState(() {
       _mode = _Mode.connecting;
       _error = null;
+      _failure = null;
     });
     // Son demandé mais absent du WebRTC : direct en MP4, qui transporte l'AAC.
     final soundViaMp4 = _webrtcNoAudio && !_muted && !_talk;
@@ -924,10 +996,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       await _closeWebRtc();
     }
     if (_disposed || _replayAt != null) return;
+    final video = VideoPlayerController.networkUrl(Uri.parse(liveMp4Url(serverId: widget.server.id, stream: _stream)));
+    _video = video;
     try {
-      final url = liveMp4Url(serverId: widget.server.id, stream: _stream);
-      final video = VideoPlayerController.networkUrl(Uri.parse(url));
-      _video = video;
       await video.initialize();
       await video.setVolume(_muted ? 0 : 1);
       await video.play();
@@ -936,14 +1007,28 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         _video = null;
         return await video.dispose();
       }
-      if (!_disposed) setState(() => _mode = _Mode.mp4);
-    } catch (e) {
-      if (!_disposed) {
-        setState(() {
-          _mode = _Mode.failed;
-          _error = describeError(e);
-        });
+      if (_disposed) return;
+      setState(() => _mode = _Mode.mp4);
+      video.addListener(() {
+        if (identical(_video, video) && video.value.hasError) scheduleMicrotask(_lost);
+      });
+    } catch (_) {
+      if (!identical(_video, video)) return; // écran fermé, autre flux ou revue lancée entre-temps
+      _video = null;
+      video.dispose().ignore(); // le message n'attend pas sa fermeture
+      // Le lecteur ne sait pas pourquoi : serveur injoignable, session expirée, ou ce flux seulement.
+      Object? reason;
+      try {
+        await checkServer(id: widget.server.id);
+      } catch (e) {
+        reason = e;
       }
+      if (_disposed || _replayAt != null) return;
+      setState(() {
+        _mode = _Mode.failed;
+        _failure = reason;
+        _error = reason == null ? 'Cette caméra n\'envoie pas d\'image. Nouvel essai…' : describeError(reason);
+      });
     }
   }
 
@@ -981,6 +1066,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     };
     final answer = await negotiateWebRtc(pc, widget.server.id, _stream, _webrtcTimeout);
     _webrtcNoAudio = !sdpHasAudio(answer);
+    pc.onConnectionState = (s) {
+      if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed && identical(_pc, pc)) _lost();
+    };
   }
 
   Future<void> _closeWebRtc() async {
@@ -1063,7 +1151,20 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             _Mode.mp4 when video != null => ZoomView(
               onSwipe: swipe,
               child: Center(
-                child: AspectRatio(aspectRatio: video.value.aspectRatio, child: VideoPlayer(video)),
+                child: AspectRatio(
+                  aspectRatio: video.value.aspectRatio,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      VideoPlayer(video),
+                      // Image arrêtée faute de données : le montrer.
+                      ValueListenableBuilder(
+                        valueListenable: video,
+                        builder: (_, v, _) => v.isBuffering ? const Loading() : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
             _Mode.failed => _swipeArea(
@@ -1081,7 +1182,13 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 12),
-                      FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
+                      needsSignIn(_failure)
+                          ? FilledButton.icon(
+                              onPressed: () => signIn(context, widget.server, onDone: _start),
+                              icon: const Icon(Icons.login),
+                              label: const Text('Se connecter'),
+                            )
+                          : FilledButton.tonal(onPressed: _start, child: const Text('Réessayer')),
                     ],
                   ),
                 ),
@@ -1102,6 +1209,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
+        titleTextStyle: videoTitle(context),
         title: widget.cameras.length < 2
             ? _title(Text(widget.camera.label))
             : PopupMenuButton<CameraView>(
@@ -1384,7 +1492,12 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       final t = played ?? at;
       final labels = at == null || t == null ? _liveLabels : (reviewAt(_reviews, t, _to)?.labels ?? const <String>[]);
       final when = at == null || t == null
-          ? (_mode == _Mode.mp4 ? 'Direct · MP4' : 'Direct') // MP4 : repli quand WebRTC ne passe pas
+          ? switch (_mode) {
+              _Mode.webrtc => 'Direct',
+              _Mode.mp4 => 'Direct · MP4', // repli quand WebRTC ne passe pas
+              _Mode.connecting => 'Connexion…',
+              _Mode.failed => 'Interrompu',
+            }
           : '${dayLabel(localTime(t), DateTime.now())} · ${wallClock(localTime(t))}';
       final stamp = Semantics(
         label: labels.isEmpty ? when : '$when, ${labels.map((l) => labelName(label: l)).join(', ')}',

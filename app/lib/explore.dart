@@ -297,7 +297,7 @@ class _EventGridState extends State<EventGrid> {
   Widget build(BuildContext context) {
     final Widget footer;
     if (_error != null) {
-      footer = ErrorView(_error!, onRetry: _more);
+      footer = ErrorView(_error!, server: widget.server, onRetry: _more);
     } else if (_loading) {
       footer = const Loading();
     } else if (_items.isEmpty) {
@@ -897,7 +897,7 @@ class _ExportsScreenState extends State<ExportsScreen> {
           future: Future.wait([_exports, _cases]),
           builder: (context, snap) {
             if (snap.hasError) {
-              return ErrorView(snap.error!, onRetry: _reload);
+              return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
             }
             final data = snap.data;
             if (data == null) return const Loading();

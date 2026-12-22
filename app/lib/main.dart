@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' show AndroidAudioConfigurati
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show PlatformInt64;
 import 'package:material_ui/material_ui.dart';
 
+import 'actions.dart';
 import 'brand.dart';
 import 'explore.dart';
 import 'health.dart';
@@ -14,7 +15,6 @@ import 'lock.dart';
 import 'review.dart';
 import 'servers.dart';
 import 'settings.dart';
-import 'sso.dart';
 import 'tv.dart';
 import 'src/rust/api/core.dart' as core;
 import 'src/rust/api/core.dart' show ServerView;
@@ -163,6 +163,7 @@ class _ShellState extends State<Shell> {
   // Serveur affiché, partagé par Live et Review.
   List<ServerView> _servers = [];
   ServerView? _server;
+  int _edits = 0; // serveur modifié ou session renouvelée : les onglets repartent de zéro
   int _unseen = 0; // alertes des dernières 24 h pas encore vues : badge de l'onglet Review
   late final Timer _badgeTimer = Timer.periodic(const Duration(minutes: 1), (_) {
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) _loadBadge();
@@ -173,7 +174,7 @@ class _ShellState extends State<Shell> {
     super.initState();
     pendingLink.addListener(_openLink);
     reviewsChanged.addListener(_loadBadge);
-    serversChanged.addListener(_loadServers);
+    serversChanged.addListener(_serversEdited);
     _loadServers().then((_) => _openLink());
     _badgeTimer;
   }
@@ -182,7 +183,7 @@ class _ShellState extends State<Shell> {
   void dispose() {
     pendingLink.removeListener(_openLink);
     reviewsChanged.removeListener(_loadBadge);
-    serversChanged.removeListener(_loadServers);
+    serversChanged.removeListener(_serversEdited);
     _badgeTimer.cancel();
     super.dispose();
   }
@@ -208,12 +209,17 @@ class _ShellState extends State<Shell> {
     if (uri == null || uri.scheme != 'frigate') return;
     final segs = uri.pathSegments;
     if (uri.host == 'server') {
-      // « Reconnexion requise » : ouvrir directement la connexion SSO de ce serveur.
+      // « Reconnexion requise » : la page Pangolin, ou le formulaire si c'est le mot de passe qui est refusé.
       setState(() => _tab = 4);
-      final all = await core.listServers();
-      final server = all.where((s) => s.id.toString() == segs.firstOrNull && s.remoteUrl != null).firstOrNull;
-      if (server != null && mounted) {
-        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SsoScreen(server: server)));
+      final server = (await core.listServers()).where((s) => s.id.toString() == segs.firstOrNull).firstOrNull;
+      if (server == null) return;
+      try {
+        await core.checkServer(id: server.id);
+      } catch (e) {
+        if (!mounted) return;
+        if (needsSignIn(e)) return signIn(context, server);
+        if (e is! core.CoreError || e.kind != core.CoreErrorKind.badCredentials) return; // la ligne du serveur le dit
+        await openScreen<bool>(context, ServerForm(server: server));
         serversChanged.value++;
       }
       return;
@@ -263,8 +269,33 @@ class _ShellState extends State<Shell> {
     }
   }
 
+  void _serversEdited() {
+    _edits++;
+    _loadServers();
+  }
+
+  /// Une seule fois, dès qu'un serveur existe : sans cela, les alertes restent coupées sans que rien ne le dise.
+  Future<void> _proposeAlerts() async {
+    if (_servers.isEmpty || uiPrefs['alertsAsked'] != null) return;
+    savePref('alertsAsked', '1');
+    if (await platform.invokeMethod<bool>('watching') != false || !mounted) return;
+    if (!await confirmAction(
+      context,
+      'Recevoir les alertes ?',
+      'VIGYNOX vous prévient dès que Frigate signale une personne, une voiture… avec l\'image. '
+          'Tout se règle ensuite dans Réglages › Alertes.',
+      action: 'Activer',
+    )) {
+      return;
+    }
+    if (await platform.invokeMethod<bool>('setWatching', true) != true && mounted) {
+      say(context, 'Android bloque les notifications : autorisez-les depuis Réglages › Alertes.');
+    }
+  }
+
   Future<void> _loadServers() async {
-    final all = (await core.listServers()).where((s) => s.active).toList();
+    // Un serveur aux identifiants illisibles reste affiché : son erreur dit quoi faire.
+    final all = await core.listServers();
     if (!mounted) return;
     setState(() {
       _servers = all;
@@ -274,6 +305,7 @@ class _ShellState extends State<Shell> {
           all.firstOrNull;
     });
     _loadBadge();
+    _proposeAlerts();
   }
 
   Widget _title(String fallback) {
@@ -321,10 +353,10 @@ class _ShellState extends State<Shell> {
       key: _stackKey,
       index: _tab,
       children: [
-        LiveScreen(visible: _tab == 0, server: _server, title: _title('Live')),
-        ReviewScreen(server: _server, title: _title('Review')),
-        ExploreScreen(server: _server, title: _title('Explore')),
-        HealthScreen(visible: _tab == 3, server: _server, title: _title('Santé')),
+        LiveScreen(key: ValueKey((0, _edits)), visible: _tab == 0, server: _server, title: _title('Live')),
+        ReviewScreen(key: ValueKey((1, _edits)), server: _server, title: _title('Review')),
+        ExploreScreen(key: ValueKey((2, _edits)), server: _server, title: _title('Explore')),
+        HealthScreen(key: ValueKey((3, _edits)), visible: _tab == 3, server: _server, title: _title('Santé')),
         const SettingsScreen(),
       ],
     );
