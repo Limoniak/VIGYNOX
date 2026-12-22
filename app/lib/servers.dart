@@ -146,40 +146,59 @@ class _ServerFormState extends State<ServerForm> {
     ..hideCurrentSnackBar() // le dernier résultat remplace le précédent
     ..showSnackBar(SnackBar(content: Text(text)));
 
-  /// Confiance au premier usage : on montre l'empreinte, l'utilisateur la compare.
+  /// Bouton empreinte : demande le certificat au serveur et le fait accepter.
   Future<void> _trustLocal() async {
     setState(() => _busy = true);
     try {
-      final pin = await tlsFingerprint(url: _local.text.trim());
-      if (!mounted) return;
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          icon: const Icon(Icons.fingerprint),
-          title: const Text('Faire confiance à ce certificat ?'),
-          content: Column(
+      await _confirmPin(await tlsFingerprint(url: _local.text.trim()));
+    } catch (e) {
+      if (mounted) _snack(describeError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Confiance au premier usage : on montre l'empreinte, l'utilisateur la compare.
+  Future<void> _confirmPin(String pin) async {
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.fingerprint),
+        title: Text(_pin == null || _pin == pin ? 'Faire confiance à ce certificat ?' : 'Le certificat a changé'),
+        content: SingleChildScrollView(
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Comparez cette empreinte SHA-256 avec celle du serveur '
-                '(navigateur ou « openssl x509 -fingerprint -sha256 »).',
+                'Frigate crée lui-même son certificat : l\'app ne peut pas le vérifier seule. '
+                'N\'acceptez que si vous êtes sur votre propre réseau.\n\n'
+                'Pour être sûr, comparez cette empreinte SHA-256 avec celle affichée par votre navigateur.',
               ),
               const SizedBox(height: 12),
               SelectableText(pin, style: const TextStyle(fontFamily: 'monospace')),
             ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Faire confiance')),
-          ],
         ),
-      );
-      if (ok == true) setState(() => _pin = pin);
-    } catch (e) {
-      _snack(describeError(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Faire confiance')),
+        ],
+      ),
+    );
+    if (ok == true && mounted) setState(() => _pin = pin);
+  }
+
+  /// Teste le serveur enregistré. Pangolin demande une connexion : sa page s'ouvre, puis nouvel essai.
+  Future<ServerStatus> _check(PlatformInt64 id) async {
+    try {
+      return await checkServer(id: id);
+    } on CoreError catch (e) {
+      if (e.kind != CoreErrorKind.authRequired || !mounted) rethrow;
+      final server = (await listServers()).firstWhere((s) => s.id == id);
+      if (!mounted || await openScreen<bool>(context, SsoScreen(server: server)) != true) rethrow;
+      return checkServer(id: id);
     }
   }
 
@@ -189,6 +208,12 @@ class _ServerFormState extends State<ServerForm> {
     if (!_form.currentState!.validate()) return;
     setState(() => _busy = true);
     try {
+      // Certificat local inconnu : le demander ici, sinon l'app passerait par l'accès distant sans rien dire.
+      if (_opt(_local) case final url?) {
+        final seen = await untrustedFingerprint(url: url, pin: _pin);
+        if (seen != null) await _confirmPin(seen);
+        if (!mounted) return;
+      }
       final id = await saveServer(
         input: ServerInput(
           id: _id ?? 0,
@@ -215,13 +240,15 @@ class _ServerFormState extends State<ServerForm> {
         _removeIdentity = false;
         _identity.clear();
       });
-      final st = await checkServer(id: id);
+      final st = await _check(id);
       if (!mounted) return;
       _snack('Connecté à Frigate ${st.version}');
       Navigator.pop(context, true);
     } catch (e) {
       // Enregistré mais injoignable : on reste sur le formulaire pour corriger.
-      _snack(describeError(e));
+      if (!mounted) return;
+      final account = _auth == AuthKindDto.none && e is CoreError && e.kind == CoreErrorKind.badCredentials;
+      _snack(account ? 'Frigate demande un compte : choisissez « Frigate » sous Authentification.' : describeError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -281,7 +308,7 @@ class _ServerFormState extends State<ServerForm> {
               decoration: InputDecoration(
                 labelText: 'URL locale (facultatif)',
                 hintText: 'https://192.168.1.10:8971',
-                helperText: _pin == null ? 'Certificat vérifié par les autorités publiques' : 'Certificat épinglé',
+                helperText: _pin == null ? 'Certificat vérifié à l\'enregistrement' : 'Certificat épinglé',
                 suffixIcon: IconButton(
                   tooltip: 'Faire confiance au certificat',
                   onPressed: _busy ? null : _trustLocal,

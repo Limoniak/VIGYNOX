@@ -362,6 +362,26 @@ pub async fn fetch_tls_fingerprint(url: &str) -> Result<String, Error> {
     Ok(hex::encode(pin))
 }
 
+/// Empreinte du certificat de `url` s'il n'est pas accepté en l'état : ni épinglé (`pin`), ni signé par une
+/// autorité publique. `None` : accepté, ou serveur injoignable (hors de chez soi).
+pub async fn untrusted_fingerprint(url: &str, pin: Option<&str>) -> Result<Option<String>, Error> {
+    let seen = match tokio::time::timeout(LOCAL_PROBE_TIMEOUT, fetch_tls_fingerprint(url)).await {
+        Ok(Ok(seen)) => seen,
+        Ok(Err(e @ Error::Config(_))) => return Err(e),
+        _ => return Ok(None),
+    };
+    if let Some(pin) = pin {
+        return Ok((tls::parse_pin(pin)?.as_slice() != hex::decode(&seen).unwrap_or_default()).then_some(seen));
+    }
+    let client = Client::builder()
+        .tls_backend_preconfigured(tls::client_config(None, None)?)
+        .redirect(reqwest::redirect::Policy::none())
+        .no_proxy()
+        .timeout(LOCAL_PROBE_TIMEOUT)
+        .build()?;
+    Ok(client.get(url).send().await.is_err().then_some(seen))
+}
+
 fn endpoint(
     url: &str,
     pin: Option<Pin>,

@@ -213,7 +213,8 @@ class _ShellState extends State<Shell> {
       final all = await core.listServers();
       final server = all.where((s) => s.id.toString() == segs.firstOrNull && s.remoteUrl != null).firstOrNull;
       if (server != null && mounted) {
-        Navigator.of(context).push(MaterialPageRoute(builder: (_) => SsoScreen(server: server)));
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SsoScreen(server: server)));
+        serversChanged.value++;
       }
       return;
     }

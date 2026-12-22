@@ -32,6 +32,10 @@ Future<ServerStatus> checkServer({required PlatformInt64 id}) =>
 Future<String> tlsFingerprint({required String url}) =>
     RustLib.instance.api.crateApiCoreTlsFingerprint(url: url);
 
+/// Empreinte à faire accepter avant d'enregistrer, si le certificat local n'est pas reconnu (voir le core).
+Future<String?> untrustedFingerprint({required String url, String? pin}) =>
+    RustLib.instance.api.crateApiCoreUntrustedFingerprint(url: url, pin: pin);
+
 /// Caméras actives et affichées au tableau de bord, dans l'ordre de l'interface Frigate.
 Future<List<CameraView>> listCameras({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiCoreListCameras(serverId: serverId);

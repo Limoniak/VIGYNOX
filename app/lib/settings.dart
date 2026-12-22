@@ -28,14 +28,25 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late Future<List<ServerView>> _servers = listServers();
 
+  @override
+  void initState() {
+    super.initState();
+    serversChanged.addListener(_reload);
+  }
+
+  @override
+  void dispose() {
+    serversChanged.removeListener(_reload);
+    super.dispose();
+  }
+
   void _reload() => setState(() {
     _servers = listServers();
   });
 
   Future<void> _edit([ServerView? server]) async {
     await openScreen<bool>(context, ServerForm(server: server));
-    if (mounted) _reload(); // même sans succès : le serveur a pu être enregistré avant l'échec du test
-    serversChanged.value++;
+    serversChanged.value++; // même sans succès : le serveur a pu être enregistré avant l'échec du test
   }
 
   Future<void> _pair() async {
@@ -466,7 +477,14 @@ class _ServerTile extends StatefulWidget {
 }
 
 class _ServerTileState extends State<_ServerTile> {
-  late final Future<ServerStatus> _status = checkServer(id: widget.server.id);
+  late Future<ServerStatus> _status = checkServer(id: widget.server.id);
+
+  @override
+  void didUpdateWidget(_ServerTile old) {
+    super.didUpdateWidget(old);
+    // Liste relue (serveur modifié, connexion Pangolin faite) : l'ancien résultat ne vaut plus.
+    if (!identical(old.server, widget.server)) _status = checkServer(id: widget.server.id);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -479,11 +497,11 @@ class _ServerTileState extends State<_ServerTile> {
       subtitle: FutureBuilder(
         future: _status,
         builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) return const Text('Vérification…');
           if (snap.hasError) {
             return Text(describeError(snap.error!), style: TextStyle(color: colors.error));
           }
-          final st = snap.data;
-          if (st == null) return const Text('Vérification…');
+          final st = snap.data!;
           final route = st.route == RouteDto.local ? 'réseau local' : 'accès distant';
           return Text('Frigate ${st.version} · $route');
         },

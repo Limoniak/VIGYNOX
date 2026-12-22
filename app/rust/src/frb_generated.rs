@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 654053072;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1784050889;
 
 // Section: executor
 
@@ -4057,6 +4057,44 @@ fn wire__crate__api__core__unreviewed_alerts_impl(
         },
     )
 }
+fn wire__crate__api__core__untrusted_fingerprint_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "untrusted_fingerprint",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_url = <String>::sse_decode(&mut deserializer);
+            let api_pin = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::core::untrusted_fingerprint(api_url, api_pin).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__admin__update_export_case_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -5922,9 +5960,12 @@ fn pde_ffi_dispatcher_primary_impl(
         100 => wire__crate__api__tv__tv_install_impl(port, ptr, rust_vec_len, data_len),
         101 => wire__crate__api__tv__tv_pair_impl(port, ptr, rust_vec_len, data_len),
         102 => wire__crate__api__core__unreviewed_alerts_impl(port, ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__admin__update_export_case_impl(port, ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__library__upload_face_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
+        103 => {
+            wire__crate__api__core__untrusted_fingerprint_impl(port, ptr, rust_vec_len, data_len)
+        }
+        104 => wire__crate__api__admin__update_export_case_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__library__upload_face_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5946,7 +5987,7 @@ fn pde_ffi_dispatcher_sync_impl(
         67 => wire__crate__api__motion__recording_frame_url_impl(ptr, rust_vec_len, data_len),
         73 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
         92 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

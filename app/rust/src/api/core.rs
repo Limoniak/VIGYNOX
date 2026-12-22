@@ -294,6 +294,11 @@ pub async fn tls_fingerprint(url: String) -> Result<String, CoreError> {
     run(async move { frigate_core::net::fetch_tls_fingerprint(&url).await }).await
 }
 
+/// Empreinte à faire accepter avant d'enregistrer, si le certificat local n'est pas reconnu (voir le core).
+pub async fn untrusted_fingerprint(url: String, pin: Option<String>) -> Result<Option<String>, CoreError> {
+    run(async move { frigate_core::net::untrusted_fingerprint(&url, pin.as_deref()).await }).await
+}
+
 pub(crate) fn core() -> Result<Arc<Core>, CoreError> {
     CORE.get().cloned().ok_or_else(|| CoreError::other("core non initialisé"))
 }

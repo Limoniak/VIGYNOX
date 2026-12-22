@@ -726,6 +726,11 @@ async fn local_tls_pin_accepts_only_the_pinned_certificate() {
 
     // L'empreinte affichée à l'utilisateur est bien celle du certificat.
     assert_eq!(crate::net::fetch_tls_fingerprint(&url).await.unwrap(), fingerprint);
+    let untrusted = crate::net::untrusted_fingerprint;
+    assert_eq!(untrusted(&url, None).await.unwrap().as_ref(), Some(&fingerprint), "auto-signé : à faire accepter");
+    assert_eq!(untrusted(&url, Some(&fingerprint)).await.unwrap(), None, "déjà accepté");
+    assert_eq!(untrusted(&url, Some(&"00".repeat(32))).await.unwrap().as_ref(), Some(&fingerprint), "certificat changé");
+    assert_eq!(untrusted("https://127.0.0.1:1", None).await.unwrap(), None, "injoignable : rien à demander");
 
     assert_eq!(conn_with(Some(fingerprint.clone())).probe().await.unwrap(), Route::Local, "bonne empreinte");
     assert!(conn_with(Some("00".repeat(32))).probe().await.is_err(), "mauvaise empreinte refusée");
