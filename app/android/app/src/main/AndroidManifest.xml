@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
@@ -25,8 +26,10 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <!-- Ajoutée par WebRTC (casque Bluetooth) : facultative, sinon une TV sans Bluetooth refuse l'APK. -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
-    <!-- Ajoutée par le scanner de QR code (téléphone seulement) : une TV est en paysage. -->
-    <uses-feature android:name="android.hardware.screen.portrait" android:required="false"/>
+    <!-- Scanner de QR code (téléphone seulement) : demandée au premier scan ; une TV n'a pas de caméra. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <application
         android:label="VIGYNOX"
         android:allowBackup="false"
@@ -117,6 +120,11 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Sinon forcé en paysage. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="fullSensor"
+            tools:replace="screenOrientation" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

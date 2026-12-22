@@ -16,6 +16,9 @@ import android.os.Build
 import android.provider.Settings
 import android.webkit.CookieManager
 import android.view.WindowManager
+import com.google.zxing.client.android.Intents
+import com.journeyapps.barcodescanner.ScanIntentResult
+import com.journeyapps.barcodescanner.ScanOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -27,6 +30,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_NOTIFICATIONS = 1
         private const val REQ_PICK_IMAGE = 2
         private const val REQ_UNLOCK = 3
+        private const val REQ_SCAN = 4
         private const val PREFS = "frigate"
         private const val KEY_LOCK = "lock"
         private const val AUTHENTICATORS =
@@ -38,6 +42,7 @@ class MainActivity : FlutterActivity() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var pendingWatch: MethodChannel.Result? = null
     private var pendingPick: MethodChannel.Result? = null
+    private var pendingScan: MethodChannel.Result? = null
     private var pendingUnlock: MethodChannel.Result? = null
     /** Direct à l'écran : on passe en image dans l'image en quittant l'app. */
     private var pipAllowed = false
@@ -128,6 +133,29 @@ class MainActivity : FlutterActivity() {
         pendingUnlock = null
     }
 
+    private fun scanQr(result: MethodChannel.Result) {
+        pendingScan?.success(null)
+        pendingScan = result
+        val options = ScanOptions()
+            .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            .setPrompt("Visez le code affiché sur la télé")
+            .setBeepEnabled(false)
+            .setOrientationLocked(false)
+            .addExtra(Intents.Scan.SHOW_MISSING_CAMERA_PERMISSION_DIALOG, false) // l'app l'explique elle-même
+        startActivityForResult(options.createScanIntent(this), REQ_SCAN)
+    }
+
+    private fun scanned(resultCode: Int, data: Intent?) {
+        val result = pendingScan ?: return
+        pendingScan = null
+        val scan = ScanIntentResult.parseActivityResult(resultCode, data)
+        if (data?.getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false) == true) {
+            result.error("camera", null, null)
+        } else {
+            result.success(scan.contents)
+        }
+    }
+
     private fun pickImage(result: MethodChannel.Result) {
         pendingPick?.success(null)
         pendingPick = result
@@ -143,6 +171,7 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_UNLOCK) return unlocked(resultCode == RESULT_OK)
+        if (requestCode == REQ_SCAN) return scanned(resultCode, data)
         if (requestCode != REQ_PICK_IMAGE) return
         val result = pendingPick ?: return
         pendingPick = null
@@ -314,15 +343,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 // QR code d'une TV à configurer ; null si l'utilisateur annule.
-                "scanQr" -> com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(
-                    this,
-                    com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
-                        .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE)
-                        .build(),
-                ).startScan()
-                    .addOnSuccessListener { result.success(it.rawValue) }
-                    .addOnCanceledListener { result.success(null) }
-                    .addOnFailureListener { result.error("scan", it.message, null) }
+                "scanQr" -> scanQr(result)
                 "pinShortcut" -> result.success(
                     pinShortcut(
                         (call.argument<Number>("server") ?: -1).toLong(),

@@ -132,4 +132,6 @@ tout se pilote à la télécommande (flèches, OK, retour ; cadre bleu sur l'él
   Le serveur arrive sur la TV avec ses identifiants (mot de passe, jeton Pangolin, certificat client),
   chiffrés de bout en bout (AES-256-GCM, clé de 256 bits affichée seulement dans le QR code). Usage unique, 5 min.
   Les cookies SSO ne sont pas envoyés : la TV se connecte elle-même. Le téléphone n'envoie qu'à une adresse
-  du réseau local (ou 100.64.0.0/10, Tailscale). Scanner des services Google Play, sans permission caméra.
+  du réseau local (ou 100.64.0.0/10, Tailscale). Scanner intégré, sans services
+  Google Play ; l'appareil photo n'est demandé qu'au premier scan.
+- **Saisie à la télécommande** : les flèches passent d'un champ à l'autre, OK ouvre le clavier.

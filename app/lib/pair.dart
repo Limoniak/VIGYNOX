@@ -122,7 +122,7 @@ Future<void> sendServerToTv(BuildContext context, ServerView server) async {
   try {
     qr = await platform.invokeMethod<String>('scanQr');
   } on PlatformException {
-    return say('Scanner indisponible : les services Google Play sont nécessaires.');
+    return say('Autorisez l\'appareil photo pour VIGYNOX dans les réglages Android.');
   }
   if (qr == null || !context.mounted) return;
   final String tv;

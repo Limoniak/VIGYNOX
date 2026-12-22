@@ -68,15 +68,22 @@ Future<void> _openCore() async {
 ThemeData _theme(ColorScheme scheme) {
   const button = Size(64, 48);
   final text = ThemeData(brightness: scheme.brightness).textTheme;
+  // Télécommande : l'élément sélectionné doit se voir du canapé, la teinte de Material est trop légère.
+  final ring = !isTv
+      ? null
+      : WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.focused) ? BorderSide(color: scheme.onSurface, width: 3) : null,
+        );
   return ThemeData(
     colorScheme: scheme,
+    focusColor: isTv ? scheme.primary.withValues(alpha: 0.3) : null,
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       // « Underline » : l'étiquette reste dans le champ au lieu de chevaucher son bord.
       border: UnderlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
       focusedBorder: UnderlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: scheme.primary, width: 2),
+        borderSide: BorderSide(color: scheme.primary, width: isTv ? 4 : 2),
       ),
     ),
     cardTheme: CardThemeData(
@@ -91,8 +98,23 @@ ThemeData _theme(ColorScheme scheme) {
       titleTextStyle: text.titleLarge?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
     ),
     listTileTheme: const ListTileThemeData(contentPadding: EdgeInsets.symmetric(horizontal: 16)),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(minimumSize: button)),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(minimumSize: button)),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(minimumSize: button).copyWith(side: ring),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(minimumSize: button).copyWith(side: ring),
+    ),
+    textButtonTheme: TextButtonThemeData(style: ButtonStyle(side: ring)),
+    iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: ring)),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        overlayColor: !isTv
+            ? null
+            : WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.focused) ? scheme.onSurface.withValues(alpha: 0.3) : null,
+              ),
+      ),
+    ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: scheme.primary,
       foregroundColor: scheme.onPrimary,
@@ -145,7 +167,7 @@ class FrigateApp extends StatelessWidget {
         theme: _theme(scheme(Brightness.light)),
         darkTheme: _theme(scheme(Brightness.dark)),
         home: home,
-        builder: (context, child) => LockGate(child: child!),
+        builder: (context, child) => LockGate(child: isTv ? TvKeys(child: child!) : child!),
       ),
     );
   }
