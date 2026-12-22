@@ -56,7 +56,7 @@ Android :
   - **Fenêtres d'alerte** : par-dessus l'app regardée, sans l'interrompre. Réglages › « Fenêtres d'alerte » : caméras,
     vidéo en direct, image ou texte seul, taille (15 à 100 %), neuf positions, durée, opacité, bip, réveil de l'écran,
     télécommande (OK ouvre la caméra, Retour ferme). « Voir la fenêtre maintenant » et « Simuler une vraie alerte » pour essayer.
-    Si la TV ne propose pas l'autorisation : `adb shell appops set io.github.limoniak.frigatemobile SYSTEM_ALERT_WINDOW allow`.
+    Si la TV ne propose pas l'autorisation : `adb shell appops set io.github.limoniak.vigynox SYSTEM_ALERT_WINDOW allow`.
   - **Configurer depuis le téléphone** : sur la TV, « Configurer depuis mon téléphone » (accueil) ou l'icône téléphone
     de Réglages affiche un QR code. Sur le téléphone : Réglages › ⋮ du serveur › « Envoyer vers une télé », scan, confirmation.
     Le serveur arrive sur la TV avec ses identifiants (mot de passe, jeton Pangolin, certificat client),
@@ -156,7 +156,7 @@ L'app se met à jour toute seule depuis ces releases, sur le téléphone et la T
 - Recherche deux fois par jour, hors données mobiles ; installation quand l'app n'est pas à l'écran.
   Réglages › « Mises à jour automatiques » vérifie tout de suite.
 - [ ] À faire une fois par appareil : Réglages › « Activer les mises à jour automatiques », puis autoriser VIGYNOX à
-  installer des applis. TV sans cet écran : `adb shell appops set io.github.limoniak.frigatemobile REQUEST_INSTALL_PACKAGES allow`.
+  installer des applis. TV sans cet écran : `adb shell appops set io.github.limoniak.vigynox REQUEST_INSTALL_PACKAGES allow`.
 - Android 12 et plus : sans confirmation. Avant : une notification demande de confirmer.
 - Android refuse tout APK signé avec une autre clé ou de version inférieure.
 

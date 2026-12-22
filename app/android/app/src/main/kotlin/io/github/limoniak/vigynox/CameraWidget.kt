@@ -1,4 +1,4 @@
-package io.github.limoniak.frigatemobile
+package io.github.limoniak.vigynox
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
 class CameraWidget : AppWidgetProvider() {
     companion object {
         private const val PREFS = "widgets"
-        private const val ACTION_PINNED = "io.github.limoniak.frigatemobile.WIDGET_PINNED"
+        private const val ACTION_PINNED = "io.github.limoniak.vigynox.WIDGET_PINNED"
         private const val EXTRA_SERVER = "server"
         private const val EXTRA_CAMERA = "camera"
 

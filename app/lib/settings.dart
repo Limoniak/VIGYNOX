@@ -343,7 +343,7 @@ void showAdbHelp(BuildContext context, String op) => showDialog<void>(
     title: const Text('Autorisation à donner depuis un ordinateur'),
     content: SelectableText(
       'Cet appareil ne propose pas le réglage. Avec le débogage ADB activé, lancez :\n\n'
-      'adb shell appops set io.github.limoniak.frigatemobile $op allow',
+      'adb shell appops set io.github.limoniak.vigynox $op allow',
     ),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
   ),

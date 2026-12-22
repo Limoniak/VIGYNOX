@@ -9,8 +9,8 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="frigate://live"
-            android:targetPackage="io.github.limoniak.frigatemobile"
-            android:targetClass="io.github.limoniak.frigatemobile.MainActivity" />
+            android:targetPackage="io.github.limoniak.vigynox"
+            android:targetClass="io.github.limoniak.vigynox.MainActivity" />
     </shortcut>
     <shortcut
         android:shortcutId="review"
@@ -20,7 +20,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:data="frigate://review"
-            android:targetPackage="io.github.limoniak.frigatemobile"
-            android:targetClass="io.github.limoniak.frigatemobile.MainActivity" />
+            android:targetPackage="io.github.limoniak.vigynox"
+            android:targetClass="io.github.limoniak.vigynox.MainActivity" />
     </shortcut>
 </shortcuts>

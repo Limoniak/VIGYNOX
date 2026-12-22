@@ -25,7 +25,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-const PACKAGE: &str = "io.github.limoniak.frigatemobile";
+const PACKAGE: &str = "io.github.limoniak.vigynox";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 /// Le code expire vite sur la TV ; au-delà, elle ne répondra plus.
 const PAIR_TIMEOUT: Duration = Duration::from_secs(15);

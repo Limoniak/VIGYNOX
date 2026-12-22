@@ -1,4 +1,4 @@
-package io.github.limoniak.frigatemobile
+package io.github.limoniak.vigynox
 
 import android.Manifest
 import android.app.PendingIntent

@@ -90,7 +90,7 @@ impl JavaSink {
 /// Démarre le core (si l'interface ne l'a pas déjà fait) et la surveillance.
 /// Renvoie `null`, ou le message d'erreur.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_start<'l>(
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_start<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     db_path: JString<'l>,
@@ -116,14 +116,14 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_start<'l
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_stop(_env: JNIEnv, _class: JClass) {
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_stop(_env: JNIEnv, _class: JClass) {
     if let Ok(core) = core() {
         core.stop_watchers();
     }
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_networkChanged(_env: JNIEnv, _class: JClass) {
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_networkChanged(_env: JNIEnv, _class: JClass) {
     if let Ok(core) = core() {
         core.network_changed();
     }
@@ -133,7 +133,7 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_networkC
 /// existent encore, sinon les premiers), compte les alertes depuis `since` et écrit la dernière
 /// image dans `image_path`. Renvoie un JSON `{server_id, server, camera, alerts}` ou `{error}`.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_widget<'l>(
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_widget<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     db_path: JString<'l>,
@@ -191,7 +191,7 @@ async fn widget_data(
 /// Bouton d'une notification : `snooze` (`target` = caméra, silence d'une heure), `reviewed` ou `false`
 /// (`target` = review : marquée vue, ou signalée fausse). Renvoie `null`, ou le message d'erreur.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_alertAction<'l>(
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_alertAction<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     db_path: JString<'l>,
@@ -235,7 +235,7 @@ fn alert_action(server_id: i64, action: &str, target: String) -> Result<(), Stri
 
 /// Fenêtre d'alerte TV : URL locales de la caméra, `{image, live}` (`live` vide sans config lisible), ou `null`.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_popupMedia<'l>(
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_popupMedia<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     server_id: jni::sys::jlong,
@@ -262,7 +262,7 @@ pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_popupMed
 /// Widget « Alertes récentes » : les `count` dernières alertes du premier serveur joignable, miniatures
 /// écrites dans `dir/recent_<i>.webp`. Renvoie `{server_id, items: [{id, camera, label, start}]}` ou `{error}`.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_github_limoniak_frigatemobile_NativeCore_recentAlerts<'l>(
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_recentAlerts<'l>(
     mut env: JNIEnv<'l>,
     _class: JClass<'l>,
     db_path: JString<'l>,

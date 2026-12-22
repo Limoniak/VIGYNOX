@@ -1,4 +1,4 @@
-package io.github.limoniak.frigatemobile
+package io.github.limoniak.vigynox
 
 import android.content.Context
 import androidx.annotation.Keep
