@@ -104,6 +104,7 @@ Tests, compilation et publication des APK signés passent par GitHub Actions. Le
 ---
 
 <div align="center">
+
 VIGYNOX est un client indépendant, sans lien avec l'équipe de Frigate.<br>
 Captures faites avec un Frigate de démonstration. Vidéos : [Intel sample-videos](https://github.com/intel-iot-devkit/sample-videos), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
