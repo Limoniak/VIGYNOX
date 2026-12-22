@@ -5,7 +5,7 @@
 # Demande : keytool (Java 17+), openssl, gh connecté au compte du dépôt (gh auth login).
 # Clé perdue = plus aucune mise à jour possible : range le dossier dans ton gestionnaire de mots de passe.
 set -euo pipefail
-repo=Limoniak/frigate-mobile
+repo=Limoniak/VIGYNOX
 dir=${1:-$HOME/vigynox-signature}
 for tool in keytool openssl gh; do
   command -v "$tool" >/dev/null || { echo "Il manque $tool." >&2; exit 1; }

@@ -1,6 +1,6 @@
 # VIGYNOX
 
-VIGYNOX (dépôt frigate-mobile) : client mobile pour Frigate NVR (0.18 / 0.19) : live, review, explore, notifications locales, santé.
+VIGYNOX : client mobile pour Frigate NVR (0.18 / 0.19) : live, review, explore, notifications locales, santé.
 Les écritures dans Frigate (marquer vu, bascules, exports, configuration…) passent par les droits du compte
 utilisé ; un compte viewer reste en lecture.
 
@@ -13,7 +13,7 @@ palette Deep Navy #101827, Electric Blue #3185F5, Soft White #F4F6FA appliquée 
 |---|---|
 | `crates/frigate-core` | Cœur Rust : réseau local/distant, Pangolin, mTLS, notifications, proxy média |
 | `app/` | Application Flutter (Material You) et pont Rust `app/rust` |
-| `docs/` | Page du projet (GitHub Pages) : https://limoniak.github.io/frigate-mobile/ |
+| `docs/` | Page du projet (GitHub Pages) : https://limoniak.github.io/VIGYNOX/ |
 
 ## Écrans
 
@@ -140,7 +140,7 @@ gh auth login
 Puis dans **Git Bash** (menu Démarrer), pas dans PowerShell :
 
 ```bash
-gh repo clone Limoniak/frigate-mobile && cd frigate-mobile && tools/signing/creer-cle.sh
+gh repo clone Limoniak/VIGYNOX && cd VIGYNOX && tools/signing/creer-cle.sh
 ```
 
 Le script crée la clé avec un mot de passe aléatoire, remplit les quatre secrets `ANDROID_*` du dépôt

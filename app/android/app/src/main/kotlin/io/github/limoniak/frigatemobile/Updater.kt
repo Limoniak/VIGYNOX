@@ -29,7 +29,7 @@ import kotlin.concurrent.thread
  * Demande une fois « Installer des applis inconnues ». Android 12+ : installation sans confirmation.
  */
 object Updater {
-    private const val LATEST = "https://api.github.com/repos/Limoniak/frigate-mobile/releases/latest"
+    private const val LATEST = "https://api.github.com/repos/Limoniak/VIGYNOX/releases/latest"
     private const val JOB_ID = 1
 
     /** L'app est à l'écran (image dans l'image comprise) : installer la fermerait. */
