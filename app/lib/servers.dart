@@ -289,183 +289,187 @@ class _ServerFormState extends State<ServerForm> {
         title: Text(_editing ? 'Modifier le serveur' : 'Nouveau serveur'),
         actions: [if (_editing) IconButton(onPressed: _busy ? null : _delete, icon: const Icon(Icons.delete_outline))],
       ),
-      body: Form(
-        key: _form,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            TextFormField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Nom'),
-              validator: (v) => v!.trim().isEmpty ? 'Nom requis' : null,
-            ),
-            gap,
-            Text('Réseau local', style: text.titleSmall),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _local,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(
-                labelText: 'URL locale (facultatif)',
-                hintText: 'https://192.168.1.10:8971',
-                helperText: _pin == null ? 'Certificat vérifié à l\'enregistrement' : 'Certificat épinglé',
-                suffixIcon: IconButton(
-                  tooltip: 'Faire confiance au certificat',
-                  onPressed: _busy ? null : _trustLocal,
-                  icon: Icon(_pin == null ? Icons.fingerprint : Icons.verified_user),
-                ),
+      body: SafeArea(
+        top: false,
+        child: Form(
+          key: _form,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Nom'),
+                validator: (v) => v!.trim().isEmpty ? 'Nom requis' : null,
               ),
-              onChanged: (_) => setState(() => _pin = null),
-              validator: _https,
-            ),
-            gap,
-            Text('Accès distant (Pangolin)', style: text.titleSmall),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: _remote,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'URL distante (facultatif)',
-                hintText: 'https://frigate.exemple.fr',
-              ),
-              validator: (v) {
-                final err = _https(v);
-                if (err != null) return err;
-                if (_opt(_local) == null && v!.trim().isEmpty) return 'Au moins une URL';
-                return null;
-              },
-            ),
-            gap,
-            Text('Authentification', style: text.titleSmall),
-            const SizedBox(height: 8),
-            SegmentedButton<AuthKindDto>(
-              segments: const [
-                ButtonSegment(value: AuthKindDto.none, label: Text('Aucune')),
-                ButtonSegment(value: AuthKindDto.frigate, label: Text('Frigate')),
-                ButtonSegment(value: AuthKindDto.basic, label: Text('Basic')),
-              ],
-              selected: {_auth},
-              onSelectionChanged: (s) => setState(() => _auth = s.first),
-            ),
-            if (_auth != AuthKindDto.none) ...[
               gap,
+              Text('Réseau local', style: text.titleSmall),
+              const SizedBox(height: 8),
               TextFormField(
-                controller: _user,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'Identifiant'),
-                validator: (v) => v!.trim().isEmpty ? 'Identifiant requis' : null,
-              ),
-            ],
-            gap,
-            if (_auth != AuthKindDto.none) ...[
-              TextFormField(
-                controller: _password,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
+                controller: _local,
+                keyboardType: TextInputType.url,
                 decoration: InputDecoration(
-                  labelText: 'Mot de passe',
-                  helperText: widget.server?.hasPassword == true ? 'Laisser vide pour garder l\'actuel' : null,
+                  labelText: 'URL locale (facultatif)',
+                  hintText: 'https://192.168.1.10:8971',
+                  helperText: _pin == null ? 'Certificat vérifié à l\'enregistrement' : 'Certificat épinglé',
+                  suffixIcon: IconButton(
+                    tooltip: 'Faire confiance au certificat',
+                    onPressed: _busy ? null : _trustLocal,
+                    icon: Icon(_pin == null ? Icons.fingerprint : Icons.verified_user),
+                  ),
                 ),
-                validator: (v) => v!.isEmpty && widget.server?.hasPassword != true ? 'Mot de passe requis' : null,
+                onChanged: (_) => setState(() => _pin = null),
+                validator: _https,
               ),
               gap,
-            ],
-            Text('En-têtes envoyés au seul accès distant (jeton Pangolin)', style: text.bodySmall),
-            for (final (i, h) in _headers.indexed)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: h.name,
-                        autocorrect: false,
-                        decoration: const InputDecoration(labelText: 'Nom'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: h.value,
-                        obscureText: true,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        decoration: InputDecoration(labelText: 'Valeur', hintText: h.saved ? 'enregistrée' : null),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Retirer cet en-tête',
-                      onPressed: () => setState(() => _headers.removeAt(i).dispose()),
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                  ],
+              Text('Accès distant (Pangolin)', style: text.titleSmall),
+              const SizedBox(height: 8),
+              TextFormField(
+                controller: _remote,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'URL distante (facultatif)',
+                  hintText: 'https://frigate.exemple.fr',
                 ),
+                validator: (v) {
+                  final err = _https(v);
+                  if (err != null) return err;
+                  if (_opt(_local) == null && v!.trim().isEmpty) return 'Au moins une URL';
+                  return null;
+                },
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(() => _headers.add(_HeaderRow(''))),
-                icon: const Icon(Icons.add),
-                label: const Text('Ajouter un en-tête'),
+              gap,
+              Text('Authentification', style: text.titleSmall),
+              const SizedBox(height: 8),
+              SegmentedButton<AuthKindDto>(
+                segments: const [
+                  ButtonSegment(value: AuthKindDto.none, label: FitText('Aucune')),
+                  ButtonSegment(value: AuthKindDto.frigate, label: FitText('Frigate')),
+                  ButtonSegment(value: AuthKindDto.basic, label: FitText('Basic')),
+                ],
+                selected: {_auth},
+                onSelectionChanged: (s) => setState(() => _auth = s.first),
               ),
-            ),
-            if (widget.server?.remoteUrl != null && widget.server!.active)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () =>
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => SsoScreen(server: widget.server!))),
-                  icon: const Icon(Icons.login),
-                  label: const Text('Connexion SSO Pangolin'),
+              if (_auth != AuthKindDto.none) ...[
+                gap,
+                TextFormField(
+                  controller: _user,
+                  autocorrect: false,
+                  decoration: const InputDecoration(labelText: 'Identifiant'),
+                  validator: (v) => v!.trim().isEmpty ? 'Identifiant requis' : null,
                 ),
-              ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('Certificat client (mTLS)'),
-              subtitle: Text(
-                _removeIdentity
-                    ? 'Sera retiré à l\'enregistrement'
-                    : (_hasIdentity
-                          ? 'Un certificat est enregistré'
-                          : 'Facultatif : seulement si votre proxy l\'exige'),
-              ),
-              children: [
-                TextField(
-                  controller: _identity,
-                  minLines: 3,
-                  maxLines: 6,
+              ],
+              gap,
+              if (_auth != AuthKindDto.none) ...[
+                TextFormField(
+                  controller: _password,
+                  obscureText: true,
                   autocorrect: false,
                   enableSuggestions: false,
-                  keyboardType: TextInputType.multiline,
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                   decoration: InputDecoration(
-                    labelText: _hasIdentity
-                        ? 'Remplacer (certificat + clé privée, PEM)'
-                        : 'Certificat + clé privée (PEM)',
-                    hintText: '-----BEGIN CERTIFICATE-----\n…\n-----BEGIN PRIVATE KEY-----\n…',
+                    labelText: 'Mot de passe',
+                    helperText: widget.server?.hasPassword == true ? 'Laisser vide pour garder l\'actuel' : null,
+                  ),
+                  validator: (v) => v!.isEmpty && widget.server?.hasPassword != true ? 'Mot de passe requis' : null,
+                ),
+                gap,
+              ],
+              Text('En-têtes envoyés au seul accès distant (jeton Pangolin)', style: text.bodySmall),
+              for (final (i, h) in _headers.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: h.name,
+                          autocorrect: false,
+                          decoration: const InputDecoration(labelText: 'Nom'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: h.value,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(labelText: 'Valeur', hintText: h.saved ? 'enregistrée' : null),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Retirer cet en-tête',
+                        onPressed: () => setState(() => _headers.removeAt(i).dispose()),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                    ],
                   ),
                 ),
-                if (_hasIdentity)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => setState(() => _removeIdentity = !_removeIdentity),
-                      icon: Icon(_removeIdentity ? Icons.undo : Icons.delete_outline),
-                      label: Text(_removeIdentity ? 'Garder le certificat' : 'Retirer le certificat'),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _headers.add(_HeaderRow(''))),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Ajouter un en-tête'),
+                ),
+              ),
+              if (widget.server?.remoteUrl != null && widget.server!.active)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute(builder: (_) => SsoScreen(server: widget.server!))),
+                    icon: const Icon(Icons.login),
+                    label: const Text('Connexion SSO Pangolin'),
+                  ),
+                ),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Certificat client (mTLS)'),
+                subtitle: Text(
+                  _removeIdentity
+                      ? 'Sera retiré à l\'enregistrement'
+                      : (_hasIdentity
+                            ? 'Un certificat est enregistré'
+                            : 'Facultatif : seulement si votre proxy l\'exige'),
+                ),
+                children: [
+                  TextField(
+                    controller: _identity,
+                    minLines: 3,
+                    maxLines: 6,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    keyboardType: TextInputType.multiline,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    decoration: InputDecoration(
+                      labelText: _hasIdentity
+                          ? 'Remplacer (certificat + clé privée, PEM)'
+                          : 'Certificat + clé privée (PEM)',
+                      hintText: '-----BEGIN CERTIFICATE-----\n…\n-----BEGIN PRIVATE KEY-----\n…',
                     ),
                   ),
-              ],
-            ),
-            gap,
-            FilledButton(
-              onPressed: _busy ? null : _save,
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-              child: _busy
-                  ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
-                  : const Text('Enregistrer et tester'),
-            ),
-          ],
+                  if (_hasIdentity)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _removeIdentity = !_removeIdentity),
+                        icon: Icon(_removeIdentity ? Icons.undo : Icons.delete_outline),
+                        label: Text(_removeIdentity ? 'Garder le certificat' : 'Retirer le certificat'),
+                      ),
+                    ),
+                ],
+              ),
+              gap,
+              FilledButton(
+                onPressed: _busy ? null : _save,
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
+                child: _busy
+                    ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
+                    : const Text('Enregistrer et tester'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -85,7 +85,7 @@ class _SsoScreenState extends State<SsoScreen> {
               )
             : null,
       ),
-      body: _ready ? WebViewWidget(controller: _web) : const Loading(),
+      body: SafeArea(top: false, child: _ready ? WebViewWidget(controller: _web) : const Loading()),
     );
   }
 }

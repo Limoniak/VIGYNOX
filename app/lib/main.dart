@@ -372,6 +372,7 @@ class _ShellState extends State<Shell> {
                 onDestinationSelected: _select,
                 labelType: NavigationRailLabelType.all,
                 groupAlignment: 0,
+                scrollable: true, // téléphone à l'horizontale, clavier ouvert
                 destinations: [
                   for (final (i, (icon, selected, label)) in _tabs.indexed)
                     NavigationRailDestination(
@@ -382,7 +383,16 @@ class _ShellState extends State<Shell> {
                 ],
               ),
             ),
-            Expanded(child: body),
+            // Le côté gauche appartient déjà à la barre.
+            Expanded(
+              child: Builder(
+                builder: (context) => MediaQuery.removePadding(
+                  context: context, // celui du Scaffold, qui a déjà retiré le clavier
+                  removeLeft: true,
+                  child: SafeArea(top: false, bottom: false, child: body),
+                ),
+              ),
+            ),
           ],
         ),
       );

@@ -192,67 +192,70 @@ class _TvInstallScreenState extends State<TvInstallScreen> {
             ),
           ],
         ),
-        body: ListView(
-          padding: pagePadding,
-          children: [
-            if (_done != null)
-              Notice(
-                'VIGYNOX est installé et ouvert sur « $_done ». Sur la télé, choisissez « Configurer depuis mon '
-                'téléphone », puis ici Réglages › ⋮ du serveur › « Envoyer vers une télé ».\n\n'
-                'Vous pouvez maintenant couper le débogage sur la télé : elle n\'en a plus besoin.',
-                icon: Icons.check_circle_outline,
-              ),
-            if (_step != null)
+        body: SafeArea(
+          top: false,
+          child: ListView(
+            padding: pagePadding,
+            children: [
+              if (_done != null)
+                Notice(
+                  'VIGYNOX est installé et ouvert sur « $_done ». Sur la télé, choisissez « Configurer depuis mon '
+                  'téléphone », puis ici Réglages › ⋮ du serveur › « Envoyer vers une télé ».\n\n'
+                  'Vous pouvez maintenant couper le débogage sur la télé : elle n\'en a plus besoin.',
+                  icon: Icons.check_circle_outline,
+                ),
+              if (_step != null)
+                SettingsCard(
+                  children: [
+                    ListTile(
+                      leading: const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
+                      title: Text(_step!),
+                    ),
+                  ],
+                ),
+              const SectionTitle('Télés du réseau'),
               SettingsCard(
                 children: [
+                  if (tvs == null)
+                    const ListTile(
+                      leading: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
+                      title: Text('Recherche…'),
+                    )
+                  else ...[
+                    if (tvs.isEmpty)
+                      const ListTile(title: Text('Aucune télé trouvée. Est-elle allumée et sur le même Wi-Fi ?')),
+                    for (final tv in tvs)
+                      ListTile(
+                        leading: const Icon(Icons.tv),
+                        title: Text(tv.name),
+                        subtitle: Text(tv.port == null ? tv.host : '${tv.host} · débogage activé'),
+                        enabled: _step == null,
+                        onTap: () => _install(tv),
+                      ),
+                  ],
                   ListTile(
-                    leading: const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
-                    title: Text(_step!),
+                    leading: const Icon(Icons.edit_outlined),
+                    title: const Text('Saisir l\'adresse de la télé'),
+                    enabled: _step == null,
+                    onTap: _manual,
                   ),
                 ],
               ),
-            const SectionTitle('Télés du réseau'),
-            SettingsCard(
-              children: [
-                if (tvs == null)
-                  const ListTile(
-                    leading: SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3)),
-                    title: Text('Recherche…'),
-                  )
-                else ...[
-                  if (tvs.isEmpty)
-                    const ListTile(title: Text('Aucune télé trouvée. Est-elle allumée et sur le même Wi-Fi ?')),
-                  for (final tv in tvs)
-                    ListTile(
-                      leading: const Icon(Icons.tv),
-                      title: Text(tv.name),
-                      subtitle: Text(tv.port == null ? tv.host : '${tv.host} · débogage activé'),
-                      enabled: _step == null,
-                      onTap: () => _install(tv),
+              const SectionTitle('Avant de commencer'),
+              SettingsCard(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                    child: Text(
+                      '$_debugSteps\n\nPuis touchez la télé dans la liste ci-dessus. Les noms des menus varient '
+                      'selon les marques.',
+                      style: text.bodyMedium,
                     ),
-                ],
-                ListTile(
-                  leading: const Icon(Icons.edit_outlined),
-                  title: const Text('Saisir l\'adresse de la télé'),
-                  enabled: _step == null,
-                  onTap: _manual,
-                ),
-              ],
-            ),
-            const SectionTitle('Avant de commencer'),
-            SettingsCard(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Text(
-                    '$_debugSteps\n\nPuis touchez la télé dans la liste ci-dessus. Les noms des menus varient '
-                    'selon les marques.',
-                    style: text.bodyMedium,
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

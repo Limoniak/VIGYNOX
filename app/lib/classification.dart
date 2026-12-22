@@ -52,35 +52,38 @@ class _ClassificationScreenState extends State<ClassificationScreen> {
         icon: const Icon(Icons.add),
         label: const Text('Nouveau modèle'),
       ),
-      body: FutureBuilder(
-        future: _models,
-        builder: (context, snap) {
-          if (snap.hasError) return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
-          final models = snap.data;
-          if (models == null) return const Loading();
-          if (models.isEmpty) {
-            return const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('Aucun modèle. Touchez « Nouveau modèle » pour en créer un.'),
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 96), // le bouton flottant ne cache pas le dernier modèle
-            children: [
-              for (final m in models)
-                ListTile(
-                  leading: const Icon(Icons.model_training),
-                  title: Text(m),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => _ModelScreen(server: server, model: m),
+      body: SafeArea(
+        top: false,
+        child: FutureBuilder(
+          future: _models,
+          builder: (context, snap) {
+            if (snap.hasError) return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
+            final models = snap.data;
+            if (models == null) return const Loading();
+            if (models.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('Aucun modèle. Touchez « Nouveau modèle » pour en créer un.'),
+              );
+            }
+            return ListView(
+              padding: const EdgeInsets.only(bottom: 96), // le bouton flottant ne cache pas le dernier modèle
+              children: [
+                for (final m in models)
+                  ListTile(
+                    leading: const Icon(Icons.model_training),
+                    title: Text(m),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => _ModelScreen(server: server, model: m),
+                      ),
                     ),
                   ),
-                ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -185,42 +188,45 @@ class _ModelScreenState extends State<_ModelScreen> {
           IconButton(tooltip: 'Entraîner le modèle', onPressed: _train, icon: const Icon(Icons.model_training)),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => _reload(),
-        child: FutureBuilder(
-          future: _data,
-          builder: (context, snap) {
-            if (snap.hasError) {
-              return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
-            }
-            final m = snap.data;
-            if (m == null) return const Loading();
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                Card(
-                  child: ListTile(
-                    leading: Icon(m.datasetChanged ? Icons.info_outline : Icons.check_circle_outline),
-                    title: Text(m.hasTrained ? 'Entraîné le ${m.lastTraining ?? '?'}' : 'Jamais entraîné'),
-                    subtitle: Text(
-                      m.datasetChanged
-                          ? '${m.newImages} nouvelle${m.newImages > 1 ? 's' : ''} image${m.newImages > 1 ? 's' : ''} : entraînez à nouveau.'
-                          : 'Le modèle est à jour.',
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
+          onRefresh: () async => _reload(),
+          child: FutureBuilder(
+            future: _data,
+            builder: (context, snap) {
+              if (snap.hasError) {
+                return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
+              }
+              final m = snap.data;
+              if (m == null) return const Loading();
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                children: [
+                  Card(
+                    child: ListTile(
+                      leading: Icon(m.datasetChanged ? Icons.info_outline : Icons.check_circle_outline),
+                      title: Text(m.hasTrained ? 'Entraîné le ${m.lastTraining ?? '?'}' : 'Jamais entraîné'),
+                      subtitle: Text(
+                        m.datasetChanged
+                            ? '${m.newImages} nouvelle${m.newImages > 1 ? 's' : ''} image${m.newImages > 1 ? 's' : ''} : entraînez à nouveau.'
+                            : 'Le modèle est à jour.',
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text('Récents (${m.recent.length})', style: text.titleMedium),
-                if (m.recent.isEmpty) const Text('Aucune image à classer.'),
-                ImageGrid(urls: [for (final i in m.recent) i.url], onTap: (i) => _recent(m, m.recent[i])),
-                for (final cat in m.categories) ...[
-                  const SizedBox(height: 16),
-                  Text('${cat.name} (${cat.images.length})', style: text.titleMedium),
-                  ImageGrid(urls: [for (final i in cat.images) i.url], onTap: (i) => _dataset(m, cat, cat.images[i])),
+                  const SizedBox(height: 8),
+                  Text('Récents (${m.recent.length})', style: text.titleMedium),
+                  if (m.recent.isEmpty) const Text('Aucune image à classer.'),
+                  ImageGrid(urls: [for (final i in m.recent) i.url], onTap: (i) => _recent(m, m.recent[i])),
+                  for (final cat in m.categories) ...[
+                    const SizedBox(height: 16),
+                    Text('${cat.name} (${cat.images.length})', style: text.titleMedium),
+                    ImageGrid(urls: [for (final i in cat.images) i.url], onTap: (i) => _dataset(m, cat, cat.images[i])),
+                  ],
                 ],
-              ],
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

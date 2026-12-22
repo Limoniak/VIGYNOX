@@ -20,6 +20,8 @@ const _switchLabels = {
 Future<void> showCameraSwitches(BuildContext context, ServerView server, CameraView camera) => showModalBottomSheet(
   context: context,
   showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
   builder: (_) => _SwitchesSheet(server: server, camera: camera),
 );
 
@@ -83,6 +85,8 @@ class _SwitchesSheetState extends State<_SwitchesSheet> {
             Padding(padding: const EdgeInsets.all(24), child: Text(describeError(_error!)))
           else if (list == null)
             const Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())
+          else if (list.isEmpty)
+            const Padding(padding: EdgeInsets.all(24), child: Text('Aucun réglage reçu de Frigate.'))
           else
             Flexible(
               child: ListView(

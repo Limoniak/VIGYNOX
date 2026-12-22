@@ -163,9 +163,9 @@ class _AppPrefsState extends State<_AppPrefs> {
             child: SegmentedButton<ThemeMode>(
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: ThemeMode.system, label: Text('Système')),
-                ButtonSegment(value: ThemeMode.light, label: Text('Clair')),
-                ButtonSegment(value: ThemeMode.dark, label: Text('Sombre')),
+                ButtonSegment(value: ThemeMode.system, label: FitText('Système')),
+                ButtonSegment(value: ThemeMode.light, label: FitText('Clair')),
+                ButtonSegment(value: ThemeMode.dark, label: FitText('Sombre')),
               ],
               selected: {themeMode.value},
               onSelectionChanged: (s) => setState(() {
@@ -361,7 +361,7 @@ class _WatchState extends State<_Watch> {
                 const SizedBox(height: 8),
                 SegmentedButton<int>(
                   showSelectedIcon: false,
-                  segments: [for (final (i, m) in alertModes.indexed) ButtonSegment(value: i, label: Text(m.$1))],
+                  segments: [for (final (i, m) in alertModes.indexed) ButtonSegment(value: i, label: FitText(m.$1))],
                   selected: {_mode},
                   onSelectionChanged: (s) => _setMode(s.first),
                 ),

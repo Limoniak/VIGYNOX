@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'servers.dart' show describeError;
 import 'src/rust/api/core.dart';
 import 'src/rust/api/motion.dart';
 import 'src/rust/api/browse.dart' show labelName;
+import 'ui.dart';
 
 const _layers = {
   'bbox': 'Cadres',
@@ -95,64 +95,69 @@ class _DebugScreenState extends State<DebugScreen> {
     final activity = _activity;
     return Scaffold(
       appBar: AppBar(title: Text('Debug · ${widget.camera.label}')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: InteractiveViewer(
-              maxScale: 6,
-              child: Image(
-                image: _frame(),
-                gaplessPlayback: true,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) =>
-                    const SizedBox(height: 200, child: Center(child: Text('Image indisponible'))),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            FitImage(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: InteractiveViewer(
+                  maxScale: 6,
+                  child: Image(
+                    image: _frame(),
+                    gaplessPlayback: true,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) =>
+                        const SizedBox(height: 200, child: Center(child: Text('Image indisponible'))),
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final e in _layers.entries)
-                FilterChip(
-                  label: Text(e.value),
-                  selected: _on.contains(e.key),
-                  onSelected: (v) => setState(() => v ? _on.add(e.key) : _on.remove(e.key)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: Text('Objets suivis', style: text.titleMedium)),
-              if (activity != null)
-                Chip(
-                  avatar: Icon(activity.motion ? Icons.directions_run : Icons.pause_circle_outline, size: 18),
-                  label: Text(activity.motion ? 'Mouvement' : 'Calme'),
-                ),
-            ],
-          ),
-          if (_error != null) Text(describeError(_error!)),
-          if (activity != null && activity.objects.isEmpty) const Text('Aucun objet en ce moment.'),
-          for (final o in activity?.objects ?? <LiveObject>[])
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(o.stationary ? Icons.local_parking : Icons.directions_walk),
-              title: Text(
-                o.subLabel == null ? labelName(label: o.label) : '${labelName(label: o.label)} (${o.subLabel})',
-              ),
-              subtitle: Text(
-                [
-                  if (o.score != null) '${(o.score! * 100).round()} %',
-                  o.stationary ? 'immobile' : 'en mouvement',
-                  if (o.zones.isNotEmpty) o.zones.join(', '),
-                ].join(' · '),
-              ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final e in _layers.entries)
+                  FilterChip(
+                    label: Text(e.value),
+                    selected: _on.contains(e.key),
+                    onSelected: (v) => setState(() => v ? _on.add(e.key) : _on.remove(e.key)),
+                  ),
+              ],
             ),
-        ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(child: Text('Objets suivis', style: text.titleMedium)),
+                if (activity != null)
+                  Chip(
+                    avatar: Icon(activity.motion ? Icons.directions_run : Icons.pause_circle_outline, size: 18),
+                    label: Text(activity.motion ? 'Mouvement' : 'Calme'),
+                  ),
+              ],
+            ),
+            if (_error != null) Text(describeError(_error!)),
+            if (activity != null && activity.objects.isEmpty) const Text('Aucun objet en ce moment.'),
+            for (final o in activity?.objects ?? <LiveObject>[])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(o.stationary ? Icons.local_parking : Icons.directions_walk),
+                title: Text(
+                  o.subLabel == null ? labelName(label: o.label) : '${labelName(label: o.label)} (${o.subLabel})',
+                ),
+                subtitle: Text(
+                  [
+                    if (o.score != null) '${(o.score! * 100).round()} %',
+                    o.stationary ? 'immobile' : 'en mouvement',
+                    if (o.zones.isNotEmpty) o.zones.join(', '),
+                  ].join(' · '),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

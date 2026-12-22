@@ -151,11 +151,14 @@ class _RulesScreenState extends State<RulesScreen> {
                   icon: const Icon(Icons.add),
                   label: const Text('Ajouter une règle'),
                 ),
-          body: switch (snap) {
-            AsyncSnapshot(hasError: true) => ErrorView(snap.error!, onRetry: _reload),
-            _ when data == null => const Loading(),
-            _ => _list(data.$1, data.$2),
-          },
+          body: SafeArea(
+            top: false,
+            child: switch (snap) {
+              AsyncSnapshot(hasError: true) => ErrorView(snap.error!, onRetry: _reload),
+              _ when data == null => const Loading(),
+              _ => _list(data.$1, data.$2),
+            },
+          ),
         );
       },
     );
@@ -571,202 +574,207 @@ class _RuleFormState extends State<RuleForm> {
           child: FilledButton(onPressed: _busy ? null : _save, child: const Text('Enregistrer')),
         ),
       ),
-      body: ListView(
-        padding: pagePadding,
-        children: [
-          TextField(
-            controller: _name,
-            maxLength: 60,
-            decoration: const InputDecoration(
-              labelText: 'Nom (facultatif)',
-              hintText: 'Inconnu devant la porte',
-              counterText: '',
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: pagePadding,
+          children: [
+            TextField(
+              controller: _name,
+              maxLength: 60,
+              decoration: const InputDecoration(
+                labelText: 'Nom (facultatif)',
+                hintText: 'Inconnu devant la porte',
+                counterText: '',
+              ),
             ),
-          ),
-          const SectionTitle('Type'),
-          SegmentedButton<RuleSeverityDto>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: RuleSeverityDto.alert, label: Text('Alertes')),
-              ButtonSegment(value: RuleSeverityDto.detection, label: Text('Détections')),
-              ButtonSegment(value: RuleSeverityDto.any, label: Text('Les deux')),
-            ],
-            selected: {_severity},
-            onSelectionChanged: (s) => setState(() => _severity = s.first),
-          ),
-          const SectionTitle('Où'),
-          DropdownButtonFormField<PlatformInt64?>(
-            initialValue: _server,
-            decoration: const InputDecoration(labelText: 'Serveur'),
-            items: [
-              const DropdownMenuItem(value: null, child: Text('Tous les serveurs')),
-              for (final s in widget.servers) DropdownMenuItem(value: s.id, child: Text(s.name)),
-            ],
-            onChanged: (v) => setState(() {
-              _server = v;
-              _camera = null; // les caméras dépendent du serveur
-              _zones.clear();
-            }),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String?>(
-            key: ValueKey(_server), // remet le champ à zéro quand le serveur change
-            initialValue: _camera,
-            decoration: InputDecoration(
-              labelText: 'Caméra',
-              helperText: _server == null ? 'Choisissez un serveur pour filtrer par caméra' : null,
+            const SectionTitle('Type'),
+            SegmentedButton<RuleSeverityDto>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: RuleSeverityDto.alert, label: FitText('Alertes')),
+                ButtonSegment(value: RuleSeverityDto.detection, label: FitText('Détections')),
+                ButtonSegment(value: RuleSeverityDto.any, label: FitText('Les deux')),
+              ],
+              selected: {_severity},
+              onSelectionChanged: (s) => setState(() => _severity = s.first),
             ),
-            items: [
-              const DropdownMenuItem(value: null, child: Text('Toutes les caméras')),
-              for (final c in _choices(cams.map((c) => c.name), {?_camera}))
-                DropdownMenuItem(value: c, child: Text(camLabel(c))),
-            ],
-            onChanged: _server == null
-                ? null
-                : (v) => setState(() {
-                    _camera = v;
-                    _zones.clear();
-                  }),
-          ),
-          const SectionTitle('Zones (aucune choisie = toutes)'),
-          chips(zoneChoices, _zones, 'Choisissez une caméra pour filtrer par zone.'),
-          const SectionTitle('Objets (aucun choisi = tous)'),
-          chips(labelChoices, _labels, 'Liste indisponible : serveur injoignable.', show: (l) => labelName(label: l)),
-          const SectionTitle('Contre le bruit'),
-          SettingsCard(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.percent),
-                title: Text('Score minimum : ${_minScore == 0 ? 'aucun' : '${(_minScore * 100).round()} %'}'),
-                subtitle: Slider(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  value: _minScore,
-                  divisions: 20,
-                  label: '${(_minScore * 100).round()} %',
-                  onChanged: (v) => setState(() => _minScore = v),
+            const SectionTitle('Où'),
+            DropdownButtonFormField<PlatformInt64?>(
+              isExpanded: true,
+              initialValue: _server,
+              decoration: const InputDecoration(labelText: 'Serveur'),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Tous les serveurs')),
+                for (final s in widget.servers) DropdownMenuItem(value: s.id, child: Text(s.name)),
+              ],
+              onChanged: (v) => setState(() {
+                _server = v;
+                _camera = null; // les caméras dépendent du serveur
+                _zones.clear();
+              }),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String?>(
+              isExpanded: true,
+              key: ValueKey(_server), // remet le champ à zéro quand le serveur change
+              initialValue: _camera,
+              decoration: InputDecoration(
+                labelText: 'Caméra',
+                helperText: _server == null ? 'Choisissez un serveur pour filtrer par caméra' : null,
+              ),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Toutes les caméras')),
+                for (final c in _choices(cams.map((c) => c.name), {?_camera}))
+                  DropdownMenuItem(value: c, child: Text(camLabel(c))),
+              ],
+              onChanged: _server == null
+                  ? null
+                  : (v) => setState(() {
+                      _camera = v;
+                      _zones.clear();
+                    }),
+            ),
+            const SectionTitle('Zones (aucune choisie = toutes)'),
+            chips(zoneChoices, _zones, 'Choisissez une caméra pour filtrer par zone.'),
+            const SectionTitle('Objets (aucun choisi = tous)'),
+            chips(labelChoices, _labels, 'Liste indisponible : serveur injoignable.', show: (l) => labelName(label: l)),
+            const SectionTitle('Contre le bruit'),
+            SettingsCard(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.percent),
+                  title: Text('Score minimum : ${_minScore == 0 ? 'aucun' : '${(_minScore * 100).round()} %'}'),
+                  subtitle: Slider(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    value: _minScore,
+                    divisions: 20,
+                    label: '${(_minScore * 100).round()} %',
+                    onChanged: (v) => setState(() => _minScore = v),
+                  ),
                 ),
-              ),
-              ChoiceTile(
-                icon: Icons.timer_outlined,
-                title: 'Présence minimale',
-                subtitle: 'Ignore ce qui ne fait que passer',
-                value: _confirm,
-                choices: delays(const [0, 3, 5, 10, 20, 30, 45], _confirm, 'Aucune', 's'),
-                onChanged: (v) => setState(() => _confirm = v),
-              ),
-              ChoiceTile(
-                icon: Icons.hourglass_bottom,
-                title: 'Pause entre deux alertes',
-                subtitle: 'Pour une même caméra',
-                value: _cooldown,
-                choices: delays(const [0, 1, 2, 5, 10, 15, 30, 60], _cooldown, 'Aucune', 'min'),
-                onChanged: (v) => setState(() => _cooldown = v),
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.face_outlined),
-                title: const Text('Ignorer les personnes reconnues'),
-                subtitle: const Text(
-                  'Demande la reconnaissance faciale de Frigate. L\'alerte attend 10 s que le visage soit reconnu.',
+                ChoiceTile(
+                  icon: Icons.timer_outlined,
+                  title: 'Présence minimale',
+                  subtitle: 'Ignore ce qui ne fait que passer',
+                  value: _confirm,
+                  choices: delays(const [0, 3, 5, 10, 20, 30, 45], _confirm, 'Aucune', 's'),
+                  onChanged: (v) => setState(() => _confirm = v),
                 ),
-                value: _skipKnown,
-                onChanged: (v) => setState(() => _skipKnown = v),
-              ),
-            ],
-          ),
-          const SectionTitle('Présentation'),
-          SegmentedButton<RuleStyleDto>(
-            showSelectedIcon: false,
-            segments: [for (final s in RuleStyleDto.values) ButtonSegment(value: s, label: Text(styleName(s)))],
-            selected: {_style},
-            onSelectionChanged: (s) => setState(() => _style = s.first),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
-            child: Text(switch (_style) {
-              RuleStyleDto.urgent =>
-                'Sonne comme une alarme, même en « Ne pas déranger » si Android y autorise les alarmes.',
-              RuleStyleDto.normal => 'Son et bandeau en haut de l\'écran.',
-              RuleStyleDto.silent =>
-                'Ni son ni bandeau${isTv ? ', ni fenêtre sur la télé' : ''} : elle attend dans le volet.',
-            }, style: text.bodySmall),
-          ),
-          SettingsCard(
-            children: [
-              SwitchListTile(
-                secondary: const Icon(Icons.image_outlined),
-                title: const Text('Afficher l\'image'),
-                value: _image,
-                onChanged: (v) => setState(() => _image = v),
-              ),
-              if (widget.rule != null && !isTv)
-                NavTile(
-                  icon: Icons.music_note_outlined,
-                  title: 'Son et vibration',
-                  subtitle: 'Propres à cette règle, dans les réglages Android',
-                  onTap: () async {
-                    // Le canal du style enregistré : changer de style se fait d'abord ici, puis « Enregistrer ».
-                    final r = widget.rule!;
-                    final ok = await platform.invokeMethod<bool>('openRuleChannel', {
-                      'id': r.id.toInt(),
-                      'name': r.name,
-                      'style': r.style.name,
-                    });
-                    if (ok == false && context.mounted) say(context, 'Réglage absent de cet appareil.');
-                  },
+                ChoiceTile(
+                  icon: Icons.hourglass_bottom,
+                  title: 'Pause entre deux alertes',
+                  subtitle: 'Pour une même caméra',
+                  value: _cooldown,
+                  choices: delays(const [0, 1, 2, 5, 10, 15, 30, 60], _cooldown, 'Aucune', 'min'),
+                  onChanged: (v) => setState(() => _cooldown = v),
                 ),
-            ],
-          ),
-          const SectionTitle('Modes'),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (i, m) in alertModes.indexed)
-                FilterChip(
-                  avatar: Icon(m.$2, size: 18),
-                  showCheckmark: false,
-                  label: Text(m.$1),
-                  selected: _modes & (1 << i) != 0,
-                  onSelected: (_) => setState(() => _modes ^= 1 << i),
+                SwitchListTile(
+                  secondary: const Icon(Icons.face_outlined),
+                  title: const Text('Ignorer les personnes reconnues'),
+                  subtitle: const Text(
+                    'Demande la reconnaissance faciale de Frigate. L\'alerte attend 10 s que le visage soit reconnu.',
+                  ),
+                  value: _skipKnown,
+                  onChanged: (v) => setState(() => _skipKnown = v),
                 ),
-            ],
-          ),
-          const SectionTitle('Jours'),
-          Wrap(
-            spacing: 6,
-            children: [
-              for (var i = 0; i < 7; i++)
-                FilterChip(
-                  showCheckmark: false,
-                  label: Text(_dayLetter[i], semanticsLabel: _dayShort[i]),
-                  selected: _days & (1 << i) != 0,
-                  onSelected: (_) => setState(() => _days ^= 1 << i),
+              ],
+            ),
+            const SectionTitle('Présentation'),
+            SegmentedButton<RuleStyleDto>(
+              showSelectedIcon: false,
+              segments: [for (final s in RuleStyleDto.values) ButtonSegment(value: s, label: FitText(styleName(s)))],
+              selected: {_style},
+              onSelectionChanged: (s) => setState(() => _style = s.first),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+              child: Text(switch (_style) {
+                RuleStyleDto.urgent =>
+                  'Sonne comme une alarme, même en « Ne pas déranger » si Android y autorise les alarmes.',
+                RuleStyleDto.normal => 'Son et bandeau en haut de l\'écran.',
+                RuleStyleDto.silent =>
+                  'Ni son ni bandeau${isTv ? ', ni fenêtre sur la télé' : ''} : elle attend dans le volet.',
+              }, style: text.bodySmall),
+            ),
+            SettingsCard(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.image_outlined),
+                  title: const Text('Afficher l\'image'),
+                  value: _image,
+                  onChanged: (v) => setState(() => _image = v),
                 ),
-            ],
-          ),
-          const SectionTitle('Heures silencieuses'),
-          SettingsCard(
-            children: [
-              SwitchListTile(
-                secondary: const Icon(Icons.bedtime_outlined),
-                title: const Text('Pas de notification pendant une plage'),
-                value: _quietFrom != null,
-                onChanged: (on) => setState(() {
-                  _quietFrom = on ? const TimeOfDay(hour: 22, minute: 0) : null;
-                  _quietTo = on ? const TimeOfDay(hour: 7, minute: 0) : null;
-                }),
-              ),
-              if (_quietFrom != null)
-                HourRange(
-                  from: _quietFrom!,
-                  to: _quietTo!,
-                  onChanged: (from, to) => setState(() {
-                    _quietFrom = from;
-                    _quietTo = to;
+                if (widget.rule != null && !isTv)
+                  NavTile(
+                    icon: Icons.music_note_outlined,
+                    title: 'Son et vibration',
+                    subtitle: 'Propres à cette règle, dans les réglages Android',
+                    onTap: () async {
+                      // Le canal du style enregistré : changer de style se fait d'abord ici, puis « Enregistrer ».
+                      final r = widget.rule!;
+                      final ok = await platform.invokeMethod<bool>('openRuleChannel', {
+                        'id': r.id.toInt(),
+                        'name': r.name,
+                        'style': r.style.name,
+                      });
+                      if (ok == false && context.mounted) say(context, 'Réglage absent de cet appareil.');
+                    },
+                  ),
+              ],
+            ),
+            const SectionTitle('Modes'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (i, m) in alertModes.indexed)
+                  FilterChip(
+                    avatar: Icon(m.$2, size: 18),
+                    showCheckmark: false,
+                    label: Text(m.$1),
+                    selected: _modes & (1 << i) != 0,
+                    onSelected: (_) => setState(() => _modes ^= 1 << i),
+                  ),
+              ],
+            ),
+            const SectionTitle('Jours'),
+            Wrap(
+              spacing: 6,
+              children: [
+                for (var i = 0; i < 7; i++)
+                  FilterChip(
+                    showCheckmark: false,
+                    label: Text(_dayLetter[i], semanticsLabel: _dayShort[i]),
+                    selected: _days & (1 << i) != 0,
+                    onSelected: (_) => setState(() => _days ^= 1 << i),
+                  ),
+              ],
+            ),
+            const SectionTitle('Heures silencieuses'),
+            SettingsCard(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.bedtime_outlined),
+                  title: const Text('Pas de notification pendant une plage'),
+                  value: _quietFrom != null,
+                  onChanged: (on) => setState(() {
+                    _quietFrom = on ? const TimeOfDay(hour: 22, minute: 0) : null;
+                    _quietTo = on ? const TimeOfDay(hour: 7, minute: 0) : null;
                   }),
                 ),
-            ],
-          ),
-        ],
+                if (_quietFrom != null)
+                  HourRange(
+                    from: _quietFrom!,
+                    to: _quietTo!,
+                    onChanged: (from, to) => setState(() {
+                      _quietFrom = from;
+                      _quietTo = to;
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

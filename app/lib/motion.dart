@@ -146,7 +146,7 @@ class _MotionScreenState extends State<MotionScreen> {
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
-    final d = await showDatePicker(
+    final d = await pickDate(
       context: context,
       initialDate: _day ?? now,
       firstDate: DateTime(now.year - 1),
@@ -176,89 +176,97 @@ class _MotionScreenState extends State<MotionScreen> {
             ),
         ],
       ),
-      body: _error != null
-          ? ErrorView(_error!, server: widget.server, onRetry: _load)
-          : _loading
-          ? const Loading()
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                  child: Text(
-                    '${dayLabel(t, DateTime.now())} · ${wallClock(t)}',
-                    style: Theme.of(context).textTheme.titleMedium,
+      body: SafeArea(
+        top: false,
+        child: _error != null
+            ? ErrorView(_error!, server: widget.server, onRetry: _load)
+            : _loading
+            ? const Loading()
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Text(
+                      '${dayLabel(t, DateTime.now())} · ${wallClock(t)}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                   ),
-                ),
-                _Scrubber(
-                  after: _after,
-                  before: _before,
-                  t: _t,
-                  tracks: _tracks.values.toList(),
-                  scale: _scale,
-                  onSeek: _seek,
-                  onEnd: () => _seek(_t, now: true),
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    IconButton(
-                      tooltip: 'Mouvement précédent',
-                      onPressed: () => _jump(-1),
-                      icon: const Icon(Icons.skip_previous),
-                    ),
-                    IconButton.filled(
-                      tooltip: _play == null ? 'Lire en accéléré' : 'Pause',
-                      onPressed: _togglePlay,
-                      icon: Icon(_play == null ? Icons.play_arrow : Icons.pause),
-                    ),
-                    IconButton(
-                      tooltip: 'Mouvement suivant',
-                      onPressed: () => _jump(1),
-                      icon: const Icon(Icons.skip_next),
-                    ),
-                    const SizedBox(width: 8),
-                    SegmentedButton<double>(
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(value: 4, label: Text('×4')),
-                        ButtonSegment(value: 8, label: Text('×8')),
-                        ButtonSegment(value: 16, label: Text('×16')),
-                      ],
-                      selected: {_speed},
-                      onSelectionChanged: (s) => setState(() => _speed = s.first),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: GridView.builder(
-                    padding: const EdgeInsets.all(12),
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 420,
-                      childAspectRatio: 16 / 11,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                    ),
-                    itemCount: _cameras.length,
-                    itemBuilder: (context, i) {
-                      final cam = _cameras[i];
-                      return _MotionTile(
-                        server: widget.server,
-                        camera: cam,
-                        frameT: _frameT,
-                        moving: (_tracks[cam.name]?.at(_t, _scale) ?? 0) > 0,
-                        onOpen: () => _openRecording(cam),
-                        onSearch: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                MotionSearchScreen(server: widget.server, camera: cam, after: _after, before: _before),
+                  _Scrubber(
+                    after: _after,
+                    before: _before,
+                    t: _t,
+                    tracks: _tracks.values.toList(),
+                    scale: _scale,
+                    onSeek: _seek,
+                    onEnd: () => _seek(_t, now: true),
+                  ),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      IconButton(
+                        tooltip: 'Mouvement précédent',
+                        onPressed: () => _jump(-1),
+                        icon: const Icon(Icons.skip_previous),
+                      ),
+                      IconButton.filled(
+                        tooltip: _play == null ? 'Lire en accéléré' : 'Pause',
+                        onPressed: _togglePlay,
+                        icon: Icon(_play == null ? Icons.play_arrow : Icons.pause),
+                      ),
+                      IconButton(
+                        tooltip: 'Mouvement suivant',
+                        onPressed: () => _jump(1),
+                        icon: const Icon(Icons.skip_next),
+                      ),
+                      const SizedBox(width: 8),
+                      SegmentedButton<double>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 4, label: FitText('×4')),
+                          ButtonSegment(value: 8, label: FitText('×8')),
+                          ButtonSegment(value: 16, label: FitText('×16')),
+                        ],
+                        selected: {_speed},
+                        onSelectionChanged: (s) => setState(() => _speed = s.first),
+                      ),
+                    ],
+                  ),
+                  Expanded(
+                    child: GridView.builder(
+                      padding: const EdgeInsets.all(12),
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 420,
+                        childAspectRatio: 16 / 11,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                      ),
+                      itemCount: _cameras.length,
+                      itemBuilder: (context, i) {
+                        final cam = _cameras[i];
+                        return _MotionTile(
+                          server: widget.server,
+                          camera: cam,
+                          frameT: _frameT,
+                          moving: (_tracks[cam.name]?.at(_t, _scale) ?? 0) > 0,
+                          onOpen: () => _openRecording(cam),
+                          onSearch: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MotionSearchScreen(
+                                server: widget.server,
+                                camera: cam,
+                                after: _after,
+                                before: _before,
+                              ),
+                            ),
                           ),
-                        ),
-                      );
-                    },
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+      ),
     );
   }
 
@@ -527,108 +535,107 @@ class _MotionSearchScreenState extends State<MotionSearchScreen> {
     final from = localTime(widget.after), to = localTime(widget.before);
     return Scaffold(
       appBar: AppBar(title: Text('Recherche · ${widget.camera.label}')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Text('Touchez l\'image pour tracer la zone à surveiller (3 points au moins).'),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: AspectRatio(
-              aspectRatio: 16 / 9,
-              child: LayoutBuilder(
-                builder: (context, box) => GestureDetector(
-                  onTapUp: _job != null && _running
-                      ? null
-                      : (d) => setState(
-                          () => _points.add(
-                            Offset(d.localPosition.dx / box.maxWidth, d.localPosition.dy / box.maxHeight),
-                          ),
-                        ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // BoxFit.fill : la position touchée correspond exactement aux coordonnées normalisées de l'image.
-                      Image.network(
-                        snapshotUrl(serverId: widget.server.id, camera: widget.camera.name, height: 540),
-                        fit: BoxFit.fill,
-                        errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
-                      ),
-                      CustomPaint(painter: _PolygonPainter(_points, colors.primary)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Période : ${dayLabel(from, DateTime.now())} ${hourMinute(from)} → ${dayLabel(to, DateTime.now())} ${hourMinute(to)}',
-          ),
-          Row(
-            children: [
-              const Text('Changement minimal'),
-              Expanded(
-                child: Slider(
-                  value: _minArea,
-                  min: 1,
-                  max: 50,
-                  divisions: 49,
-                  label: '${_minArea.round()} %',
-                  onChanged: (v) => setState(() => _minArea = v),
-                ),
-              ),
-              Text('${_minArea.round()} %'),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _points.isEmpty || _running ? null : () => setState(_points.clear),
-                icon: const Icon(Icons.clear),
-                label: const Text('Effacer la zone'),
-              ),
-              FilledButton.icon(
-                onPressed: _points.length < 3 || _running ? null : _start,
-                icon: const Icon(Icons.search),
-                label: const Text('Rechercher'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (_error != null) Text(describeError(_error!), style: TextStyle(color: colors.error)),
-          if (_job != null && _running) ...[
-            LinearProgressIndicator(value: status?.progress),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('Touchez l\'image pour tracer la zone à surveiller (3 points au moins).'),
             const SizedBox(height: 8),
-            const Text('Recherche en cours sur le serveur…'),
-          ],
-          if (status != null && !_running && status.status != 'success')
-            Text(status.message ?? 'Recherche ${status.status}', style: TextStyle(color: colors.error)),
-          if (status != null && status.status == 'success' && status.hits.isEmpty)
-            const Text('Aucun changement trouvé.'),
-          for (final h in status?.hits ?? <MotionHit>[])
-            ListTile(
-              leading: const Icon(Icons.play_circle_outline),
-              title: Text('${dayLabel(localTime(h.time), DateTime.now())} · ${wallClock(localTime(h.time))}'),
-              subtitle: Text('${decimal(h.change)} % de la zone a changé'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => VodScreen(
-                    title: widget.camera.name,
-                    subtitle: wallClock(localTime(h.time)),
-                    startTime: h.time - 5 - clipPadding,
-                    url: reviewClipUrl(
-                      serverId: widget.server.id,
-                      camera: widget.camera.name,
-                      startTime: h.time - 5,
-                      endTime: (h.time + 60).clamp(h.time, _now()).toDouble(),
+            FitImage(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: LayoutBuilder(
+                    builder: (context, box) => GestureDetector(
+                      onTapUp: _job != null && _running
+                          ? null
+                          : (d) => setState(
+                              () => _points.add(
+                                Offset(d.localPosition.dx / box.maxWidth, d.localPosition.dy / box.maxHeight),
+                              ),
+                            ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          // BoxFit.fill : la position touchée correspond exactement aux coordonnées normalisées de l'image.
+                          Image.network(
+                            snapshotUrl(serverId: widget.server.id, camera: widget.camera.name, height: 540),
+                            fit: BoxFit.fill,
+                            errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
+                          ),
+                          CustomPaint(painter: _PolygonPainter(_points, colors.primary)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              'Période : ${dayLabel(from, DateTime.now())} ${hourMinute(from)} → ${dayLabel(to, DateTime.now())} ${hourMinute(to)}',
+            ),
+            const SizedBox(height: 8),
+            Text('Changement minimal : ${_minArea.round()} %'),
+            Slider(
+              value: _minArea,
+              min: 1,
+              max: 50,
+              divisions: 49,
+              label: '${_minArea.round()} %',
+              onChanged: (v) => setState(() => _minArea = v),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _points.isEmpty || _running ? null : () => setState(_points.clear),
+                  icon: const Icon(Icons.clear),
+                  label: const Text('Effacer la zone'),
+                ),
+                FilledButton.icon(
+                  onPressed: _points.length < 3 || _running ? null : _start,
+                  icon: const Icon(Icons.search),
+                  label: const Text('Rechercher'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (_error != null) Text(describeError(_error!), style: TextStyle(color: colors.error)),
+            if (_job != null && _running) ...[
+              LinearProgressIndicator(value: status?.progress),
+              const SizedBox(height: 8),
+              const Text('Recherche en cours sur le serveur…'),
+            ],
+            if (status != null && !_running && status.status != 'success')
+              Text(status.message ?? 'Recherche ${status.status}', style: TextStyle(color: colors.error)),
+            if (status != null && status.status == 'success' && status.hits.isEmpty)
+              const Text('Aucun changement trouvé.'),
+            for (final h in status?.hits ?? <MotionHit>[])
+              ListTile(
+                leading: const Icon(Icons.play_circle_outline),
+                title: Text('${dayLabel(localTime(h.time), DateTime.now())} · ${wallClock(localTime(h.time))}'),
+                subtitle: Text('${decimal(h.change)} % de la zone a changé'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => VodScreen(
+                      title: widget.camera.name,
+                      subtitle: wallClock(localTime(h.time)),
+                      startTime: h.time - 5 - clipPadding,
+                      url: reviewClipUrl(
+                        serverId: widget.server.id,
+                        camera: widget.camera.name,
+                        startTime: h.time - 5,
+                        endTime: (h.time + 60).clamp(h.time, _now()).toDouble(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

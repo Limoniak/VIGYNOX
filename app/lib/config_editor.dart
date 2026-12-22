@@ -129,21 +129,24 @@ class _ConfigEditorScreenState extends State<ConfigEditorScreen> {
               ? const PreferredSize(preferredSize: Size.fromHeight(4), child: LinearProgressIndicator())
               : null,
         ),
-        body: _error != null
-            ? ErrorView(_error!, server: widget.server, onRetry: _load)
-            : _saved == null
-            ? const Loading()
-            : TextField(
-                controller: _text,
-                expands: true,
-                maxLines: null,
-                keyboardType: TextInputType.multiline,
-                autocorrect: false,
-                enableSuggestions: false,
-                textAlignVertical: TextAlignVertical.top,
-                style: TextStyle(fontFamily: 'monospace', fontSize: 13, color: colors.onSurface),
-                decoration: const InputDecoration(border: InputBorder.none, contentPadding: EdgeInsets.all(12)),
-              ),
+        body: SafeArea(
+          top: false,
+          child: _error != null
+              ? ErrorView(_error!, server: widget.server, onRetry: _load)
+              : _saved == null
+              ? const Loading()
+              : TextField(
+                  controller: _text,
+                  expands: true,
+                  maxLines: null,
+                  keyboardType: TextInputType.multiline,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textAlignVertical: TextAlignVertical.top,
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 13, color: colors.onSurface),
+                  decoration: const InputDecoration(border: InputBorder.none, contentPadding: EdgeInsets.all(12)),
+                ),
+        ),
       ),
     );
   }

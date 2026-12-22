@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import 'review.dart' show decimal;
 import 'servers.dart' show describeError, platform;
+import 'tv.dart' show isTv;
 import 'ui.dart';
 
 const _speeds = [0.5, 1.0, 2.0, 4.0, 8.0];
@@ -35,6 +36,7 @@ class VodPlayer extends StatefulWidget {
     this.hls = true,
     this.startTime,
     this.timeline,
+    this.back = false,
     this.onTime,
     this.seek,
   });
@@ -46,6 +48,9 @@ class VodPlayer extends StatefulWidget {
 
   /// Frise sous la vidéo (en portrait, avec [startTime]) : reçoit l'heure lue et de quoi s'y déplacer.
   final Widget Function(double now, void Function(double at) seek)? timeline;
+
+  /// Flèche de retour avec les commandes : l'écran n'a plus de barre du haut (téléphone à l'horizontale).
+  final bool back;
 
   /// Heure réelle lue (avec [startTime]), à chaque avancée de la vidéo.
   final ValueChanged<double>? onTime;
@@ -251,7 +256,23 @@ class _VodPlayerState extends State<VodPlayer> {
                   AnimatedOpacity(
                     opacity: _controls ? 1 : 0,
                     duration: const Duration(milliseconds: 200),
-                    child: IgnorePointer(ignoring: !_controls, child: _overlay(video, v)),
+                    child: IgnorePointer(
+                      ignoring: !_controls,
+                      child: Stack(
+                        children: [
+                          _overlay(video, v),
+                          if (widget.back && !_fullscreen)
+                            const Positioned(
+                              left: 4,
+                              top: 4,
+                              child: BackButton(
+                                color: Colors.white,
+                                style: ButtonStyle(backgroundColor: WidgetStatePropertyAll(Colors.black45)),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -341,12 +362,13 @@ class _VodPlayerState extends State<VodPlayer> {
                       child: Text('×${_speedText(v.playbackSpeed)}', style: white),
                     ),
                   ),
-                  IconButton(
-                    tooltip: _fullscreen ? 'Quitter le plein écran' : 'Plein écran',
-                    color: Colors.white,
-                    onPressed: () => _setFullscreen(!_fullscreen),
-                    icon: Icon(_fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
-                  ),
+                  if (_fullscreen || !videoFullscreen(context))
+                    IconButton(
+                      tooltip: _fullscreen ? 'Quitter le plein écran' : 'Plein écran',
+                      color: Colors.white,
+                      onPressed: () => _setFullscreen(!_fullscreen),
+                      icon: Icon(_fullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+                    ),
                 ],
               ),
             ],
@@ -392,12 +414,25 @@ class VodScreen extends StatelessWidget {
               title: Text(title),
               actions: actions,
               bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(20),
-                child: Text(subtitle, style: const TextStyle(color: Colors.white70)),
+                preferredSize: Size.fromHeight(rowHeight(context, 20)),
+                child: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70),
+                ),
               ),
             ),
-      body: SafeArea(
-        child: VodPlayer(url: url, hls: hls, startTime: startTime, timeline: timeline),
+      body: HideSystemBars(
+        child: SafeArea(
+          child: VodPlayer(
+            url: url,
+            hls: hls,
+            startTime: startTime,
+            timeline: timeline,
+            back: videoFullscreen(context) && !isTv,
+          ),
+        ),
       ),
     );
   }
@@ -406,6 +441,40 @@ class VodScreen extends StatelessWidget {
 /// Téléphone en paysage : vidéo seule, sans barre. Une tablette garde sa barre (retour, actions).
 bool videoFullscreen(BuildContext context) =>
     MediaQuery.orientationOf(context) == Orientation.landscape && MediaQuery.sizeOf(context).shortestSide < 600;
+
+/// Masque les barres d'Android tant que le téléphone est à l'horizontale.
+class HideSystemBars extends StatefulWidget {
+  const HideSystemBars({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<HideSystemBars> createState() => _HideSystemBarsState();
+}
+
+class _HideSystemBarsState extends State<HideSystemBars> {
+  // « Review suivante » : le nouvel écran s'ouvre avant que l'ancien se ferme.
+  static _HideSystemBarsState? _owner;
+  bool _hidden = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final hide = videoFullscreen(context);
+    if (hide == _hidden) return;
+    _hidden = hide;
+    if (hide) _owner = this;
+    SystemChrome.setEnabledSystemUIMode(hide ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
+  }
+
+  @override
+  void dispose() {
+    if (_hidden && _owner == this) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 /// Zoom d'une vidéo : pincer, double toucher pour zoomer ×3 sur le point touché (ou revenir),
 /// bouton pour revenir à la vue entière. `onSideDoubleTap` peut prendre le double toucher (vrai = traité).

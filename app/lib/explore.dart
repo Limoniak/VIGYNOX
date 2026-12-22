@@ -130,88 +130,93 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
       body: server == null
           ? const NoServer()
-          : Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: SearchBar(
-                    controller: _search,
-                    hintText: 'Rechercher (ex. « voiture rouge »)',
-                    leading: const Icon(Icons.search),
-                    onSubmitted: (q) => _set(() => _query = q.trim()),
-                    trailing: [
-                      if (_query.isNotEmpty)
-                        IconButton(
-                          tooltip: 'Effacer la recherche',
-                          icon: const Icon(Icons.close),
-                          onPressed: () => _set(() {
-                            _query = '';
-                            _search.clear();
-                          }),
-                        ),
-                    ],
-                  ),
-                ),
-                if (_query.isEmpty)
-                  SizedBox(
-                    height: 48,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: _day == null
-                              ? ActionChip(
-                                  avatar: const Icon(Icons.calendar_today_outlined, size: 18),
-                                  label: const Text('Date'),
-                                  onPressed: _pickDay,
-                                )
-                              : InputChip(
-                                  avatar: const Icon(Icons.calendar_today, size: 18),
-                                  label: Text('Jusqu\'au ${MaterialLocalizations.of(context).formatShortDate(_day!)}'),
-                                  selected: true,
-                                  onPressed: _pickDay,
-                                  deleteButtonTooltipMessage: 'Retirer la date',
-                                  onDeleted: () => _set(() => _day = null),
-                                ),
-                        ),
-                        _chip('Toutes les caméras', _camera == null, () => _set(() => _camera = null)),
-                        for (final c in _cameras) _chip(c.label, _camera == c.name, () => _set(() => _camera = c.name)),
-                      ],
-                    ),
-                  ),
-                if (_query.isEmpty && labels.isNotEmpty)
-                  SizedBox(
-                    height: 48,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      children: [
-                        _chip('Tous les objets', _label == null, () => _set(() => _label = null)),
-                        for (final l in labels) _chip(labelName(label: l), _label == l, () => _set(() => _label = l)),
-                      ],
-                    ),
-                  ),
-                Expanded(
-                  child: EventGrid(
-                    key: ValueKey('${server.id}/$_generation'),
-                    server: server,
-                    onClearFilters: _filtered ? _clearFilters : null,
-                    load: (before) => _query.isNotEmpty
-                        ? (before == null
-                              ? searchEvents(serverId: server.id, query: _query, limit: 50)
-                              : Future.value(<EventView>[])) // la recherche n'est pas paginée
-                        : listEvents(
-                            serverId: server.id,
-                            camera: _camera,
-                            label: _label,
-                            before: before ?? _until,
-                            limit: 50,
+          : LayoutBuilder(
+              builder: (context, box) => Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: SearchBar(
+                      controller: _search,
+                      hintText: 'Rechercher (ex. « voiture rouge »)',
+                      leading: const Icon(Icons.search),
+                      onSubmitted: (q) => _set(() => _query = q.trim()),
+                      trailing: [
+                        if (_query.isNotEmpty)
+                          IconButton(
+                            tooltip: 'Effacer la recherche',
+                            icon: const Icon(Icons.close),
+                            onPressed: () => _set(() {
+                              _query = '';
+                              _search.clear();
+                            }),
                           ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  if (_query.isEmpty && box.maxHeight > 200) // clavier ouvert à l'horizontale : place aux résultats
+                    SizedBox(
+                      height: rowHeight(context, 48),
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: _day == null
+                                ? ActionChip(
+                                    avatar: const Icon(Icons.calendar_today_outlined, size: 18),
+                                    label: const Text('Date'),
+                                    onPressed: _pickDay,
+                                  )
+                                : InputChip(
+                                    avatar: const Icon(Icons.calendar_today, size: 18),
+                                    label: Text(
+                                      'Jusqu\'au ${MaterialLocalizations.of(context).formatShortDate(_day!)}',
+                                    ),
+                                    selected: true,
+                                    onPressed: _pickDay,
+                                    deleteButtonTooltipMessage: 'Retirer la date',
+                                    onDeleted: () => _set(() => _day = null),
+                                  ),
+                          ),
+                          _chip('Toutes les caméras', _camera == null, () => _set(() => _camera = null)),
+                          for (final c in _cameras)
+                            _chip(c.label, _camera == c.name, () => _set(() => _camera = c.name)),
+                        ],
+                      ),
+                    ),
+                  if (_query.isEmpty && box.maxHeight > 200 && labels.isNotEmpty)
+                    SizedBox(
+                      height: rowHeight(context, 48),
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          _chip('Tous les objets', _label == null, () => _set(() => _label = null)),
+                          for (final l in labels) _chip(labelName(label: l), _label == l, () => _set(() => _label = l)),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: EventGrid(
+                      key: ValueKey('${server.id}/$_generation'),
+                      server: server,
+                      onClearFilters: _filtered ? _clearFilters : null,
+                      load: (before) => _query.isNotEmpty
+                          ? (before == null
+                                ? searchEvents(serverId: server.id, query: _query, limit: 50)
+                                : Future.value(<EventView>[])) // la recherche n'est pas paginée
+                          : listEvents(
+                              serverId: server.id,
+                              camera: _camera,
+                              label: _label,
+                              before: before ?? _until,
+                              limit: 50,
+                            ),
+                    ),
+                  ),
+                ],
+              ),
             ),
     );
   }
@@ -224,7 +229,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
-    final day = await showDatePicker(
+    final day = await pickDate(
       context: context,
       initialDate: _day ?? now,
       firstDate: DateTime(now.year - 5),
@@ -501,121 +506,129 @@ class _EventScreenState extends State<EventScreen> {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: InteractiveViewer(
-              maxScale: 5,
-              child: Image.network(
-                e.imageUrl,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => const SizedBox(height: 120),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            FitImage(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: InteractiveViewer(
+                  maxScale: 5,
+                  child: Image.network(
+                    e.imageUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const SizedBox(height: 120),
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(when, style: text.titleMedium),
-          if (end != null) Text('Durée : ${durationLabel(end - e.startTime)}'),
-          if (eventMeta(e).isNotEmpty) Text(eventMeta(e)),
-          const SizedBox(height: 12),
-          Card.outlined(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Description IA', style: text.titleSmall),
-                  const SizedBox(height: 4),
-                  SelectableText(_description ?? 'Aucune description.'),
-                  OverflowBar(
-                    alignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton.icon(
-                        onPressed: _editDescription,
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Modifier'),
-                      ),
-                      PopupMenuButton<bool>(
-                        tooltip: 'Régénérer',
-                        onSelected: _regenerate,
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: false, child: Text('Depuis les miniatures')),
-                          PopupMenuItem(value: true, child: Text('Depuis la capture')),
-                        ],
-                        child: const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [Icon(Icons.auto_awesome, size: 18), SizedBox(width: 6), Text('Régénérer')],
+            const SizedBox(height: 16),
+            Text(when, style: text.titleMedium),
+            if (end != null) Text('Durée : ${durationLabel(end - e.startTime)}'),
+            if (eventMeta(e).isNotEmpty) Text(eventMeta(e)),
+            const SizedBox(height: 12),
+            Card.outlined(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Description IA', style: text.titleSmall),
+                    const SizedBox(height: 4),
+                    SelectableText(_description ?? 'Aucune description.'),
+                    OverflowBar(
+                      alignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          onPressed: _editDescription,
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Modifier'),
+                        ),
+                        PopupMenuButton<bool>(
+                          tooltip: 'Régénérer',
+                          onSelected: _regenerate,
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: false, child: Text('Depuis les miniatures')),
+                            PopupMenuItem(value: true, child: Text('Depuis la capture')),
+                          ],
+                          child: const Padding(
+                            padding: EdgeInsets.all(8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [Icon(Icons.auto_awesome, size: 18), SizedBox(width: 6), Text('Régénérer')],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _steps(e),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (e.hasClip)
+                  FilledButton.icon(
+                    icon: const Icon(Icons.play_arrow),
+                    label: const Text('Lire le clip'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => VodScreen(
+                          title: title,
+                          subtitle: when,
+                          startTime: e.startTime - clipPadding,
+                          url: reviewClipUrl(
+                            serverId: server.id,
+                            camera: e.camera,
+                            startTime: e.startTime,
+                            endTime: e.endTime,
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          _steps(e),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (e.hasClip)
-                FilledButton.icon(
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Lire le clip'),
+                if (e.hasClip)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.movie_creation_outlined),
+                    label: const Text('Exporter'),
+                    onPressed: () => exportRange(
+                      context,
+                      server,
+                      e.camera,
+                      e.startTime - clipPadding,
+                      (e.endTime ?? DateTime.now().millisecondsSinceEpoch / 1000) + clipPadding,
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.image_search),
+                  label: const Text('Objets semblables'),
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) => VodScreen(
-                        title: title,
-                        subtitle: when,
-                        startTime: e.startTime - clipPadding,
-                        url: reviewClipUrl(
-                          serverId: server.id,
-                          camera: e.camera,
-                          startTime: e.startTime,
-                          endTime: e.endTime,
+                      builder: (_) => Scaffold(
+                        appBar: AppBar(title: Text('Semblables à $title')),
+                        body: SafeArea(
+                          top: false,
+                          child: EventGrid(
+                            server: server,
+                            load: (before) => before == null
+                                ? searchEvents(serverId: server.id, similarTo: e.id, limit: 50)
+                                : Future.value(<EventView>[]),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              if (e.hasClip)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.movie_creation_outlined),
-                  label: const Text('Exporter'),
-                  onPressed: () => exportRange(
-                    context,
-                    server,
-                    e.camera,
-                    e.startTime - clipPadding,
-                    (e.endTime ?? DateTime.now().millisecondsSinceEpoch / 1000) + clipPadding,
-                  ),
-                ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.image_search),
-                label: const Text('Objets semblables'),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => Scaffold(
-                      appBar: AppBar(title: Text('Semblables à $title')),
-                      body: EventGrid(
-                        server: server,
-                        load: (before) => before == null
-                            ? searchEvents(serverId: server.id, similarTo: e.id, limit: 50)
-                            : Future.value(<EventView>[]),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -741,32 +754,11 @@ class _ExportsScreenState extends State<ExportsScreen> {
   }
 
   Future<void> _caseMenu(ExportCaseView c) async {
-    final act = await showModalBottomSheet<int>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(c.name), subtitle: c.description == null ? null : Text(c.description!)),
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('Renommer'),
-              onTap: () => Navigator.pop(context, 0),
-            ),
-            ListTile(
-              leading: const Icon(Icons.folder_off_outlined),
-              title: const Text('Supprimer le dossier, garder les exports'),
-              onTap: () => Navigator.pop(context, 1),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline),
-              title: const Text('Supprimer le dossier et ses exports'),
-              onTap: () => Navigator.pop(context, 2),
-            ),
-          ],
-        ),
-      ),
-    );
+    final act = await pickAction(context, c.name, const [
+      (0, Icons.edit_outlined, 'Renommer'),
+      (1, Icons.folder_off_outlined, 'Supprimer le dossier, garder les exports'),
+      (2, Icons.delete_outline, 'Supprimer le dossier et ses exports'),
+    ], subtitle: c.description);
     if (act == null || !mounted) return;
     final id = widget.server.id;
     if (act == 0) {
@@ -891,156 +883,159 @@ class _ExportsScreenState extends State<ExportsScreen> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => _reload(),
-        child: FutureBuilder(
-          future: Future.wait([_exports, _cases]),
-          builder: (context, snap) {
-            if (snap.hasError) {
-              return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
-            }
-            final data = snap.data;
-            if (data == null) return const Loading();
-            final cases = data[1] as List<ExportCaseView>;
-            final list = [
-              for (final x in data[0] as List<ExportView>)
-                if (_case == null || (x.caseId ?? '') == _case) x,
-            ];
-            return ListView(
-              children: [
-                if (cases.isNotEmpty)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        ChoiceChip(
-                          label: const Text('Tous'),
-                          selected: _case == null,
-                          onSelected: (_) => setState(() => _case = null),
-                        ),
-                        ChoiceChip(
-                          label: const Text('Hors dossier'),
-                          selected: _case == '',
-                          onSelected: (_) => setState(() => _case = ''),
-                        ),
-                        for (final c in cases)
-                          GestureDetector(
-                            onLongPress: () => _caseMenu(c),
-                            child: ChoiceChip(
-                              avatar: const Icon(Icons.folder_outlined, size: 18),
-                              label: Text(c.name),
-                              selected: _case == c.id,
-                              onSelected: (_) => setState(() => _case = c.id),
-                            ),
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
+          onRefresh: () async => _reload(),
+          child: FutureBuilder(
+            future: Future.wait([_exports, _cases]),
+            builder: (context, snap) {
+              if (snap.hasError) {
+                return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
+              }
+              final data = snap.data;
+              if (data == null) return const Loading();
+              final cases = data[1] as List<ExportCaseView>;
+              final list = [
+                for (final x in data[0] as List<ExportView>)
+                  if (_case == null || (x.caseId ?? '') == _case) x,
+              ];
+              return ListView(
+                children: [
+                  if (cases.isNotEmpty)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      child: Row(
+                        spacing: 8,
+                        children: [
+                          ChoiceChip(
+                            label: const Text('Tous'),
+                            selected: _case == null,
+                            onSelected: (_) => setState(() => _case = null),
                           ),
-                      ],
-                    ),
-                  ),
-                if (cases.isNotEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      'Appui long sur un dossier pour le renommer ou le supprimer.',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                  ),
-                if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Aucun export.')),
-                for (final x in list)
-                  ListTile(
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: SizedBox(
-                        width: 96,
-                        height: 54,
-                        child: x.thumbUrl == null
-                            ? ColoredBox(color: colors.surfaceContainerHighest)
-                            : Image.network(
-                                x.thumbUrl!,
-                                fit: BoxFit.cover,
-                                cacheWidth: 192,
-                                errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
+                          ChoiceChip(
+                            label: const Text('Hors dossier'),
+                            selected: _case == '',
+                            onSelected: (_) => setState(() => _case = ''),
+                          ),
+                          for (final c in cases)
+                            GestureDetector(
+                              onLongPress: () => _caseMenu(c),
+                              child: ChoiceChip(
+                                avatar: const Icon(Icons.folder_outlined, size: 18),
+                                label: Text(c.name),
+                                selected: _case == c.id,
+                                onSelected: (_) => setState(() => _case = c.id),
                               ),
+                            ),
+                        ],
                       ),
                     ),
-                    title: Text(x.name.isEmpty ? x.camera : x.name),
-                    subtitle: Text(
-                      [
-                        x.camera,
-                        if (x.date != null)
-                          '${dayLabel(localTime(x.date!), DateTime.now())} ${hourMinute(localTime(x.date!))}',
-                        if (x.inProgress) 'en cours',
-                      ].join(' · '),
+                  if (cases.isNotEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        'Appui long sur un dossier pour le renommer ou le supprimer.',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
-                    enabled: !x.inProgress && x.videoUrl != null,
-                    trailing: x.inProgress
-                        ? null
-                        : PopupMenuButton<int>(
-                            tooltip: 'Plus',
-                            onSelected: (i) => switch (i) {
-                              0 => _rename(x),
-                              2 => _move(x),
-                              3 => shareMedia(
-                                context,
-                                x.videoUrl!,
-                                '${x.name.isEmpty ? x.camera : x.name}.mp4',
-                                'video/mp4',
-                              ),
-                              4 => shareMedia(
-                                context,
-                                x.videoUrl!,
-                                '${x.name.isEmpty ? x.camera : x.name}.mp4',
-                                'video/mp4',
-                                save: true,
-                              ),
-                              _ => _delete(x),
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 0,
-                                child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer')),
-                              ),
-                              if (x.videoUrl != null)
-                                const PopupMenuItem(
-                                  value: 3,
-                                  child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager')),
+                  if (list.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('Aucun export.')),
+                  for (final x in list)
+                    ListTile(
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 96,
+                          height: 54,
+                          child: x.thumbUrl == null
+                              ? ColoredBox(color: colors.surfaceContainerHighest)
+                              : Image.network(
+                                  x.thumbUrl!,
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 192,
+                                  errorBuilder: (_, _, _) => ColoredBox(color: colors.surfaceContainerHighest),
                                 ),
-                              if (x.videoUrl != null)
-                                const PopupMenuItem(
-                                  value: 4,
+                        ),
+                      ),
+                      title: Text(x.name.isEmpty ? x.camera : x.name),
+                      subtitle: Text(
+                        [
+                          x.camera,
+                          if (x.date != null)
+                            '${dayLabel(localTime(x.date!), DateTime.now())} ${hourMinute(localTime(x.date!))}',
+                          if (x.inProgress) 'en cours',
+                        ].join(' · '),
+                      ),
+                      enabled: !x.inProgress && x.videoUrl != null,
+                      trailing: x.inProgress
+                          ? null
+                          : PopupMenuButton<int>(
+                              tooltip: 'Plus',
+                              onSelected: (i) => switch (i) {
+                                0 => _rename(x),
+                                2 => _move(x),
+                                3 => shareMedia(
+                                  context,
+                                  x.videoUrl!,
+                                  '${x.name.isEmpty ? x.camera : x.name}.mp4',
+                                  'video/mp4',
+                                ),
+                                4 => shareMedia(
+                                  context,
+                                  x.videoUrl!,
+                                  '${x.name.isEmpty ? x.camera : x.name}.mp4',
+                                  'video/mp4',
+                                  save: true,
+                                ),
+                                _ => _delete(x),
+                              },
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 0,
+                                  child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Renommer')),
+                                ),
+                                if (x.videoUrl != null)
+                                  const PopupMenuItem(
+                                    value: 3,
+                                    child: ListTile(leading: Icon(Icons.share_outlined), title: Text('Partager')),
+                                  ),
+                                if (x.videoUrl != null)
+                                  const PopupMenuItem(
+                                    value: 4,
+                                    child: ListTile(
+                                      leading: Icon(Icons.download_outlined),
+                                      title: Text('Enregistrer dans la galerie'),
+                                    ),
+                                  ),
+                                PopupMenuItem(
+                                  value: 2,
                                   child: ListTile(
-                                    leading: Icon(Icons.download_outlined),
-                                    title: Text('Enregistrer dans la galerie'),
+                                    leading: Icon(Icons.drive_file_move_outlined),
+                                    title: Text('Ranger dans un dossier'),
                                   ),
                                 ),
-                              PopupMenuItem(
-                                value: 2,
-                                child: ListTile(
-                                  leading: Icon(Icons.drive_file_move_outlined),
-                                  title: Text('Ranger dans un dossier'),
+                                PopupMenuItem(
+                                  value: 1,
+                                  child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Supprimer')),
                                 ),
-                              ),
-                              PopupMenuItem(
-                                value: 1,
-                                child: ListTile(leading: Icon(Icons.delete_outline), title: Text('Supprimer')),
-                              ),
-                            ],
+                              ],
+                            ),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => VodScreen(
+                            title: x.name.isEmpty ? x.camera : x.name,
+                            subtitle: x.camera,
+                            url: x.videoUrl!,
+                            hls: false,
                           ),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => VodScreen(
-                          title: x.name.isEmpty ? x.camera : x.name,
-                          subtitle: x.camera,
-                          url: x.videoUrl!,
-                          hls: false,
                         ),
                       ),
                     ),
-                  ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     );

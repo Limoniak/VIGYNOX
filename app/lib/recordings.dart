@@ -32,47 +32,50 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text('Enregistrements · ${widget.camera.label}')),
-      body: FutureBuilder(
-        future: _days,
-        builder: (context, snap) {
-          if (snap.hasError) {
-            return ErrorView(
-              snap.error!,
-              server: widget.server,
-              onRetry: () => setState(() {
-                _days = _load();
-              }),
-            );
-          }
-          final days = snap.data;
-          if (days == null) return const Loading();
-          if (days.isEmpty) return const Center(child: Text('Aucun enregistrement.'));
-          final day = days[_selected.clamp(0, days.length - 1)];
-          final now = DateTime.now();
-          return Column(
-            children: [
-              SizedBox(
-                height: 56,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  children: [
-                    for (final (i, d) in days.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(dayLabel(DateTime(d.year, d.month, d.day), now)),
-                          selected: identical(d, day),
-                          onSelected: (_) => setState(() => _selected = i),
+      body: SafeArea(
+        top: false,
+        child: FutureBuilder(
+          future: _days,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              return ErrorView(
+                snap.error!,
+                server: widget.server,
+                onRetry: () => setState(() {
+                  _days = _load();
+                }),
+              );
+            }
+            final days = snap.data;
+            if (days == null) return const Loading();
+            if (days.isEmpty) return const Center(child: Text('Aucun enregistrement.'));
+            final day = days[_selected.clamp(0, days.length - 1)];
+            final now = DateTime.now();
+            return Column(
+              children: [
+                SizedBox(
+                  height: rowHeight(context, 56),
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    children: [
+                      for (final (i, d) in days.indexed)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(dayLabel(DateTime(d.year, d.month, d.day), now)),
+                            selected: identical(d, day),
+                            onSelected: (_) => setState(() => _selected = i),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              Expanded(child: ListView(children: [for (final h in day.hours) _hourTile(context, day, h, now)])),
-            ],
-          );
-        },
+                Expanded(child: ListView(children: [for (final h in day.hours) _hourTile(context, day, h, now)])),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

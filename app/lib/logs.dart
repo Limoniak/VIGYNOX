@@ -33,83 +33,81 @@ class _LogsScreenState extends State<LogsScreen> {
         title: const Text('Journaux'),
         actions: [IconButton(tooltip: 'Actualiser', icon: const Icon(Icons.refresh), onPressed: _reload)],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'frigate', label: Text('Frigate')),
-                ButtonSegment(value: 'go2rtc', label: Text('go2rtc')),
-                ButtonSegment(value: 'nginx', label: Text('nginx')),
-              ],
-              selected: {_service},
-              onSelectionChanged: (s) {
-                _service = s.first;
-                _reload();
-              },
+      body: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'frigate', label: FitText('Frigate')),
+                  ButtonSegment(value: 'go2rtc', label: FitText('go2rtc')),
+                  ButtonSegment(value: 'nginx', label: FitText('nginx')),
+                ],
+                selected: {_service},
+                onSelectionChanged: (s) {
+                  _service = s.first;
+                  _reload();
+                },
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: TextField(
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Filtrer (ex. error)'),
-              onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Filtrer (ex. error)'),
+                onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()),
+              ),
             ),
-          ),
-          Expanded(
-            child: FutureBuilder(
-              future: _logs,
-              builder: (context, snap) {
-                if (snap.hasError) {
-                  return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
-                }
-                final tail = snap.data;
-                if (tail == null) return const Loading();
-                final lines = _filter.isEmpty
-                    ? tail.lines
-                    : tail.lines.where((l) => l.toLowerCase().contains(_filter)).toList();
-                if (lines.isEmpty) return const Center(child: Text('Aucune ligne.'));
-                return Column(
-                  children: [
-                    if (tail.total > tail.lines.length)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          '${tail.lines.length} dernières lignes sur ${tail.total}',
+            Expanded(
+              child: FutureBuilder(
+                future: _logs,
+                builder: (context, snap) {
+                  if (snap.hasError) {
+                    return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
+                  }
+                  final tail = snap.data;
+                  if (tail == null) return const Loading();
+                  final lines = _filter.isEmpty
+                      ? tail.lines
+                      : tail.lines.where((l) => l.toLowerCase().contains(_filter)).toList();
+                  if (lines.isEmpty) return const Center(child: Text('Aucune ligne.'));
+                  // Le plus récent en bas, visible dès l'ouverture.
+                  return ListView.builder(
+                    reverse: true,
+                    padding: const EdgeInsets.all(12),
+                    itemCount: lines.length + 1,
+                    itemBuilder: (context, i) {
+                      if (i == lines.length) {
+                        return Text(
+                          tail.total > tail.lines.length
+                              ? '${tail.lines.length} dernières lignes sur ${tail.total}'
+                              : 'Début du journal',
+                          textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall,
+                        );
+                      }
+                      final line = lines[lines.length - 1 - i];
+                      final upper = line.toUpperCase();
+                      final color = upper.contains('ERROR') || upper.contains('CRITICAL')
+                          ? colors.error
+                          : upper.contains('WARN')
+                          ? colors.tertiary
+                          : colors.onSurface;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: SelectableText(
+                          line,
+                          style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: color),
                         ),
-                      ),
-                    Expanded(
-                      // Le plus récent en bas, visible dès l'ouverture.
-                      child: ListView.builder(
-                        reverse: true,
-                        padding: const EdgeInsets.all(12),
-                        itemCount: lines.length,
-                        itemBuilder: (context, i) {
-                          final line = lines[lines.length - 1 - i];
-                          final upper = line.toUpperCase();
-                          final color = upper.contains('ERROR') || upper.contains('CRITICAL')
-                              ? colors.error
-                              : upper.contains('WARN')
-                              ? colors.tertiary
-                              : colors.onSurface;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: SelectableText(
-                              line,
-                              style: TextStyle(fontFamily: 'monospace', fontSize: 12, color: color),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                );
-              },
+                      );
+                    },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

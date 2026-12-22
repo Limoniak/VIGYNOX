@@ -42,6 +42,60 @@ Future<void> signIn(BuildContext context, ServerView server, {VoidCallback? onDo
   serversChanged.value++;
 }
 
+/// Hauteur d'une rangée de puces ou d'un sous-titre, qui suit la taille de police choisie dans Android.
+double rowHeight(BuildContext context, double base) => base + MediaQuery.textScalerOf(context).scale(20) - 20;
+
+/// Hauteur maximale d'une image en tête d'écran : la suite reste visible à l'horizontale.
+double imageMaxHeight(BuildContext context) => MediaQuery.sizeOf(context).height * 0.55;
+
+/// Image en tête d'écran, centrée et limitée en hauteur.
+class FitImage extends StatelessWidget {
+  const FitImage({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: imageMaxHeight(context)),
+      child: child,
+    ),
+  );
+}
+
+/// Texte d'une seule ligne, réduit quand la place manque plutôt que coupé au milieu d'un mot.
+class FitText extends StatelessWidget {
+  const FitText(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(text, style: style, maxLines: 1),
+  );
+}
+
+/// Calendrier : police plafonnée, sinon les jours à deux chiffres sont coupés.
+Future<DateTime?> pickDate({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  SelectableDayPredicate? selectableDayPredicate,
+  String? helpText,
+}) => showDatePicker(
+  context: context,
+  initialDate: initialDate,
+  firstDate: firstDate,
+  lastDate: lastDate,
+  selectableDayPredicate: selectableDayPredicate,
+  helpText: helpText,
+  builder: (context, child) => MediaQuery.withClampedTextScaling(
+    maxScaleFactor: MediaQuery.sizeOf(context).height < 480 ? 1 : 1.3,
+    child: child!,
+  ),
+);
+
 /// Titre blanc des écrans vidéo, noirs dans les deux thèmes : la couleur du thème y serait illisible.
 TextStyle? videoTitle(BuildContext context) =>
     Theme.of(context).appBarTheme.titleTextStyle?.copyWith(color: Colors.white);
@@ -259,13 +313,20 @@ class Notice extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     final fg = error ? c.onErrorContainer : c.onSecondaryContainer;
+    final below = MediaQuery.textScalerOf(context).scale(10) > 13; // grande police : le bouton passe dessous
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       color: error ? c.errorContainer : c.secondaryContainer,
       child: ListTile(
         leading: Icon(icon, color: fg),
         title: Text(text, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: fg)),
-        trailing: action,
+        subtitle: action == null || !below
+            ? null
+            : Align(
+                alignment: Alignment.centerRight,
+                child: Padding(padding: const EdgeInsets.only(top: 8), child: action),
+              ),
+        trailing: below ? null : action,
       ),
     );
   }

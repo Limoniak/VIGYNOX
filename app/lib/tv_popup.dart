@@ -112,144 +112,151 @@ class _TvPopupScreenState extends State<TvPopupScreen> {
     final cams = (_prefs['cams'] as List?)?.cast<String>();
     return Scaffold(
       appBar: AppBar(title: const Text('Fenêtres d\'alerte')),
-      body: ListView(
-        padding: pagePadding,
-        children: [
-          if (!_allowed)
-            Notice(
-              'Autorisez VIGYNOX à s\'afficher par-dessus les autres apps : sans cela, aucune fenêtre n\'apparaît.',
-              icon: Icons.warning_amber,
-              error: true,
-              action: FilledButton(autofocus: true, onPressed: _askPermission, child: const Text('Autoriser')),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: pagePadding,
+          children: [
+            if (!_allowed)
+              Notice(
+                'Autorisez VIGYNOX à s\'afficher par-dessus les autres apps : sans cela, aucune fenêtre n\'apparaît.',
+                icon: Icons.warning_amber,
+                error: true,
+                action: FilledButton(autofocus: true, onPressed: _askPermission, child: const Text('Autoriser')),
+              ),
+            SettingsCard(
+              children: [
+                SwitchListTile(
+                  autofocus: _allowed,
+                  secondary: const Icon(Icons.picture_in_picture_alt_outlined),
+                  title: const Text('Afficher une fenêtre à chaque alerte'),
+                  subtitle: const Text(
+                    'Par-dessus ce que vous regardez, sans l\'interrompre. Vos règles s\'appliquent.',
+                  ),
+                  value: on,
+                  onChanged: _allowed ? (v) => _set('on', v) : null,
+                ),
+              ],
             ),
-          SettingsCard(
-            children: [
-              SwitchListTile(
-                autofocus: _allowed,
-                secondary: const Icon(Icons.picture_in_picture_alt_outlined),
-                title: const Text('Afficher une fenêtre à chaque alerte'),
-                subtitle: const Text('Par-dessus ce que vous regardez, sans l\'interrompre. Vos règles s\'appliquent.'),
-                value: on,
-                onChanged: _allowed ? (v) => _set('on', v) : null,
+            if (on) ...[
+              SettingsCard(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.play_circle_outline),
+                    title: const Text('Voir la fenêtre maintenant'),
+                    subtitle: const Text('Avec les réglages ci-dessous'),
+                    onTap: _preview,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.notification_add_outlined),
+                    title: const Text('Simuler une vraie alerte'),
+                    subtitle: const Text('Passe par vos règles et le choix des caméras'),
+                    onTap: _servers.isEmpty ? null : () => showSimulation(context, _servers),
+                  ),
+                ],
+              ),
+              const SectionTitle('Position et taille'),
+              _PositionPicker(
+                pos: _prefs['pos']! as String,
+                size: _prefs['size']! as int,
+                onChanged: (p) => _set('pos', p),
+              ),
+              const SizedBox(height: 12),
+              SettingsCard(
+                children: [
+                  StepTile(
+                    icon: Icons.aspect_ratio,
+                    title: 'Taille',
+                    value: _prefs['size']! as int,
+                    min: 15,
+                    max: 100,
+                    step: 5,
+                    unit: '% de l\'écran',
+                    onChanged: (v) => _set('size', v),
+                  ),
+                  StepTile(
+                    icon: Icons.timer_outlined,
+                    title: 'Durée',
+                    value: _prefs['secs']! as int,
+                    min: 3,
+                    max: 120,
+                    step: (_prefs['secs']! as int) < 15 ? 1 : 5,
+                    unit: 'secondes',
+                    onChanged: (v) => _set('secs', v),
+                  ),
+                  StepTile(
+                    icon: Icons.opacity,
+                    title: 'Opacité',
+                    value: _prefs['opacity']! as int,
+                    min: 20,
+                    max: 100,
+                    step: 10,
+                    unit: '%',
+                    onChanged: (v) => _set('opacity', v),
+                  ),
+                ],
+              ),
+              const SectionTitle('Contenu'),
+              SettingsCard(
+                children: [
+                  ChoiceTile(
+                    icon: Icons.videocam_outlined,
+                    title: 'Image',
+                    value: _prefs['media']! as String,
+                    choices: const {'live': 'Vidéo en direct', 'photo': 'Image fixe', 'none': 'Texte seul'},
+                    onChanged: (v) => _set('media', v),
+                  ),
+                  if (_prefs['media'] != 'none')
+                    SwitchListTile(
+                      secondary: const Icon(Icons.title),
+                      title: const Text('Afficher le texte'),
+                      value: _prefs['text']! as bool,
+                      onChanged: (v) => _set('text', v),
+                    ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.volume_up_outlined),
+                    title: const Text('Émettre un bip'),
+                    value: _prefs['sound']! as bool,
+                    onChanged: (v) => _set('sound', v),
+                  ),
+                ],
+              ),
+              const SectionTitle('Comportement'),
+              SettingsCard(
+                children: [
+                  SwitchListTile(
+                    secondary: const Icon(Icons.settings_remote_outlined),
+                    title: const Text('Télécommande : OK ouvre la caméra, Retour ferme'),
+                    subtitle: const Text(
+                      'Pendant la fenêtre, la télécommande ne pilote plus l\'app que vous regardez.',
+                    ),
+                    value: _prefs['remote']! as bool,
+                    onChanged: (v) => _set('remote', v),
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.power_settings_new),
+                    title: const Text('Allumer la télé si elle est en veille'),
+                    subtitle: const Text('Selon les modèles : l\'écran s\'allume, ou seulement le boîtier.'),
+                    value: _prefs['wake']! as bool,
+                    onChanged: (v) => _set('wake', v),
+                  ),
+                ],
+              ),
+              const SectionTitle('Caméras'),
+              SettingsCard(
+                children: [
+                  if (_cameras.isEmpty) const ListTile(title: Text('Liste indisponible : serveur injoignable.')),
+                  for (final MapEntry(key: id, value: label) in _cameras.entries)
+                    CheckboxListTile(
+                      title: Text(label),
+                      value: cams == null || cams.contains(id),
+                      onChanged: (v) => _toggleCamera(id, v!),
+                    ),
+                ],
               ),
             ],
-          ),
-          if (on) ...[
-            SettingsCard(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.play_circle_outline),
-                  title: const Text('Voir la fenêtre maintenant'),
-                  subtitle: const Text('Avec les réglages ci-dessous'),
-                  onTap: _preview,
-                ),
-                ListTile(
-                  leading: const Icon(Icons.notification_add_outlined),
-                  title: const Text('Simuler une vraie alerte'),
-                  subtitle: const Text('Passe par vos règles et le choix des caméras'),
-                  onTap: _servers.isEmpty ? null : () => showSimulation(context, _servers),
-                ),
-              ],
-            ),
-            const SectionTitle('Position et taille'),
-            _PositionPicker(
-              pos: _prefs['pos']! as String,
-              size: _prefs['size']! as int,
-              onChanged: (p) => _set('pos', p),
-            ),
-            const SizedBox(height: 12),
-            SettingsCard(
-              children: [
-                StepTile(
-                  icon: Icons.aspect_ratio,
-                  title: 'Taille',
-                  value: _prefs['size']! as int,
-                  min: 15,
-                  max: 100,
-                  step: 5,
-                  unit: '% de l\'écran',
-                  onChanged: (v) => _set('size', v),
-                ),
-                StepTile(
-                  icon: Icons.timer_outlined,
-                  title: 'Durée',
-                  value: _prefs['secs']! as int,
-                  min: 3,
-                  max: 120,
-                  step: (_prefs['secs']! as int) < 15 ? 1 : 5,
-                  unit: 'secondes',
-                  onChanged: (v) => _set('secs', v),
-                ),
-                StepTile(
-                  icon: Icons.opacity,
-                  title: 'Opacité',
-                  value: _prefs['opacity']! as int,
-                  min: 20,
-                  max: 100,
-                  step: 10,
-                  unit: '%',
-                  onChanged: (v) => _set('opacity', v),
-                ),
-              ],
-            ),
-            const SectionTitle('Contenu'),
-            SettingsCard(
-              children: [
-                ChoiceTile(
-                  icon: Icons.videocam_outlined,
-                  title: 'Image',
-                  value: _prefs['media']! as String,
-                  choices: const {'live': 'Vidéo en direct', 'photo': 'Image fixe', 'none': 'Texte seul'},
-                  onChanged: (v) => _set('media', v),
-                ),
-                if (_prefs['media'] != 'none')
-                  SwitchListTile(
-                    secondary: const Icon(Icons.title),
-                    title: const Text('Afficher le texte'),
-                    value: _prefs['text']! as bool,
-                    onChanged: (v) => _set('text', v),
-                  ),
-                SwitchListTile(
-                  secondary: const Icon(Icons.volume_up_outlined),
-                  title: const Text('Émettre un bip'),
-                  value: _prefs['sound']! as bool,
-                  onChanged: (v) => _set('sound', v),
-                ),
-              ],
-            ),
-            const SectionTitle('Comportement'),
-            SettingsCard(
-              children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.settings_remote_outlined),
-                  title: const Text('Télécommande : OK ouvre la caméra, Retour ferme'),
-                  subtitle: const Text('Pendant la fenêtre, la télécommande ne pilote plus l\'app que vous regardez.'),
-                  value: _prefs['remote']! as bool,
-                  onChanged: (v) => _set('remote', v),
-                ),
-                SwitchListTile(
-                  secondary: const Icon(Icons.power_settings_new),
-                  title: const Text('Allumer la télé si elle est en veille'),
-                  subtitle: const Text('Selon les modèles : l\'écran s\'allume, ou seulement le boîtier.'),
-                  value: _prefs['wake']! as bool,
-                  onChanged: (v) => _set('wake', v),
-                ),
-              ],
-            ),
-            const SectionTitle('Caméras'),
-            SettingsCard(
-              children: [
-                if (_cameras.isEmpty) const ListTile(title: Text('Liste indisponible : serveur injoignable.')),
-                for (final MapEntry(key: id, value: label) in _cameras.entries)
-                  CheckboxListTile(
-                    title: Text(label),
-                    value: cams == null || cams.contains(id),
-                    onChanged: (v) => _toggleCamera(id, v!),
-                  ),
-              ],
-            ),
           ],
-        ],
+        ),
       ),
     );
   }

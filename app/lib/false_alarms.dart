@@ -50,36 +50,39 @@ class _FalseAlarmsScreenState extends State<FalseAlarmsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Fausses alertes')),
-    body: FutureBuilder(
-      future: _advice,
-      builder: (context, snap) => RefreshIndicator(
-        onRefresh: () async => _reload(),
-        child: ListView(
-          padding: pagePadding,
-          children: [
-            if (widget.servers.length > 1)
-              SettingsCard(
-                children: [
-                  ChoiceTile(
-                    icon: Icons.dns_outlined,
-                    title: 'Serveur',
-                    value: _server.id,
-                    choices: {for (final s in widget.servers) s.id: s.name},
-                    onChanged: (id) {
-                      _server = widget.servers.firstWhere((s) => s.id == id);
-                      _reload();
-                    },
-                  ),
-                ],
-              ),
-            ...switch (snap) {
-              AsyncSnapshot(hasError: true) => [ErrorView(snap.error!, onRetry: _reload)],
-              AsyncSnapshot(connectionState: ConnectionState.done, :final data?) => _content(data),
-              _ => [const Padding(padding: EdgeInsets.all(48), child: Loading())],
-            },
-            const SectionTitle('Les bons réflexes'),
-            const _Guide(),
-          ],
+    body: SafeArea(
+      top: false,
+      child: FutureBuilder(
+        future: _advice,
+        builder: (context, snap) => RefreshIndicator(
+          onRefresh: () async => _reload(),
+          child: ListView(
+            padding: pagePadding,
+            children: [
+              if (widget.servers.length > 1)
+                SettingsCard(
+                  children: [
+                    ChoiceTile(
+                      icon: Icons.dns_outlined,
+                      title: 'Serveur',
+                      value: _server.id,
+                      choices: {for (final s in widget.servers) s.id: s.name},
+                      onChanged: (id) {
+                        _server = widget.servers.firstWhere((s) => s.id == id);
+                        _reload();
+                      },
+                    ),
+                  ],
+                ),
+              ...switch (snap) {
+                AsyncSnapshot(hasError: true) => [ErrorView(snap.error!, onRetry: _reload)],
+                AsyncSnapshot(connectionState: ConnectionState.done, :final data?) => _content(data),
+                _ => [const Padding(padding: EdgeInsets.all(48), child: Loading())],
+              },
+              const SectionTitle('Les bons réflexes'),
+              const _Guide(),
+            ],
+          ),
         ),
       ),
     ),

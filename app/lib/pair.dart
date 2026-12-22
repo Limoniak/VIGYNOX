@@ -56,55 +56,58 @@ class _TvPairScreenState extends State<TvPairScreen> {
     final qr = _qr;
     return Scaffold(
       appBar: AppBar(title: const Text('Configurer depuis le téléphone')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: _error != null
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(describeError(_error!), textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    FilledButton(autofocus: true, onPressed: _start, child: const Text('Recommencer')),
-                  ],
-                )
-              : qr == null
-              ? const CircularProgressIndicator()
-              : Wrap(
-                  spacing: 40,
-                  runSpacing: 24,
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-                      child: QrImageView(
-                        key: ValueKey(qr),
-                        data: qr,
-                        size: 240,
-                        semanticsLabel: 'QR code de configuration',
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: _error != null
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(describeError(_error!), textAlign: TextAlign.center),
+                      const SizedBox(height: 16),
+                      FilledButton(autofocus: true, onPressed: _start, child: const Text('Recommencer')),
+                    ],
+                  )
+                : qr == null
+                ? const CircularProgressIndicator()
+                : Wrap(
+                    spacing: 40,
+                    runSpacing: 24,
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                        child: QrImageView(
+                          key: ValueKey(qr),
+                          data: qr,
+                          size: 240,
+                          semanticsLabel: 'QR code de configuration',
+                        ),
                       ),
-                    ),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Sur votre téléphone', style: text.titleLarge),
-                          const SizedBox(height: 12),
-                          const Text(
-                            '1. Ouvrez VIGYNOX › Réglages.\n'
-                            '2. Sur le serveur à copier, touchez les trois points, puis « Envoyer vers une télé ».\n'
-                            '3. Scannez ce code.\n\n'
-                            'Le téléphone et la télé doivent être sur le même réseau. Les identifiants voyagent '
-                            'chiffrés ; ce code ne sert qu\'une fois et expire dans 5 minutes.',
-                          ),
-                        ],
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Sur votre téléphone', style: text.titleLarge),
+                            const SizedBox(height: 12),
+                            const Text(
+                              '1. Ouvrez VIGYNOX › Réglages.\n'
+                              '2. Sur le serveur à copier, touchez les trois points, puis « Envoyer vers une télé ».\n'
+                              '3. Scannez ce code.\n\n'
+                              'Le téléphone et la télé doivent être sur le même réseau. Les identifiants voyagent '
+                              'chiffrés ; ce code ne sert qu\'une fois et expire dans 5 minutes.',
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );

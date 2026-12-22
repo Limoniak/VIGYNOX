@@ -97,29 +97,32 @@ class _CameraGroupsScreenState extends State<CameraGroupsScreen> {
                   icon: const Icon(Icons.add),
                   label: const Text('Nouveau groupe'),
                 ),
-          body: snap.hasError
-              ? ErrorView(snap.error!, server: widget.server, onRetry: _reload)
-              : groups == null
-              ? const Loading()
-              : groups.isEmpty
-              ? const EmptyList('Aucun groupe : créez-en un pour ne voir que certaines caméras.')
-              : ListView(
-                  padding: const EdgeInsets.only(bottom: 96), // le bouton flottant ne cache pas le dernier groupe
-                  children: [
-                    for (final g in groups)
-                      ListTile(
-                        leading: Icon(groupIcon(g.icon)),
-                        title: Text(g.name),
-                        subtitle: Text(g.cameras.join(', '), maxLines: 2, overflow: TextOverflow.ellipsis),
-                        onTap: () => _edit(groups, g),
-                        trailing: IconButton(
-                          tooltip: 'Supprimer',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => _delete(g),
+          body: SafeArea(
+            top: false,
+            child: snap.hasError
+                ? ErrorView(snap.error!, server: widget.server, onRetry: _reload)
+                : groups == null
+                ? const Loading()
+                : groups.isEmpty
+                ? const EmptyList('Aucun groupe : créez-en un pour ne voir que certaines caméras.')
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 96), // le bouton flottant ne cache pas le dernier groupe
+                    children: [
+                      for (final g in groups)
+                        ListTile(
+                          leading: Icon(groupIcon(g.icon)),
+                          title: Text(g.name),
+                          subtitle: Text(g.cameras.join(', '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          onTap: () => _edit(groups, g),
+                          trailing: IconButton(
+                            tooltip: 'Supprimer',
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () => _delete(g),
+                          ),
                         ),
-                      ),
-                  ],
-                ),
+                    ],
+                  ),
+          ),
         );
       },
     );
@@ -189,46 +192,49 @@ class _GroupEditorState extends State<_GroupEditor> {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(widget.group == null ? 'Nouveau groupe' : 'Modifier le groupe')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          TextField(
-            controller: _name,
-            maxLength: 64,
-            decoration: const InputDecoration(
-              labelText: 'Nom',
-              helperText: 'Lettres, chiffres, _ et - ; pas « default »',
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextField(
+              controller: _name,
+              maxLength: 64,
+              decoration: const InputDecoration(
+                labelText: 'Nom',
+                helperText: 'Lettres, chiffres, _ et - ; pas « default »',
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          const SectionTitle('Icône'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final e in groupIcons.entries)
-                IconButton(
-                  tooltip: e.key,
-                  isSelected: _icon == e.key,
-                  style: IconButton.styleFrom(backgroundColor: _icon == e.key ? colors.secondaryContainer : null),
-                  icon: Icon(e.value),
-                  onPressed: () => setState(() => _icon = e.key),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const SectionTitle('Caméras'),
-          for (final c in widget.cameras)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(c),
-              value: _selected.contains(c),
-              onChanged: (v) => setState(() => v! ? _selected.add(c) : _selected.remove(c)),
+            const SizedBox(height: 16),
+            const SectionTitle('Icône'),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final e in groupIcons.entries)
+                  IconButton(
+                    tooltip: e.key,
+                    isSelected: _icon == e.key,
+                    style: IconButton.styleFrom(backgroundColor: _icon == e.key ? colors.secondaryContainer : null),
+                    icon: Icon(e.value),
+                    onPressed: () => setState(() => _icon = e.key),
+                  ),
+              ],
             ),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: _saving || _selected.isEmpty ? null : _save, child: const Text('Enregistrer')),
-        ],
+            const SizedBox(height: 16),
+            const SectionTitle('Caméras'),
+            for (final c in widget.cameras)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(c),
+                value: _selected.contains(c),
+                onChanged: (v) => setState(() => v! ? _selected.add(c) : _selected.remove(c)),
+              ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: _saving || _selected.isEmpty ? null : _save, child: const Text('Enregistrer')),
+          ],
+        ),
       ),
     );
   }

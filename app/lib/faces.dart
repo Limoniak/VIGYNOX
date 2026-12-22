@@ -86,64 +86,71 @@ class _FaceLibraryScreenState extends State<FaceLibraryScreen> {
         icon: const Icon(Icons.person_add),
         label: const Text('Personne'),
       ),
-      body: RefreshIndicator(
-        onRefresh: () async => _reload(),
-        child: FutureBuilder(
-          future: _lib,
-          builder: (context, snap) {
-            if (snap.hasError) {
-              return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
-            }
-            final lib = snap.data;
-            if (lib == null) return const Loading();
-            final text = Theme.of(context).textTheme;
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-              children: [
-                if (!lib.enabled)
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('La reconnaissance faciale est désactivée dans Frigate (face_recognition.enabled).'),
-                    ),
-                  ),
-                Row(
-                  children: [
-                    Expanded(child: Text('Récents (${lib.recent.length})', style: text.titleMedium)),
-                    if (lib.recent.isNotEmpty)
-                      TextButton(onPressed: () => _clearRecent(lib), child: const Text('Tout supprimer')),
-                  ],
-                ),
-                if (lib.recent.isEmpty) const Text('Aucune reconnaissance à trier.'),
-                ImageGrid(
-                  urls: [for (final f in lib.recent) f.url],
-                  captions: [for (final f in lib.recent) _recentShort(f)],
-                  onTap: (i) => _recent(lib, lib.recent[i]),
-                ),
-                const SizedBox(height: 16),
-                Text('Personnes (${lib.faces.length})', style: text.titleMedium),
-                for (final face in lib.faces)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(
-                      backgroundImage: face.images.isEmpty ? null : NetworkImage(face.images.first.url),
-                      onBackgroundImageError: face.images.isEmpty ? null : (_, _) {}, // initiale vide, pas d'erreur
-                      child: face.images.isEmpty ? const Icon(Icons.person) : null,
-                    ),
-                    title: Text(face.name),
-                    subtitle: Text('${face.images.length} image${face.images.length > 1 ? 's' : ''}'),
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => _PersonScreen(server: widget.server, face: face, others: _names(lib)),
+      body: SafeArea(
+        top: false,
+        child: RefreshIndicator(
+          onRefresh: () async => _reload(),
+          child: FutureBuilder(
+            future: _lib,
+            builder: (context, snap) {
+              if (snap.hasError) {
+                return ErrorView(snap.error!, server: widget.server, onRetry: _reload);
+              }
+              final lib = snap.data;
+              if (lib == null) return const Loading();
+              final text = Theme.of(context).textTheme;
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                children: [
+                  if (!lib.enabled)
+                    const Card(
+                      child: Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text(
+                          'La reconnaissance faciale est désactivée dans Frigate (face_recognition.enabled).',
                         ),
-                      );
-                      _reload();
-                    },
+                      ),
+                    ),
+                  Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('Récents (${lib.recent.length})', style: text.titleMedium),
+                      if (lib.recent.isNotEmpty)
+                        TextButton(onPressed: () => _clearRecent(lib), child: const Text('Tout supprimer')),
+                    ],
                   ),
-              ],
-            );
-          },
+                  if (lib.recent.isEmpty) const Text('Aucune reconnaissance à trier.'),
+                  ImageGrid(
+                    urls: [for (final f in lib.recent) f.url],
+                    captions: [for (final f in lib.recent) _recentShort(f)],
+                    onTap: (i) => _recent(lib, lib.recent[i]),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Personnes (${lib.faces.length})', style: text.titleMedium),
+                  for (final face in lib.faces)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: CircleAvatar(
+                        backgroundImage: face.images.isEmpty ? null : NetworkImage(face.images.first.url),
+                        onBackgroundImageError: face.images.isEmpty ? null : (_, _) {}, // initiale vide, pas d'erreur
+                        child: face.images.isEmpty ? const Icon(Icons.person) : null,
+                      ),
+                      title: Text(face.name),
+                      subtitle: Text('${face.images.length} image${face.images.length > 1 ? 's' : ''}'),
+                      onTap: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => _PersonScreen(server: widget.server, face: face, others: _names(lib)),
+                          ),
+                        );
+                        _reload();
+                      },
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -277,12 +284,16 @@ class _PersonScreenState extends State<_PersonScreen> {
         icon: const Icon(Icons.add_photo_alternate_outlined),
         label: const Text('Ajouter une photo'),
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-        children: [
-          if (_images.isEmpty) const Text('Aucune image. Ajoutez une photo ou attribuez des reconnaissances récentes.'),
-          ImageGrid(urls: [for (final i in _images) i.url], onTap: (i) => _image(_images[i])),
-        ],
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: [
+            if (_images.isEmpty)
+              const Text('Aucune image. Ajoutez une photo ou attribuez des reconnaissances récentes.'),
+            ImageGrid(urls: [for (final i in _images) i.url], onTap: (i) => _image(_images[i])),
+          ],
+        ),
       ),
     );
   }

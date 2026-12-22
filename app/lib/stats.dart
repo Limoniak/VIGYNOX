@@ -92,8 +92,8 @@ class _StatsScreenState extends State<StatsScreen> {
             child: SegmentedButton<int>(
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: 7, label: Text('7 jours')),
-                ButtonSegment(value: 30, label: Text('30 jours')),
+                ButtonSegment(value: 7, label: FitText('7 jours')),
+                ButtonSegment(value: 30, label: FitText('30 jours')),
               ],
               selected: {_days},
               onSelectionChanged: (s) => setState(() {
@@ -105,43 +105,46 @@ class _StatsScreenState extends State<StatsScreen> {
         ),
       ),
     ),
-    body: FutureBuilder(
-      future: _stats,
-      builder: (context, snap) {
-        if (snap.hasError) {
-          return ErrorView(
-            snap.error!,
-            server: widget.server,
-            onRetry: () => setState(() {
-              _stats = _load();
-            }),
-          );
-        }
-        final s = snap.data;
-        if (s == null || snap.connectionState != ConnectionState.done) {
-          return const Loading();
-        }
-        return RefreshIndicator(
-          onRefresh: () async {
-            setState(() => _stats = _load());
-            await _stats;
-          },
-          child: ListView(
-            // Tablette : colonne de lecture centrée plutôt que des barres sur toute la largeur.
-            padding: EdgeInsets.symmetric(
-              vertical: 16,
-              horizontal: math.max(16, (MediaQuery.sizeOf(context).width - 720) / 2),
+    body: SafeArea(
+      top: false,
+      child: FutureBuilder(
+        future: _stats,
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return ErrorView(
+              snap.error!,
+              server: widget.server,
+              onRetry: () => setState(() {
+                _stats = _load();
+              }),
+            );
+          }
+          final s = snap.data;
+          if (s == null || snap.connectionState != ConnectionState.done) {
+            return const Loading();
+          }
+          return RefreshIndicator(
+            onRefresh: () async {
+              setState(() => _stats = _load());
+              await _stats;
+            },
+            child: ListView(
+              // Tablette : colonne de lecture centrée plutôt que des barres sur toute la largeur.
+              padding: EdgeInsets.symmetric(
+                vertical: 16,
+                horizontal: math.max(16, (MediaQuery.sizeOf(context).width - 720) / 2),
+              ),
+              children: [
+                _totals(s),
+                _card('Par jour', _perDay(s)),
+                _card('Heures les plus actives', _heatmap(s)),
+                _card('Caméras', _ranking(s.cameras, camLabel)),
+                _card('Objets', _ranking(s.labels, (l) => labelName(label: l))),
+              ],
             ),
-            children: [
-              _totals(s),
-              _card('Par jour', _perDay(s)),
-              _card('Heures les plus actives', _heatmap(s)),
-              _card('Caméras', _ranking(s.cameras, camLabel)),
-              _card('Objets', _ranking(s.labels, (l) => labelName(label: l))),
-            ],
-          ),
-        );
-      },
+          );
+        },
+      ),
     ),
   );
 
@@ -166,7 +169,7 @@ class _StatsScreenState extends State<StatsScreen> {
       child: Column(
         children: [
           Text(value, style: text.headlineMedium?.copyWith(color: color)),
-          Text(label, style: text.bodySmall, textAlign: TextAlign.center),
+          FitText(label, style: text.bodySmall),
         ],
       ),
     );
@@ -174,7 +177,7 @@ class _StatsScreenState extends State<StatsScreen> {
       children: [
         tile('${s.alerts}', 'alertes', Colors.redAccent),
         tile('${s.detections}', 'détections', Colors.orange),
-        tile(decimal((s.alerts + s.detections) / s.days), 'par jour en moyenne', null),
+        tile(decimal((s.alerts + s.detections) / s.days), 'par jour', null),
       ],
     );
   }

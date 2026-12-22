@@ -168,11 +168,14 @@ class _WizardState extends State<ClassificationWizard> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text('Nouveau modèle · étape ${_step + 1}/3')),
-        body: switch (_step) {
-          0 => _definition(),
-          1 => _zones(),
-          _ => _examples(),
-        },
+        body: SafeArea(
+          top: false,
+          child: switch (_step) {
+            0 => _definition(),
+            1 => _zones(),
+            _ => _examples(),
+          },
+        ),
       ),
     );
   }
@@ -193,8 +196,8 @@ class _WizardState extends State<ClassificationWizard> {
         const SizedBox(height: 16),
         SegmentedButton<bool>(
           segments: const [
-            ButtonSegment(value: false, icon: Icon(Icons.crop), label: Text('État d\'une zone')),
-            ButtonSegment(value: true, icon: Icon(Icons.person_search), label: Text('Objet suivi')),
+            ButtonSegment(value: false, icon: Icon(Icons.crop), label: FitText('État d\'une zone')),
+            ButtonSegment(value: true, icon: Icon(Icons.person_search), label: FitText('Objet suivi')),
           ],
           selected: {_object},
           onSelectionChanged: (s) => setState(() => _object = s.first),
@@ -209,6 +212,7 @@ class _WizardState extends State<ClassificationWizard> {
         if (_object) ...[
           const SizedBox(height: 16),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _label,
             decoration: const InputDecoration(labelText: 'Objet'),
             items: [for (final l in labels) DropdownMenuItem(value: l, child: Text(l))],
@@ -217,8 +221,8 @@ class _WizardState extends State<ClassificationWizard> {
           const SizedBox(height: 16),
           SegmentedButton<bool>(
             segments: const [
-              ButtonSegment(value: false, label: Text('Sous-libellé')),
-              ButtonSegment(value: true, label: Text('Attribut')),
+              ButtonSegment(value: false, label: FitText('Sous-libellé')),
+              ButtonSegment(value: true, label: FitText('Attribut')),
             ],
             selected: {_attribute},
             onSelectionChanged: (s) => setState(() => _attribute = s.first),

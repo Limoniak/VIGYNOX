@@ -246,7 +246,7 @@ class _LiveScreenState extends State<LiveScreen> {
                       ),
                     if (_groups.isNotEmpty)
                       SizedBox(
-                        height: 48,
+                        height: rowHeight(context, 48),
                         child: ListView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -277,28 +277,14 @@ class _LiveScreenState extends State<LiveScreen> {
 
   /// Appui long sur une vignette : actions courantes sans ouvrir le direct.
   Future<void> _quickActions(ServerView server, CameraView camera, List<CameraView> all) async {
-    final choice = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(camera.label, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            for (final (i, icon, label) in [
-              (0, Icons.tune, 'Réglages caméra'),
-              (1, Icons.history, 'Enregistrements'),
-              (2, Icons.download_outlined, 'Enregistrer une capture'),
-              (3, Icons.notifications_paused_outlined, 'Silence des alertes 1 h'),
-              (4, Icons.visibility_off_outlined, 'Masquer de la grille'),
-              (5, Icons.swap_vert, 'Organiser la grille'),
-            ])
-              ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(context, i)),
-          ],
-        ),
-      ),
-    );
+    final choice = await pickAction(context, camera.label, const [
+      (0, Icons.tune, 'Réglages caméra'),
+      (1, Icons.history, 'Enregistrements'),
+      (2, Icons.download_outlined, 'Enregistrer une capture'),
+      (3, Icons.notifications_paused_outlined, 'Silence des alertes 1 h'),
+      (4, Icons.visibility_off_outlined, 'Masquer de la grille'),
+      (5, Icons.swap_vert, 'Organiser la grille'),
+    ]);
     if (!mounted || choice == null) return;
     switch (choice) {
       case 0:
@@ -795,7 +781,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     final today = DateTime(now.year, now.month, now.day);
     final shown = recorded == null || recorded.isEmpty ? null : {...recorded, today};
     final initial = _day ?? today;
-    final day = await showDatePicker(
+    final day = await pickDate(
       context: context,
       initialDate: shown == null || shown.contains(initial) ? initial : today,
       firstDate: shown?.reduce((a, b) => a.isBefore(b) ? a : b) ?? now.subtract(const Duration(days: 365)),
@@ -1395,24 +1381,11 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   /// Clip rapide : export Frigate des dernières minutes du direct, sans passer par les enregistrements.
   Future<void> _quickClip() async {
-    final minutes = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Garder les dernières minutes', style: Theme.of(context).textTheme.titleMedium),
-            for (final m in const [1, 5, 15])
-              ListTile(
-                leading: const Icon(Icons.movie_creation_outlined),
-                title: Text(m == 1 ? 'La dernière minute' : 'Les $m dernières minutes'),
-                onTap: () => Navigator.pop(context, m),
-              ),
-          ],
-        ),
-      ),
-    );
+    final minutes = await pickAction(context, 'Garder les dernières minutes', const [
+      (1, Icons.movie_creation_outlined, 'La dernière minute'),
+      (5, Icons.movie_creation_outlined, 'Les 5 dernières minutes'),
+      (15, Icons.movie_creation_outlined, 'Les 15 dernières minutes'),
+    ]);
     if (minutes == null || !mounted) return;
     final now = DateTime.now().millisecondsSinceEpoch / 1000;
     await exportRange(context, widget.server, widget.camera.name, now - minutes * 60, now);
@@ -1593,7 +1566,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         Positioned.fill(child: player),
         Positioned(
           left: 12,
-          top: _fullscreen ? kToolbarHeight + 8 : 12,
+          top: _fullscreen ? MediaQuery.viewPaddingOf(context).top + kToolbarHeight + 8 : 12,
           child: Visibility(visible: _bars || _recording != null, child: _stamp()),
         ),
         if (ptz)
@@ -1811,43 +1784,50 @@ class _ArrangeCamerasState extends State<ArrangeCameras> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Organiser la grille'),
-        actions: [
-          TextButton(
-            onPressed: () => setState(() {
-              _names = widget.cameras.map((c) => c.name).toList();
-              _hidden.clear();
-              savePref(_orderKey, null);
-              savePref(_hiddenKey, null);
-            }),
-            child: const Text('Ordre de Frigate'),
-          ),
-        ],
-      ),
-      body: ReorderableListView(
-        header: const Padding(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Text('Glissez une caméra pour la déplacer. Décochez-la pour la masquer de la grille.'),
-        ),
-        onReorderItem: (from, to) => setState(() {
-          _names.insert(to, _names.removeAt(from));
-          _save();
-        }),
-        children: [
-          for (final n in _names)
-            CheckboxListTile(
-              key: ValueKey(n),
-              value: !_hidden.contains(n),
-              title: Text(camLabel(n)),
-              secondary: const Icon(Icons.drag_handle),
-              controlAffinity: ListTileControlAffinity.leading,
-              onChanged: (v) => setState(() {
-                v == true ? _hidden.remove(n) : _hidden.add(n);
-                _save();
-              }),
+      appBar: AppBar(title: const Text('Organiser la grille')),
+      body: SafeArea(
+        top: false,
+        child: ReorderableListView(
+          header: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Glissez une caméra pour la déplacer. Décochez-la pour la masquer de la grille.'),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => setState(() {
+                      _names = widget.cameras.map((c) => c.name).toList();
+                      _hidden.clear();
+                      savePref(_orderKey, null);
+                      savePref(_hiddenKey, null);
+                    }),
+                    child: const Text('Ordre de Frigate'),
+                  ),
+                ),
+              ],
             ),
-        ],
+          ),
+          onReorderItem: (from, to) => setState(() {
+            _names.insert(to, _names.removeAt(from));
+            _save();
+          }),
+          children: [
+            for (final n in _names)
+              CheckboxListTile(
+                key: ValueKey(n),
+                value: !_hidden.contains(n),
+                title: Text(camLabel(n)),
+                secondary: const Icon(Icons.drag_handle),
+                controlAffinity: ListTileControlAffinity.leading,
+                onChanged: (v) => setState(() {
+                  v == true ? _hidden.remove(n) : _hidden.add(n);
+                  _save();
+                }),
+              ),
+          ],
+        ),
       ),
     );
   }

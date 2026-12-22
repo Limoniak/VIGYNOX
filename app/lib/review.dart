@@ -295,7 +295,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 bottom: server == null
                     ? null
                     : PreferredSize(
-                        preferredSize: const Size.fromHeight(104),
+                        preferredSize: Size.fromHeight(rowHeight(context, 48) + rowHeight(context, 56)),
                         child: Column(
                           children: [
                             Padding(
@@ -305,8 +305,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
                                 child: SegmentedButton<SeverityDto>(
                                   showSelectedIcon: false,
                                   segments: const [
-                                    ButtonSegment(value: SeverityDto.alert, label: Text('Alertes')),
-                                    ButtonSegment(value: SeverityDto.detection, label: Text('Détections')),
+                                    ButtonSegment(value: SeverityDto.alert, label: FitText('Alertes')),
+                                    ButtonSegment(value: SeverityDto.detection, label: FitText('Détections')),
                                   ],
                                   selected: {_severity},
                                   onSelectionChanged: (s) {
@@ -316,7 +316,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                                 ),
                               ),
                             ),
-                            SizedBox(height: 56, child: _filters()),
+                            SizedBox(height: rowHeight(context, 56), child: _filters()),
                           ],
                         ),
                       ),
@@ -371,7 +371,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await pickDate(
       context: context,
       initialDate: _day ?? now,
       firstDate: DateTime(now.year - 2),
@@ -766,7 +766,12 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
     final start = localTime(r.startTime);
     final fullscreen = videoFullscreen(context);
     final landscape = MediaQuery.orientationOf(context) == Orientation.landscape;
-    final player = VodPlayer(key: _playerKey, url: _url, startTime: widget.review.startTime - clipPadding);
+    final player = VodPlayer(
+      key: _playerKey,
+      url: _url,
+      startTime: widget.review.startTime - clipPadding,
+      back: fullscreen && !isTv, // la télécommande a sa touche retour
+    );
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: fullscreen
@@ -778,34 +783,38 @@ class _ClipPlayerScreenState extends State<ClipPlayerScreen> {
               title: Text(r.title ?? r.camera),
               actions: _actions(),
               bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(20),
+                preferredSize: Size.fromHeight(rowHeight(context, 20)),
                 child: Text(
                   '${camLabel(r.camera)} · ${dayLabel(start, DateTime.now())} ${hourMinute(start)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white70),
                 ),
               ),
             ),
-      body: SafeArea(
-        child: fullscreen
-            ? player // téléphone en paysage : la vidéo seule, en grand
-            : landscape
-            ? Row(
-                children: [
-                  Expanded(child: player),
-                  SizedBox(
-                    width: 360,
-                    child: _Details(server: widget.server, review: r, events: _events),
-                  ),
-                ],
-              )
-            : Column(
-                children: [
-                  SizedBox(height: MediaQuery.sizeOf(context).width * 9 / 16, child: player),
-                  Expanded(
-                    child: _Details(server: widget.server, review: r, events: _events),
-                  ),
-                ],
-              ),
+      body: HideSystemBars(
+        child: SafeArea(
+          child: fullscreen
+              ? player // téléphone en paysage : la vidéo seule, en grand
+              : landscape
+              ? Row(
+                  children: [
+                    Expanded(child: player),
+                    SizedBox(
+                      width: 360,
+                      child: _Details(server: widget.server, review: r, events: _events),
+                    ),
+                  ],
+                )
+              : Column(
+                  children: [
+                    SizedBox(height: MediaQuery.sizeOf(context).width * 9 / 16, child: player),
+                    Expanded(
+                      child: _Details(server: widget.server, review: r, events: _events),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }

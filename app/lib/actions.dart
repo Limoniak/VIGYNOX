@@ -5,6 +5,7 @@ import 'tv.dart';
 import 'servers.dart' show describeError, platform;
 import 'src/rust/api/control.dart';
 import 'src/rust/api/core.dart';
+import 'ui.dart';
 
 /// Demande confirmation avant une action qui modifie Frigate.
 Future<bool> confirmAction(BuildContext context, String title, String body, {String action = 'Confirmer'}) async {
@@ -248,28 +249,50 @@ class ImageGrid extends StatelessWidget {
   }
 }
 
-/// Feuille d'actions sous une image agrandie. Renvoie la valeur choisie.
-Future<T?> imageActions<T>(BuildContext context, String imageUrl, String title, List<(T, IconData, String)> items) {
-  return showModalBottomSheet<T>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
+/// Feuille d'actions, qui défile quand la place manque. Renvoie la valeur choisie.
+Future<T?> pickAction<T>(
+  BuildContext context,
+  String title,
+  List<(T, IconData, String)> items, {
+  String? subtitle,
+  Widget? header,
+}) => showModalBottomSheet<T>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  useSafeArea: true,
+  builder: (context) => SafeArea(
+    child: SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 280),
-            child: Image.network(imageUrl, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox()),
-          ),
+          ?header,
           Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
           ),
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(subtitle, textAlign: TextAlign.center),
+            ),
           for (final (value, icon, label) in items)
             ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(context, value)),
         ],
       ),
     ),
-  );
-}
+  ),
+);
+
+/// Les mêmes actions sous une image agrandie.
+Future<T?> imageActions<T>(BuildContext context, String imageUrl, String title, List<(T, IconData, String)> items) =>
+    pickAction(
+      context,
+      title,
+      items,
+      header: Container(
+        constraints: BoxConstraints(maxHeight: imageMaxHeight(context)),
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Image.network(imageUrl, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox()),
+      ),
+    );
