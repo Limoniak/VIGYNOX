@@ -35,7 +35,7 @@ jobs:
       # Java 21 : le lint d'Android appelle List.removeLast(), absent de Java 17.
       - if: steps.key.outputs.ok
         uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
+        with: { distribution: temurin, java-version: 21, cache: gradle }
       - if: steps.key.outputs.ok
         uses: subosito/flutter-action@v2
         with: { flutter-version: 3.50.3, channel: stable, cache: true }
@@ -52,9 +52,16 @@ jobs:
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > app/android/key.properties
       # Numéro de build croissant : Android n'installe une mise à jour que si versionCode augmente.
       - if: steps.key.outputs.ok
-        run: >-
-          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
-          --build-name=0.1.${{ github.run_number }} --build-number=${{ github.run_number }}
+        # Maven Central limite les machines partagées de GitHub (429) : attendre et reprendre, seulement dans ce cas.
+        run: |
+          for wait in 60 120 240 480 0; do
+            flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 \
+              --build-name=0.1.${{ github.run_number }} --build-number=${{ github.run_number }} 2>&1 | tee build.log && exit 0
+            grep -q "status code 429" build.log && [ "$wait" -gt 0 ] || exit 1
+            echo "::warning::Maven Central refuse (429), nouvel essai dans $wait s"
+            sleep "$wait"
+          done
+        shell: bash
         working-directory: app
       - name: Release
         if: steps.key.outputs.ok
