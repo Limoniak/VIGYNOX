@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.content.res.ColorStateList
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
@@ -27,6 +26,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.Button
@@ -44,6 +44,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Réglages de la fenêtre d'alerte, écrits par l'app (préférence `popup`, voir tv_popup.dart). */
 data class PopupPrefs(
@@ -68,6 +70,16 @@ data class PopupPrefs(
     fun accepts(server: Long, camera: String) = on && (cams == null || "$server/$camera" in cams)
 
     companion object {
+        /**
+         * Largeur et hauteur de l'image dans la fenêtre : la forme de l'image, donc sans bande noire (Reolink Duo, sonnette),
+         * et la même surface qu'en 16/9 pour la largeur choisie [width], dans la limite de la place disponible.
+         */
+        fun frame(ratio: Float, width: Int, maxWidth: Int, maxHeight: Int): Pair<Int, Int> {
+            val wanted = width * sqrt(ratio * 9 / 16)
+            val w = minOf(wanted, maxWidth.toFloat(), maxHeight * ratio)
+            return w.roundToInt() to (w / ratio).roundToInt()
+        }
+
         /** [urgent] : les réglages propres aux alertes urgentes (`urgent`), s'il y en a, remplacent les autres. */
         fun parse(json: String?, urgent: Boolean = false): PopupPrefs {
             val d = PopupPrefs()
@@ -157,21 +169,18 @@ object TvPopup {
         // Pas « width » : dans un « View.apply », ce serait la largeur de la vue, soit 0.
         private val popupWidth = ctx.resources.displayMetrics.widthPixels * prefs.size / 100
         private val media = prefs.media != "none"
-        private val photo = ImageView(ctx).apply { setImageBitmap(thumb) }
+        private val photo = ImageView(ctx)
         // Sous l'image, jamais masquée : Android ne donne pas de surface à une TextureView invisible.
         private val video = TextureView(ctx)
         private var player: ExoPlayer? = null
         @Volatile private var closed = false
         private val timeout = Runnable(::close)
         private val row = LinearLayout(ctx).apply {
-            // Fenêtre étroite : les boutons s'empilent.
-            orientation = if (popupWidth < dp(320)) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            buttons.forEach { (label, run) ->
-                val share = if (orientation == LinearLayout.VERTICAL) LinearLayout.LayoutParams(-1, dp(40)) else LinearLayout.LayoutParams(-2, dp(40), 1f)
-                addView(button(label, run), share)
-            }
+            buttons.forEach { (label, run) -> addView(button(label, run)) }
         }
+        private val caption = caption(title, body)
+        private val picture = FrameLayout(ctx)
         private val root = object : LinearLayout(ctx) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 postClose() // on s'en sert : elle ne se ferme pas entre-temps
@@ -188,17 +197,43 @@ object TvPopup {
             }
             clipToOutline = true
             alpha = prefs.opacity / 100f
-            addView(FrameLayout(ctx).apply {
-                if (media) {
-                    // En plein écran, la rangée de boutons garde sa place.
-                    val height = minOf(popupWidth * 9 / 16, ctx.resources.displayMetrics.heightPixels - if (prefs.remote) dp(52) else 0)
-                    val fill = FrameLayout.LayoutParams(popupWidth, height)
-                    addView(video, fill)
-                    addView(photo, fill)
-                }
-                if (prefs.text || !media) addView(caption(title, body), FrameLayout.LayoutParams(popupWidth, -2, Gravity.BOTTOM))
-            })
-            if (prefs.remote) addView(row, LinearLayout.LayoutParams(popupWidth, -2))
+            if (media) {
+                picture.addView(video)
+                picture.addView(photo)
+                addView(picture)
+            }
+            if (prefs.remote) addView(row)
+        }
+
+        private var shape = 0f
+
+        /** Donne à la fenêtre la forme de l'image, [ratio] : largeur sur hauteur. */
+        private fun shape(ratio: Float) {
+            if (ratio == shape) return
+            shape = ratio
+            val screen = ctx.resources.displayMetrics
+            // Image très large, donc basse : le texte passe dessous au lieu d'en couvrir la moitié.
+            val under = ratio > 2
+            val rest = (if (prefs.remote) dp(52) else 0) + (if (under && prefs.text) dp(90) else 0)
+            val margin = if (prefs.size > 90) 0 else dp(56)
+            val (w, h) = if (media) PopupPrefs.frame(ratio, popupWidth, screen.widthPixels - margin, screen.heightPixels - margin - rest) else popupWidth to 0
+            if (media) picture.layoutParams = LinearLayout.LayoutParams(w, h)
+            if (prefs.text || !media) {
+                (caption.parent as? ViewGroup)?.removeView(caption)
+                if (media && !under) picture.addView(caption, FrameLayout.LayoutParams(w, -2, Gravity.BOTTOM))
+                else root.addView(caption, if (media) 1 else 0, LinearLayout.LayoutParams(w, -2))
+            }
+            // Fenêtre étroite : les boutons s'empilent.
+            val stacked = w < dp(320)
+            row.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            for (i in 0 until row.childCount) row.getChildAt(i).layoutParams =
+                if (stacked) LinearLayout.LayoutParams(-1, dp(40)) else LinearLayout.LayoutParams(-2, dp(40), 1f)
+            if (prefs.remote) row.layoutParams = LinearLayout.LayoutParams(w, -2)
+        }
+
+        private fun show(image: Bitmap) {
+            photo.setImageBitmap(image)
+            shape(image.width.toFloat() / image.height)
         }
 
         /** Blanc quand la télécommande est dessus. */
@@ -261,6 +296,7 @@ object TvPopup {
                 y = if (prefs.pos[0] == 'c') 0 else margin
                 windowAnimations = android.R.style.Animation_Toast
             }
+            if (thumb != null) show(thumb) else shape(16f / 9)
             wm.addView(root, params)
             if (prefs.remote) row.getChildAt(0).requestFocus()
             if (prefs.sound) beep()
@@ -285,7 +321,7 @@ object TvPopup {
             do {
                 if (photo.visibility == View.VISIBLE) {
                     val image = runCatching { fetch(urls.getString("image")) }.getOrNull()
-                    if (image != null) main.post { if (!closed) photo.setImageBitmap(image) }
+                    if (image != null) main.post { if (!closed && photo.visibility == View.VISIBLE) show(image) }
                 }
                 Thread.sleep(PHOTO_MS)
             } while (prefs.media == "live" && !closed)
@@ -306,8 +342,11 @@ object TvPopup {
                 trackSelectionParameters = trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
                 setVideoTextureView(video)
                 addListener(object : Player.Listener {
-                    override fun onVideoSizeChanged(size: VideoSize) = fit(size)
-                    override fun onRenderedFirstFrame() { photo.visibility = View.INVISIBLE }
+                    override fun onVideoSizeChanged(size: VideoSize) { if (photo.visibility != View.VISIBLE) fit(size) }
+                    override fun onRenderedFirstFrame() {
+                        photo.visibility = View.INVISIBLE
+                        player?.let { fit(it.videoSize) }
+                    }
                     override fun onPlayerError(error: PlaybackException) {
                         Log.w("frigate", "direct de la fenêtre : ${error.errorCodeName}")
                         photo.visibility = View.VISIBLE // les images prennent la suite
@@ -319,13 +358,10 @@ object TvPopup {
             }
         }
 
-        /** Vidéo entière, sans déformation : une TextureView l'étirerait. */
+        /** Une TextureView étire la vidéo à sa taille : la fenêtre en prend la forme. */
         private fun fit(size: VideoSize) {
             if (size.width == 0 || size.height == 0) return
-            val ratio = size.width * size.pixelWidthHeightRatio / size.height * 9 / 16
-            val m = Matrix()
-            m.setScale(minOf(1f, ratio), minOf(1f, 1 / ratio), video.width / 2f, video.height / 2f)
-            video.setTransform(m)
+            shape(size.width * size.pixelWidthHeightRatio / size.height)
         }
 
         fun close() {

@@ -9,7 +9,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -96,12 +97,19 @@ class Notifier(private val ctx: Context) {
             if (Build.VERSION.SDK_INT >= 31) 1.6f
             else (ctx.resources.configuration.screenWidthDp.coerceAtMost(552) - 48) / 136f
 
-        /** Android rogne le haut et le bas d'une image trop haute, donc la tête d'une personne : bandes sur les côtés. */
+        /** Android rogne le haut et le bas d'une image trop haute, donc la tête d'une personne : côtés remplis par l'image, floue. */
         fun widened(image: Bitmap, ratio: Float): Bitmap {
             val width = (image.height * ratio).toInt()
             if (image.width >= width) return image
             return Bitmap.createBitmap(width, image.height, Bitmap.Config.ARGB_8888).also {
-                Canvas(it).apply { drawColor(Color.BLACK) }.drawBitmap(image, (width - image.width) / 2f, 0f, null)
+                val canvas = Canvas(it)
+                // Réduite à quelques points puis agrandie : un flou sans calcul. Rognée au centre pour remplir la largeur.
+                val part = (image.width / ratio).toInt().coerceIn(1, image.height)
+                val top = (image.height - part) / 2
+                val tiny = Bitmap.createScaledBitmap(Bitmap.createBitmap(image, 0, top, image.width, part), 16, 9, true)
+                canvas.drawBitmap(tiny, null, Rect(0, 0, width, image.height), Paint(Paint.FILTER_BITMAP_FLAG))
+                canvas.drawColor(0x66000000) // l'image nette doit ressortir
+                canvas.drawBitmap(image, (width - image.width) / 2f, 0f, null)
             }
         }
 

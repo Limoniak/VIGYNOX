@@ -74,6 +74,8 @@ deux alertes, personnes reconnues ignorées, modes Maison / Absent / Nuit, style
 **Image de l'alerte**, au choix pour chaque règle : autour de l'action (cadrage de Frigate, par défaut), zoom sur l'objet détecté,
 image entière, image entière avec l'objet encadré, ou aucune. S'il y a plusieurs objets, celui que la règle surveille passe d'abord.
 Même image sur la montre et dans la fenêtre d'alerte TV. Image de l'objet indisponible : celle de l'alerte la remplace.
+Caméra très large (Reolink Duo) ou image haute : pas de bande noire. La fenêtre TV prend la forme de l'image, et la
+notification remplit les côtés restants avec l'image floutée.
 
 **Montre Wear OS** (Règles de notification › Montre) : Android y recopie les alertes et leur image, sans app à installer sur la
 montre. Au choix : toutes les alertes, les urgentes seulement ou aucune, et des boutons différents de ceux du téléphone.
