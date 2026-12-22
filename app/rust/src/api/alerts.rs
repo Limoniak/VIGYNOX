@@ -9,15 +9,30 @@ use frigate_core::notify::{self, NotificationRequest};
 use frigate_core::{query_string, realtime::now_ts, Error};
 use serde_json::{json, Value};
 
-/// Mode en cours : 0 maison, 1 absent, 2 nuit.
+fn local_time() -> chrono::NaiveTime {
+    chrono::Local::now().time()
+}
+
+/// Mode en cours, heures de nuit comprises : 0 maison, 1 absent, 2 nuit.
 pub async fn alert_mode() -> Result<u8, CoreError> {
     let core = core()?;
-    run(async move { core.store.mode().await }).await
+    run(async move { core.store.mode(local_time()).await }).await
 }
 
 pub async fn set_alert_mode(mode: u8) -> Result<(), CoreError> {
     let core = core()?;
-    run(async move { core.store.set_setting("mode", &mode.min(2).to_string()).await }).await
+    run(async move { core.store.set_mode(mode, local_time()).await }).await
+}
+
+/// Heures (`HH:MM`) où « maison » devient « nuit » tout seul ; absent : à la main.
+pub async fn night_hours() -> Result<Option<(String, String)>, CoreError> {
+    let core = core()?;
+    run(async move { core.store.night_hours().await }).await
+}
+
+pub async fn set_night_hours(hours: Option<(String, String)>) -> Result<(), CoreError> {
+    let core = core()?;
+    run(async move { core.store.set_night_hours(hours).await }).await
 }
 
 /// Texte attendu par `Notifier.kt` ; l'image voyage à part.

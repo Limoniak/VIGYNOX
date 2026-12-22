@@ -123,6 +123,32 @@ async fn sso_redirect_is_detected_and_never_followed() {
     assert!(matches!(conn.probe().await, Err(Error::AuthRequired)));
 }
 
+#[tokio::test]
+async fn night_hours_turn_home_into_night_only() {
+    let (store, _dir) = store().await;
+    let at = |h| chrono::NaiveTime::from_hms_opt(h, 0, 0).unwrap();
+    let hours = |a: &str, b: &str| Some((a.to_owned(), b.to_owned()));
+    assert_eq!(store.mode(at(23)).await.unwrap(), 0, "coupé au départ");
+    store.set_mode(2, at(12)).await.unwrap();
+    assert_eq!(store.mode(at(12)).await.unwrap(), 2, "à la main, sans horaire");
+
+    store.set_night_hours(hours("22:30", "07:00")).await.unwrap();
+    assert_eq!(store.mode(at(12)).await.unwrap(), 0, "l'horaire prend le relais");
+    for (h, mode) in [(22, 0), (23, 2), (6, 2), (7, 0)] {
+        assert_eq!(store.mode(at(h)).await.unwrap(), mode, "{h} h");
+    }
+    store.set_mode(1, at(23)).await.unwrap();
+    assert_eq!(store.mode(at(23)).await.unwrap(), 1, "absent n'est pas touché");
+    store.set_mode(2, at(23)).await.unwrap();
+    assert_eq!((store.mode(at(23)).await.unwrap(), store.mode(at(8)).await.unwrap()), (2, 0), "revient le matin");
+
+    assert!(store.set_night_hours(hours("22:00", "22:00")).await.is_err());
+    assert!(store.set_night_hours(hours("25:00", "07:00")).await.is_err());
+    assert_eq!(store.night_hours().await.unwrap(), hours("22:30", "07:00"), "refus : horaire gardé");
+    store.set_night_hours(None).await.unwrap();
+    assert_eq!((store.night_hours().await.unwrap(), store.mode(at(23)).await.unwrap()), (None, 0));
+}
+
 async fn store() -> (Store, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     (Store::open(&dir.path().join("t.db")).await.unwrap(), dir)

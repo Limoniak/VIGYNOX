@@ -35,6 +35,43 @@ String modesLabel(int mask) => [
     if (mask & (1 << i) != 0) m.$1,
 ].join(' et ');
 
+TimeOfDay? parseHour(String? hhmm) {
+  final p = hhmm?.split(':');
+  return p == null ? null : TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1]));
+}
+
+String formatHour(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// « De 22:00 » et « À 07:00 », chacun ouvrant le choix de l'heure.
+class HourRange extends StatelessWidget {
+  const HourRange({super.key, required this.from, required this.to, required this.onChanged});
+  final TimeOfDay from, to;
+  final void Function(TimeOfDay from, TimeOfDay to) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(String label, TimeOfDay time, void Function(TimeOfDay) set) => Expanded(
+      child: OutlinedButton(
+        onPressed: () async {
+          final t = await showTimePicker(context: context, initialTime: time);
+          if (t != null && context.mounted) set(t);
+        },
+        child: Text('$label ${formatHour(time)}'),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Row(
+        children: [
+          button('De', from, (t) => onChanged(t, to)),
+          const SizedBox(width: 12),
+          button('À', to, (t) => onChanged(from, t)),
+        ],
+      ),
+    );
+  }
+}
+
 /// Résumé d'une règle en une ligne, pour la liste.
 String ruleSummary(RuleDto r, Map<PlatformInt64, String> serverNames) {
   final parts = <String>[
@@ -399,8 +436,8 @@ class _RuleFormState extends State<RuleForm> {
   late RuleSeverityDto _severity = widget.rule?.severity ?? RuleSeverityDto.alert;
   late double _minScore = widget.rule?.minScore ?? 0;
   late int _days = widget.rule?.daysMask ?? _allDays;
-  late TimeOfDay? _quietFrom = _parse(widget.rule?.quietFrom);
-  late TimeOfDay? _quietTo = _parse(widget.rule?.quietTo);
+  late TimeOfDay? _quietFrom = parseHour(widget.rule?.quietFrom);
+  late TimeOfDay? _quietTo = parseHour(widget.rule?.quietTo);
   late RuleStyleDto _style = widget.rule?.style ?? RuleStyleDto.normal;
   late bool _image = widget.rule?.showImage ?? true;
   late int _cooldown = widget.rule?.cooldownMin ?? 0;
@@ -410,13 +447,6 @@ class _RuleFormState extends State<RuleForm> {
   // Caméras de chaque serveur : choix proposés pour caméra, objets et zones.
   Map<PlatformInt64, List<CameraView>> _cameras = {};
   bool _busy = false;
-
-  static TimeOfDay? _parse(String? hhmm) {
-    final p = hhmm?.split(':');
-    return p == null ? null : TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1]));
-  }
-
-  static String _fmt(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   @override
   void initState() {
@@ -463,8 +493,8 @@ class _RuleFormState extends State<RuleForm> {
           zones: _zones.isEmpty ? null : (_zones.toList()..sort()),
           severity: _severity,
           minScore: _minScore,
-          quietFrom: _quietFrom == null ? null : _fmt(_quietFrom!),
-          quietTo: _quietTo == null ? null : _fmt(_quietTo!),
+          quietFrom: _quietFrom == null ? null : formatHour(_quietFrom!),
+          quietTo: _quietTo == null ? null : formatHour(_quietTo!),
           daysMask: _days,
           enabled: widget.rule?.enabled ?? true,
           name: _name.text,
@@ -495,8 +525,6 @@ class _RuleFormState extends State<RuleForm> {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  Future<TimeOfDay?> _pick(TimeOfDay initial) => showTimePicker(context: context, initialTime: initial);
 
   @override
   Widget build(BuildContext context) {
@@ -728,31 +756,13 @@ class _RuleFormState extends State<RuleForm> {
                 }),
               ),
               if (_quietFrom != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () async {
-                            final t = await _pick(_quietFrom!);
-                            if (t != null) setState(() => _quietFrom = t);
-                          },
-                          child: Text('De ${_fmt(_quietFrom!)}'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () async {
-                            final t = await _pick(_quietTo!);
-                            if (t != null) setState(() => _quietTo = t);
-                          },
-                          child: Text('À ${_fmt(_quietTo!)}'),
-                        ),
-                      ),
-                    ],
-                  ),
+                HourRange(
+                  from: _quietFrom!,
+                  to: _quietTo!,
+                  onChanged: (from, to) => setState(() {
+                    _quietFrom = from;
+                    _quietTo = to;
+                  }),
                 ),
             ],
           ),

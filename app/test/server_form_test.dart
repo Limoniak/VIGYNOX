@@ -18,6 +18,7 @@ class _Core implements RustLibApi {
     if (name.contains('UntrustedFingerprint')) return Future<String?>.value();
     if (name.contains('WatchStatuses')) return <WatchStatusView>[];
     if (name.contains('ListSilences')) return Future.value(<SilenceView>[]);
+    if (name.contains('NightHours')) return Future<(String, String)?>.value();
     if (name.contains('AlertMode')) return Future.value(0);
     return super.noSuchMethod(i);
   }

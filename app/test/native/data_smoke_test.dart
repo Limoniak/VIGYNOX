@@ -15,6 +15,7 @@ import 'package:frigate_mobile/live.dart' show WallScreen;
 import 'package:frigate_mobile/main.dart';
 import 'package:frigate_mobile/servers.dart' show uiPrefs;
 import 'package:frigate_mobile/rules.dart';
+import 'package:frigate_mobile/settings.dart';
 import 'package:frigate_mobile/timeline.dart';
 import 'package:frigate_mobile/tv_popup.dart';
 import 'package:frigate_mobile/src/rust/api/alerts.dart';
@@ -1017,6 +1018,40 @@ void main() {
     await settle(tester);
     await tester.tap(find.byType(Switch).first);
     await settle(tester);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('Mode : nuit automatique, réglée et expliquée', (tester) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => tester.runAsync(() => setNightHours(hours: null)));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('frigate/platform'),
+      (call) async => call.method == 'watching' ? true : null,
+    );
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await settle(tester);
+    expect(find.textContaining('Seules les règles prévues pour ce mode'), findsOneWidget);
+    await tester.tap(find.text('Nuit automatique'));
+    await settle(tester);
+    expect(find.text('De 22:00'), findsOneWidget);
+    expect(await tester.runAsync(nightHours), ('22:00', '07:00'));
+
+    // Heures autour de maintenant : le mode affiché passe à Nuit, et Maison explique pourquoi il y reste.
+    String hour(int offset) => '${((DateTime.now().hour + offset) % 24).toString().padLeft(2, '0')}:00';
+    await tester.runAsync(() => setNightHours(hours: (hour(-1), hour(2))));
+    await tester.pump(const Duration(seconds: 3)); // relecture périodique
+    await settle(tester);
+    expect(tester.widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>)).selected, {2});
+    await tester.tap(find.text('Maison').last);
+    await settle(tester);
+    expect(find.textContaining('Nuit automatique jusqu\'à ${hour(2)}'), findsOneWidget);
+    await tester.tap(find.text('Absent'));
+    await settle(tester);
+    expect(await tester.runAsync(alertMode), 1, reason: 'absent n\'est pas touché');
+    await tester.runAsync(() => setAlertMode(mode: 0));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

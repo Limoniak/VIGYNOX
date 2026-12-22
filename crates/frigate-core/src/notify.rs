@@ -155,12 +155,17 @@ impl Rule {
     }
 
     fn in_quiet_hours(&self, t: NaiveTime) -> bool {
-        let parse = |s: &Option<String>| s.as_deref().and_then(|v| NaiveTime::parse_from_str(v, "%H:%M").ok());
-        match (parse(&self.quiet_from), parse(&self.quiet_to)) {
-            (Some(from), Some(to)) if from < to => t >= from && t < to,
-            (Some(from), Some(to)) if from > to => t >= from || t < to, // passe minuit
-            _ => false,
-        }
+        in_hours(self.quiet_from.as_deref(), self.quiet_to.as_deref(), t)
+    }
+}
+
+/// `t` est-elle dans la plage `HH:MM` à `HH:MM` ? Elle peut passer minuit ; vide ou illisible : non.
+pub(crate) fn in_hours(from: Option<&str>, to: Option<&str>, t: NaiveTime) -> bool {
+    let parse = |s: Option<&str>| s.and_then(|v| NaiveTime::parse_from_str(v, "%H:%M").ok());
+    match (parse(from), parse(to)) {
+        (Some(from), Some(to)) if from < to => t >= from && t < to,
+        (Some(from), Some(to)) if from > to => t >= from || t < to,
+        _ => false,
     }
 }
 
@@ -227,7 +232,7 @@ pub async fn handle(
     // soumises aux heures silencieuses. L'heure actuelle compte aussi, pour ne pas sonner la nuit.
     let elapsed = (now_ts - review.start_time).max(0.0);
     let started = now_local - chrono::Duration::milliseconds((elapsed * 1000.0) as i64);
-    let mode = 1 << store.mode().await?;
+    let mode = 1 << store.mode(now_local.time()).await?;
     let last = store.last_notified(sid, &review.camera).await?;
     let candidates: Vec<_> = store
         .rules_for(sid)
@@ -342,7 +347,7 @@ pub async fn simulate(
         "id": "essai", "camera": camera, "start_time": now_ts, "severity": "alert", "thumb_path": "",
         "data": { "objects": [label] }
     }))?;
-    let mode = 1 << store.mode().await?;
+    let mode = 1 << store.mode(now_local.time()).await?;
     let rules = store.rules_for(conn.id).await?;
     // Une zone ne se simule pas : une règle de zone compte comme acceptée.
     let accepted: Vec<_> =

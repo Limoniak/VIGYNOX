@@ -216,6 +216,7 @@ class _WatchState extends State<_Watch> {
   List<WatchStatusView> _statuses = [];
   List<SilenceView> _silences = [];
   int _mode = 0;
+  (String, String)? _night; // heures où « Maison » devient « Nuit »
   // L'état vient du service (même processus) : relu toutes les 3 s tant que l'écran est ouvert.
   late final Timer _poll = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
 
@@ -244,6 +245,7 @@ class _WatchState extends State<_Watch> {
       setState(() => _statuses = watchStatuses());
     } catch (_) {} // core pas encore prêt
     alertMode().then((m) => mounted && m != _mode ? setState(() => _mode = m) : null, onError: (_) {});
+    nightHours().then((n) => mounted && n != _night ? setState(() => _night = n) : null, onError: (_) {});
     listSilences().then((s) => mounted ? setState(() => _silences = s) : null, onError: (_) {});
   }
 
@@ -251,6 +253,20 @@ class _WatchState extends State<_Watch> {
     setState(() => _mode = mode);
     try {
       await setAlertMode(mode: mode);
+      final now = await alertMode();
+      if (!mounted) return;
+      setState(() => _mode = now);
+      if (now != mode) say(context, 'Nuit automatique jusqu\'à ${_night?.$2}. Coupez-la pour rester en Maison.');
+    } catch (e) {
+      if (mounted) say(context, describeError(e));
+    }
+  }
+
+  Future<void> _setNight((String, String)? hours) async {
+    try {
+      await setNightHours(hours: hours);
+      if (mounted) setState(() => _night = hours);
+      _refresh();
     } catch (e) {
       if (mounted) say(context, describeError(e));
     }
@@ -316,20 +332,38 @@ class _WatchState extends State<_Watch> {
               child: const Text('Annuler'),
             ),
           ),
-        if (_on == true)
+        if (_on == true) ...[
           ListTile(
             leading: const Icon(Icons.shield_outlined),
             title: const Text('Mode'),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: [for (final (i, m) in alertModes.indexed) ButtonSegment(value: i, label: Text(m.$1))],
-                selected: {_mode},
-                onSelectionChanged: (s) => _setMode(s.first),
-              ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Seules les règles prévues pour ce mode vous alertent. Au départ, toutes le sont.'),
+                const SizedBox(height: 8),
+                SegmentedButton<int>(
+                  showSelectedIcon: false,
+                  segments: [for (final (i, m) in alertModes.indexed) ButtonSegment(value: i, label: Text(m.$1))],
+                  selected: {_mode},
+                  onSelectionChanged: (s) => _setMode(s.first),
+                ),
+              ],
             ),
           ),
+          SwitchListTile(
+            secondary: const Icon(Icons.bedtime_outlined),
+            title: const Text('Nuit automatique'),
+            subtitle: const Text('Maison devient Nuit à ces heures. Absent ne change pas.'),
+            value: _night != null,
+            onChanged: (on) => _setNight(on ? ('22:00', '07:00') : null),
+          ),
+          if (_night case (final from, final to))
+            HourRange(
+              from: parseHour(from)!,
+              to: parseHour(to)!,
+              onChanged: (from, to) => _setNight((formatHour(from), formatHour(to))),
+            ),
+        ],
       ],
     );
   }

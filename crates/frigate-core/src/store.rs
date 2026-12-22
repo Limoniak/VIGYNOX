@@ -2,8 +2,9 @@
 
 use crate::model::Event;
 use crate::net::{AuthKind, ServerSettings};
-use crate::notify::Rule;
+use crate::notify::{in_hours, Rule};
 use crate::Error;
+use chrono::NaiveTime;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use sqlx::Row;
 use std::collections::BTreeMap;
@@ -230,9 +231,40 @@ impl Store {
         Ok(())
     }
 
-    /// Mode en cours : 0 maison, 1 absent, 2 nuit.
-    pub async fn mode(&self) -> Result<u8, Error> {
-        Ok(self.setting("mode").await?.and_then(|m| m.parse().ok()).filter(|m| *m <= 2).unwrap_or(0))
+    /// Mode à l'heure `t` : 0 maison, 1 absent, 2 nuit. Aux heures de nuit, « maison » devient « nuit ».
+    pub async fn mode(&self, t: NaiveTime) -> Result<u8, Error> {
+        let chosen = self.setting("mode").await?.and_then(|m| m.parse().ok()).filter(|m| *m <= 2).unwrap_or(0);
+        Ok(if chosen == 0 && self.is_night(t).await? { 2 } else { chosen })
+    }
+
+    /// « Nuit » choisie pendant les heures de nuit revient à « maison » le matin, comme le passage automatique.
+    pub async fn set_mode(&self, mode: u8, t: NaiveTime) -> Result<(), Error> {
+        let mode = if mode == 2 && self.is_night(t).await? { 0 } else { mode.min(2) };
+        self.set_setting("mode", &mode.to_string()).await
+    }
+
+    /// Heures de nuit (`HH:MM`, heure locale) ; `None` : passage automatique coupé.
+    pub async fn night_hours(&self) -> Result<Option<(String, String)>, Error> {
+        let hours = self.setting("night").await?;
+        Ok(hours.as_deref().and_then(|h| h.split_once('-')).map(|(from, to)| (from.to_owned(), to.to_owned())))
+    }
+
+    pub async fn set_night_hours(&self, hours: Option<(String, String)>) -> Result<(), Error> {
+        let Some((from, to)) = hours else { return self.set_setting("night", "").await };
+        if from == to || [&from, &to].iter().any(|t| NaiveTime::parse_from_str(t, "%H:%M").is_err()) {
+            return Err(Error::Config("heures de nuit : deux heures différentes".into()));
+        }
+        self.set_setting("night", &format!("{from}-{to}")).await?;
+        // « Nuit » mise à la main resterait active toute la journée : l'horaire prend le relais.
+        if self.setting("mode").await?.as_deref() == Some("2") {
+            self.set_setting("mode", "0").await?;
+        }
+        Ok(())
+    }
+
+    async fn is_night(&self, t: NaiveTime) -> Result<bool, Error> {
+        let hours = self.night_hours().await?;
+        Ok(hours.is_some_and(|(from, to)| in_hours(Some(&from), Some(&to), t)))
     }
 
     /// Noms d'affichage des caméras, lus dans la config Frigate par l'app.

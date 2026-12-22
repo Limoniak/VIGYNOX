@@ -8,13 +8,20 @@ import 'core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `advice_view`, `check_label`, `notification_json`, `set_camera_config`, `threshold_of`, `zoneless`
+// These functions are ignored because they are not marked as `pub`: `advice_view`, `check_label`, `local_time`, `notification_json`, `set_camera_config`, `threshold_of`, `zoneless`
 
-/// Mode en cours : 0 maison, 1 absent, 2 nuit.
+/// Mode en cours, heures de nuit comprises : 0 maison, 1 absent, 2 nuit.
 Future<int> alertMode() => RustLib.instance.api.crateApiAlertsAlertMode();
 
 Future<void> setAlertMode({required int mode}) =>
     RustLib.instance.api.crateApiAlertsSetAlertMode(mode: mode);
+
+/// Heures (`HH:MM`) où « maison » devient « nuit » tout seul ; absent : à la main.
+Future<(String, String)?> nightHours() =>
+    RustLib.instance.api.crateApiAlertsNightHours();
+
+Future<void> setNightHours({(String, String)? hours}) =>
+    RustLib.instance.api.crateApiAlertsSetNightHours(hours: hours);
 
 /// Fabrique une alerte d'essai : mêmes règles, même présentation qu'une vraie.
 Future<SimulatedAlert> simulateAlert({
