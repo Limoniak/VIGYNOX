@@ -365,6 +365,9 @@ void main() {
   screen('journaux', (s, _, _, _) => LogsScreen(server: s));
   screen('configuration', (s, _, _, _) => ConfigEditorScreen(server: s));
   screen('regles', (_, _, _, _) => const RulesScreen());
+  for (final sheet in ['Montre', 'Boutons des notifications']) {
+    screen('regles-$sheet', (_, _, _, _) => const RulesScreen(), then: (t) => tap(t, find.text(sheet)));
+  }
   screen('regle', (s, _, _, _) => RuleForm(servers: [s]));
   screen('fausses-alertes', (s, _, _, _) => FalseAlarmsScreen(servers: [s]));
   screen('serveur-nouveau', (_, _, _, _) => const ServerForm());

@@ -247,6 +247,22 @@ class _RulesScreenState extends State<RulesScreen> {
                   if (mounted) setState(() {});
                 },
               ),
+            if (!isTv)
+              NavTile(
+                icon: Icons.watch_outlined,
+                title: 'Montre',
+                subtitle: watchChoices[uiPrefs['watch'] ?? 'all']!,
+                onTap: () async {
+                  await showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => const _ActionsSheet(watch: true),
+                  );
+                  if (mounted) setState(() {});
+                },
+              ),
           ],
         ),
       ],
@@ -263,40 +279,73 @@ const notificationActions = {
   'snooze': ('Silence 1 h', Icons.notifications_paused_outlined),
 };
 
-List<String> chosenActions() => [
-  for (final a in (uiPrefs['notifActions'] ?? 'clip,false,snooze').split(','))
+/// Alertes recopiées sur une montre Wear OS (mêmes clés que Notifier.kt).
+const watchChoices = {'all': 'Toutes les alertes', 'urgent': 'Alertes urgentes seulement', 'none': 'Aucune alerte'};
+
+List<String> chosenActions({bool watch = false}) => [
+  for (final a
+      in (watch ? uiPrefs['watchActions'] ?? 'seen,false,snooze' : uiPrefs['notifActions'] ?? 'clip,false,snooze')
+          .split(','))
     if (notificationActions.containsKey(a)) a,
 ];
 
-/// Trois boutons au plus : la limite d'Android.
+/// Boutons du téléphone (trois au plus : la limite d'Android), ou réglages de la montre.
 class _ActionsSheet extends StatefulWidget {
-  const _ActionsSheet();
+  const _ActionsSheet({this.watch = false});
+  final bool watch;
 
   @override
   State<_ActionsSheet> createState() => _ActionsSheetState();
 }
 
 class _ActionsSheetState extends State<_ActionsSheet> {
-  late final _chosen = chosenActions();
+  late final _chosen = chosenActions(watch: widget.watch);
 
   @override
   Widget build(BuildContext context) => SafeArea(
     child: ListView(
       shrinkWrap: true,
       children: [
+        if (widget.watch) ...[
+          ListTile(
+            title: Text('Montre', style: Theme.of(context).textTheme.titleMedium),
+            subtitle: const Text(
+              'Une montre Wear OS associée à ce téléphone reçoit les alertes, avec leur image, sans app à y installer. '
+              'L\'image se choisit dans chaque règle.',
+            ),
+          ),
+          RadioGroup<String>(
+            groupValue: uiPrefs['watch'] ?? 'all',
+            onChanged: (v) => setState(() => savePref('watch', v == 'all' ? null : v)),
+            child: Column(
+              children: [
+                for (final MapEntry(:key, :value) in watchChoices.entries)
+                  RadioListTile(value: key, title: Text(value)),
+              ],
+            ),
+          ),
+        ],
         ListTile(
-          title: Text('Boutons des notifications', style: Theme.of(context).textTheme.titleMedium),
-          subtitle: const Text('Trois au plus, dans l\'ordre où vous les cochez.'),
+          title: Text(
+            widget.watch ? 'Boutons sur la montre' : 'Boutons des notifications',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          subtitle: Text(
+            widget.watch
+                ? 'Dans l\'ordre où vous les cochez. Aucun : les mêmes que sur le téléphone.'
+                : 'Trois au plus, dans l\'ordre où vous les cochez.',
+          ),
         ),
         for (final MapEntry(key: id, value: (label, icon)) in notificationActions.entries)
           CheckboxListTile(
             secondary: Icon(icon),
             title: Text(label),
+            subtitle: widget.watch && (id == 'clip' || id == 'live') ? const Text('S\'ouvre sur le téléphone') : null,
             value: _chosen.contains(id),
-            enabled: _chosen.contains(id) || _chosen.length < 3,
+            enabled: widget.watch || _chosen.contains(id) || _chosen.length < 3,
             onChanged: (on) => setState(() {
               on! ? _chosen.add(id) : _chosen.remove(id);
-              savePref('notifActions', _chosen.join(','));
+              savePref(widget.watch ? 'watchActions' : 'notifActions', _chosen.join(','));
             }),
           ),
       ],

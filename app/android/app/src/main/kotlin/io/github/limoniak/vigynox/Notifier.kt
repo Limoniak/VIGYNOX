@@ -29,6 +29,16 @@ class Notifier(private val ctx: Context) {
         /** Boutons d'une alerte, dans l'ordre par défaut ; Android en affiche trois au plus. */
         private const val DEFAULT_ACTIONS = "clip,false,snooze"
 
+        /** Sur la montre, d'abord ce qui agit sans sortir le téléphone. */
+        private const val DEFAULT_WATCH_ACTIONS = "seen,false,snooze"
+
+        /** Une montre Wear OS reçoit-elle cette alerte ? [choice] : `none`, `urgent`, sinon toutes. */
+        fun onWatch(choice: String?, style: String) = when (choice) {
+            "none" -> false
+            "urgent" -> style == "urgent"
+            else -> true
+        }
+
         fun createChannels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannels(listOf(
@@ -85,6 +95,7 @@ class Notifier(private val ctx: Context) {
     }
 
     private val nm = ctx.getSystemService(NotificationManager::class.java)
+    private val prefs get() = ctx.getSharedPreferences(MainActivity.UI_PREFS, Context.MODE_PRIVATE)
 
     /** [json] : voir `notification_json` (app/rust/src/api/alerts.rs). */
     @Keep
@@ -114,7 +125,12 @@ class Notifier(private val ctx: Context) {
             .setOnlyAlertOnce(true) // la mise à jour GenAI ne resonne pas
             .setCategory(if (style == "urgent") Notification.CATEGORY_ALARM else Notification.CATEGORY_EVENT)
             .setContentIntent(linkIntent(ctx, link, id))
-        actions(server, camera, n.getString("review"), link, id).forEach { builder.addAction(it) }
+        fun actions(chosen: String) = actions(chosen, server, camera, n.getString("review"), link, id)
+        actions(prefs.getString("notifActions", null) ?: DEFAULT_ACTIONS).take(3).forEach { builder.addAction(it) }
+        // Android recopie la notification, image comprise, sur la montre ; aucun bouton choisi : ceux du téléphone.
+        builder.setLocalOnly(!onWatch(prefs.getString("watch", null), style))
+            .extend(Notification.WearableExtender().addActions(
+                actions(prefs.getString("watchActions", null) ?: DEFAULT_WATCH_ACTIONS)))
         if (n.getInt("threat") >= 2) builder.setColor(0xFFB3261E.toInt())
         if (bitmap != null) {
             builder.setLargeIcon(bitmap)
@@ -131,24 +147,24 @@ class Notifier(private val ctx: Context) {
         }
     }
 
-    /** Boutons choisis dans l'app. Une alerte d'essai n'a que ceux qui ne touchent pas à Frigate. */
-    private fun actions(server: Long, camera: String, review: String, link: String, id: Int): List<Notification.Action> {
+    /** Boutons [chosen] (clés séparées par des virgules). Une alerte d'essai n'a que ceux qui ne touchent pas à Frigate. */
+    private fun actions(chosen: String, server: Long, camera: String, review: String, link: String, id: Int): List<Notification.Action> {
         val real = Uri.parse(link).host == "review"
-        fun open(label: String, to: String, code: Int) =
-            Notification.Action.Builder(null as Icon?, label, linkIntent(ctx, to, code)).build()
-        fun act(label: String, action: String, target: String) =
-            Notification.Action.Builder(null as Icon?, label, SnoozeReceiver.intent(ctx, action, server, target, id)).build()
-        val chosen = ctx.getSharedPreferences(MainActivity.UI_PREFS, Context.MODE_PRIVATE).getString("notifActions", null)
-        return (chosen ?: DEFAULT_ACTIONS).split(",").mapNotNull {
+        // Icônes : la montre les affiche, le téléphone non.
+        fun open(icon: Int, label: String, to: String, code: Int) =
+            Notification.Action.Builder(Icon.createWithResource(ctx, icon), label, linkIntent(ctx, to, code)).build()
+        fun act(icon: Int, label: String, action: String, target: String) =
+            Notification.Action.Builder(Icon.createWithResource(ctx, icon), label, SnoozeReceiver.intent(ctx, action, server, target, id)).build()
+        return chosen.split(",").mapNotNull {
             when (it) {
-                "live" -> open("Voir le direct", "frigate://live/$server/${Uri.encode(camera)}", id.inv() xor 1)
-                "clip" -> if (real) open("Ouvrir le clip", "$link?clip=1", id.inv()) else null
-                "seen" -> if (real) act("Marquer vue", "reviewed", review) else null
-                "false" -> if (real) act("Ce n'était rien", "false", review) else null
-                "snooze" -> act("Silence 1 h", "snooze", camera)
+                "live" -> open(R.drawable.ic_action_live, "Voir le direct", "frigate://live/$server/${Uri.encode(camera)}", id.inv() xor 1)
+                "clip" -> if (real) open(R.drawable.ic_action_clip, "Ouvrir le clip", "$link?clip=1", id.inv()) else null
+                "seen" -> if (real) act(R.drawable.ic_action_seen, "Marquer vue", "reviewed", review) else null
+                "false" -> if (real) act(R.drawable.ic_action_false, "Ce n'était rien", "false", review) else null
+                "snooze" -> act(R.drawable.ic_action_snooze, "Silence 1 h", "snooze", camera)
                 else -> null
             }
-        }.take(3)
+        }
     }
 
     @Keep
@@ -161,6 +177,7 @@ class Notifier(private val ctx: Context) {
                 else "Frigate refuse le mot de passe : plus d'alertes. Touchez pour le corriger.",
             )
             .setAutoCancel(true)
+            .setLocalOnly(!onWatch(prefs.getString("watch", null), "normal"))
             .setContentIntent(linkIntent(ctx, "frigate://server/$serverId", serverId.toInt()))
             .build()
         // Plage d'identifiants séparée de celle des reviews (FNV positif côté core).
@@ -202,6 +219,7 @@ class Notifier(private val ctx: Context) {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_STATUS)
+            .setLocalOnly(!onWatch(prefs.getString("watch", null), "normal"))
             .setContentIntent(open)
             .build()
 }

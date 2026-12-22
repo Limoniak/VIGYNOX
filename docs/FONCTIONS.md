@@ -71,6 +71,9 @@ un compte « viewer » reste presque partout en lecture. Les objets et les sons 
 deux alertes, personnes reconnues ignorées, modes Maison / Absent / Nuit, style urgent, normal ou silencieux, son propre
 à chaque règle, boutons au choix. « Simuler une alerte » dit quelle règle s'applique, ou pourquoi aucune.
 
+**Montre Wear OS** (Règles de notification › Montre) : Android y recopie les alertes et leur image, sans app à installer sur la
+montre. Au choix : toutes les alertes, les urgentes seulement ou aucune, et des boutons différents de ceux du téléphone.
+
 **Modes** : la règle ne vaut que dans les modes choisis (tous au départ). Le mode se change dans Réglages, ou tout seul avec
 « Nuit automatique » : Maison devient Nuit aux heures choisies, Absent ne change pas.
 

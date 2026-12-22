@@ -177,6 +177,7 @@ class UpdateReceiver : BroadcastReceiver() {
             .setSmallIcon(R.drawable.ic_stat_vigynox)
             .setContentTitle("Nouvelle version de VIGYNOX")
             .setContentText("Touchez pour l'installer.")
+            .setLocalOnly(true) // rien à faire depuis une montre
             .setAutoCancel(true)
             .setContentIntent(
                 PendingIntent.getActivity(ctx, 0, confirm, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE),
