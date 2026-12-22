@@ -24,20 +24,23 @@ class _FocusRingState extends State<FocusRing> {
     canRequestFocus: false,
     skipTraversal: true,
     onFocusChange: (f) => setState(() => _focused = f),
-    child: Container(
-      foregroundDecoration: _focused
+    // Toujours présent : ajouter le cadre à la sélection recréait la carte, qui perdait aussitôt la sélection.
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: _focused
           ? BoxDecoration(
               borderRadius: BorderRadius.circular(widget.radius),
               border: Border.all(color: Theme.of(context).colorScheme.primary, width: 4),
             )
-          : null,
+          : const BoxDecoration(),
       child: widget.child,
     ),
   );
 }
 
-/// Champs de texte à la télécommande. Sans ceci, Flutter garde les flèches pour le curseur : impossible de quitter un
-/// champ, et le clavier s'ouvre sur chaque champ traversé. Ici les flèches changent de champ et OK ouvre le clavier.
+/// Champs de texte, curseurs et calendriers à la télécommande. Flutter leur laisse les flèches : impossible d'en
+/// sortir, et le clavier s'ouvre sur chaque champ traversé. Ici les flèches passent à l'élément voisin, OK ouvre le
+/// clavier ; un curseur garde gauche et droite pour changer sa valeur.
 class TvKeys extends StatefulWidget {
   const TvKeys({super.key, required this.child});
 
@@ -56,11 +59,13 @@ class _TvKeysState extends State<TvKeys> {
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_focusChanged);
+    FocusManager.instance.addEarlyKeyEventHandler(_onKey); // avant le curseur ou le champ lui-même
   }
 
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusChanged);
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     super.dispose();
   }
 
@@ -98,6 +103,23 @@ class _TvKeysState extends State<TvKeys> {
     return found;
   }
 
+  /// Une liste ne construit que ce qui est proche de l'écran : sans voisin déjà construit, la sélection resterait
+  /// bloquée ou sauterait hors de la liste. Tant qu'il reste à défiler, avancer dans la liste.
+  static bool _scrollInstead(FocusNode from, FocusNode? to, TraversalDirection direction) {
+    if (direction != TraversalDirection.up && direction != TraversalDirection.down) return false;
+    final context = from.context;
+    final list = context == null ? null : Scrollable.maybeOf(context, axis: Axis.vertical);
+    if (list == null) return false;
+    final inside = to != from && to?.context != null && Scrollable.maybeOf(to!.context!, axis: Axis.vertical) == list;
+    final position = list.position;
+    final left = direction == TraversalDirection.up ? position.extentBefore : position.extentAfter;
+    if (inside || left < 1) return false;
+    from.requestFocus();
+    final step = left.clamp(0, 200) * (direction == TraversalDirection.up ? -1 : 1);
+    position.animateTo(position.pixels + step, duration: const Duration(milliseconds: 150), curve: Curves.easeOut);
+    return true;
+  }
+
   void _move(TraversalDirection direction) {
     var from = FocusManager.instance.primaryFocus;
     // « Terminé » sur le clavier retire la sélection : repartir du champ rempli, pas du haut de l'écran.
@@ -106,6 +128,7 @@ class _TvKeysState extends State<TvKeys> {
     }
     from?.focusInDirection(direction);
     var to = _selected();
+    if (from != null && _scrollInstead(from, to, direction)) return;
     // Bouton dans un champ (icône à droite) atteint par le haut ou le bas : c'est le champ qu'on vise.
     if (direction == TraversalDirection.up || direction == TraversalDirection.down) {
       final field = _fieldAround(to);
@@ -119,10 +142,11 @@ class _TvKeysState extends State<TvKeys> {
     }
   }
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
-    final field = _editable(FocusManager.instance.primaryFocus);
-    if (field == null || event is KeyUpEvent) return KeyEventResult.ignored;
-    if (event.logicalKey == LogicalKeyboardKey.select) {
+  KeyEventResult _onKey(KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final now = FocusManager.instance.primaryFocus;
+    final field = _editable(now);
+    if (field != null && event.logicalKey == LogicalKeyboardKey.select) {
       field.requestKeyboard();
       return KeyEventResult.handled;
     }
@@ -134,8 +158,17 @@ class _TvKeysState extends State<TvKeys> {
       _ => null,
     };
     if (direction == null) return KeyEventResult.ignored;
-    // Le curseur garde ses flèches tant qu'il peut avancer dans le texte.
     final vertical = direction == TraversalDirection.up || direction == TraversalDirection.down;
+    if (field == null) {
+      final around = now?.context;
+      final trapped =
+          (vertical && around?.findAncestorWidgetOfExactType<Slider>() != null) ||
+          around?.findAncestorWidgetOfExactType<CalendarDatePicker>() != null;
+      if (!trapped) return KeyEventResult.ignored;
+      _move(direction);
+      return KeyEventResult.handled;
+    }
+    // Le curseur garde ses flèches tant qu'il peut avancer dans le texte.
     final back = direction == TraversalDirection.up || direction == TraversalDirection.left;
     final caret = field.textEditingValue.selection.extentOffset;
     final edge = caret < 0 || caret == (back ? 0 : field.textEditingValue.text.length);
@@ -154,6 +187,6 @@ class _TvKeysState extends State<TvKeys> {
         },
       ),
     },
-    child: Focus(canRequestFocus: false, skipTraversal: true, onKeyEvent: _onKey, child: widget.child),
+    child: widget.child,
   );
 }

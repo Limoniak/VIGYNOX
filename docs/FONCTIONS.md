@@ -136,3 +136,4 @@ tout se pilote à la télécommande (flèches, OK, retour ; cadre bleu sur l'él
   du réseau local (ou 100.64.0.0/10, Tailscale). Scanner intégré, sans services
   Google Play ; l'appareil photo n'est demandé qu'au premier scan.
 - **Saisie à la télécommande** : les flèches passent d'un champ à l'autre, OK ouvre le clavier.
+  Curseurs : gauche et droite règlent, haut et bas passent à la suite. Une liste longue défile au lieu de bloquer.

@@ -97,6 +97,49 @@ const formats = <Format>[
   (name: 'horizontal-clavier', size: Size(915, 412), text: 1, keyboard: 200, bars: _landscapeBars),
 ];
 
+/// Appuie jusqu'à ne plus bouger. Renvoie l'élément sélectionné s'il en restait d'autres plus loin : la
+/// télécommande y est prisonnière.
+Future<String?> _stuck(WidgetTester tester, LogicalKeyboardKey key) async {
+  final down = key == LogicalKeyboardKey.arrowDown;
+  (FocusNode?, int?, double?)? last;
+  for (var i = 0; i < 80; i++) {
+    await tester.sendKeyEvent(key);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 200));
+    final now = FocusManager.instance.primaryFocus;
+    // Dans un champ de plusieurs lignes, c'est d'abord le curseur qui avance.
+    final caret = now?.context?.findAncestorStateOfType<EditableTextState>()?.textEditingValue.selection.extentOffset;
+    // La liste avance quand le voisin n'est pas encore construit.
+    final around = now?.context;
+    final list = around == null ? null : Scrollable.maybeOf(around, axis: Axis.vertical)?.position;
+    if ((now, caret, list?.pixels) != last) {
+      last = (now, caret, list?.pixels);
+      continue;
+    }
+    if (now == null || now is FocusScopeNode) return null; // rien à sélectionner
+    final beyond = now.nearestScope!.traversalDescendants.where(
+      (n) => n != now && (down ? n.rect.top >= now.rect.bottom : n.rect.bottom <= now.rect.top),
+    );
+    final left = down ? list?.extentAfter : list?.extentBefore;
+    if ((left ?? 0) >= 1) return '${now.rect}, il reste $left à défiler';
+    if (beyond.isEmpty) return null;
+    String describe(FocusNode n) {
+      final texts = <String>[];
+      void visit(Element e) {
+        if (e.widget case Text(:final data?)) texts.add(data);
+        if (e.widget case Icon(:final icon?)) texts.add('icône ${icon.codePoint.toRadixString(16)}');
+        e.visitChildren(visit);
+      }
+
+      n.context!.visitChildElements(visit);
+      return '${n.context!.widget.runtimeType} $texts ${n.rect}';
+    }
+
+    return '${describe(now)}, avant ${beyond.take(3).map(describe).join(' ; ')}';
+  }
+  return null;
+}
+
 void main() {
   final lib = File('../target/debug/librust_lib_frigate_mobile.so');
   if (!lib.existsSync() || Process.runSync('which', ['openssl']).exitCode != 0) {
@@ -168,80 +211,93 @@ void main() {
     String name,
     Widget Function(ServerView server, List<CameraView> cameras, ReviewView review, EventView event) build, {
     Future<void> Function(WidgetTester tester)? then,
-  }) => testWidgets(name, skip: only != null && !RegExp(only).hasMatch(name), (tester) async {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-      const MethodChannel('frigate/platform'),
-      (call) async => switch (call.method) {
-        'watching' || 'metered' => false,
-        'batteryFree' || 'notificationsAllowed' => true,
-        'timezone' => 'Europe/Paris',
-        _ => null,
-      },
-    );
-    messenger.setMockMethodCallHandler(
-      const MethodChannel('FlutterWebRTC.Method'),
-      (_) async => throw PlatformException(code: 'indisponible'),
-    );
-    messenger.setMockStreamHandler(
-      const EventChannel('FlutterWebRTC.Event'),
-      MockStreamHandler.inline(onListen: (_, _) {}),
-    );
-    final view = tester.view..devicePixelRatio = 1;
-    addTearDown(view.reset);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    void use(Format f) {
-      view.physicalSize = f.size;
-      final b = f.bars;
-      final bars = FakeViewPadding(left: b.left, top: b.top, right: b.right, bottom: b.bottom);
-      view.viewPadding = bars;
-      view.padding = f.keyboard > 0 ? FakeViewPadding(left: b.left, top: b.top) : bars;
-      view.viewInsets = FakeViewPadding(bottom: f.keyboard);
-      tester.platformDispatcher.textScaleFactorTestValue = f.text;
-    }
-
-    use(formats.first);
-    final data = await tester.runAsync(() async {
-      final server = (await listServers()).first;
-      final cameras = await listCameras(serverId: server.id);
-      final review = (await listReviews(
-        serverId: server.id,
-        severity: SeverityDto.alert,
-        unreviewed: false,
-        limit: 10,
-      )).first;
-      final event = (await listEvents(serverId: server.id, limit: 10)).first;
-      return (server, cameras, review, event);
-    });
-    final (server, cameras, review, event) = data!;
-    // Toutes les erreurs de mise en page, avec le format où elles arrivent.
-    final problems = <String>[];
-    var format = 'vertical';
-    final previous = FlutterError.onError;
-    FlutterError.onError = (d) => problems.add('$format : ${d.exceptionAsString().split('\n').first}');
-    var shown = false;
-    try {
-      await tester.pumpWidget(FrigateApp(home: build(server, cameras, review, event)));
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await settle(tester);
-      if (then != null) await then(tester);
-      shown = find.byType(Text).evaluate().isNotEmpty;
-      for (final f in [...formats, formats.first]) {
-        format = f.name;
-        use(f);
-        await settle(tester, 2);
-        if (shots != null) {
-          await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('$shots/${f.name}/$name.png'));
+  }) {
+    for (final remote in [false, true]) {
+      final title = remote ? 'telecommande $name' : name;
+      testWidgets(title, skip: only != null && !RegExp(only).hasMatch(title), (tester) async {
+        isTv = remote;
+        addTearDown(() => isTv = false);
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(
+          const MethodChannel('frigate/platform'),
+          (call) async => switch (call.method) {
+            'watching' || 'metered' => false,
+            'batteryFree' || 'notificationsAllowed' => true,
+            'timezone' => 'Europe/Paris',
+            _ => null,
+          },
+        );
+        messenger.setMockMethodCallHandler(
+          const MethodChannel('FlutterWebRTC.Method'),
+          (_) async => throw PlatformException(code: 'indisponible'),
+        );
+        messenger.setMockStreamHandler(
+          const EventChannel('FlutterWebRTC.Event'),
+          MockStreamHandler.inline(onListen: (_, _) {}),
+        );
+        final view = tester.view..devicePixelRatio = 1;
+        addTearDown(view.reset);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        void use(Format f) {
+          view.physicalSize = f.size;
+          final b = f.bars;
+          final bars = FakeViewPadding(left: b.left, top: b.top, right: b.right, bottom: b.bottom);
+          view.viewPadding = bars;
+          view.padding = f.keyboard > 0 ? FakeViewPadding(left: b.left, top: b.top) : bars;
+          view.viewInsets = FakeViewPadding(bottom: f.keyboard);
+          tester.platformDispatcher.textScaleFactorTestValue = f.text;
         }
-      }
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 5));
-    } finally {
-      FlutterError.onError = previous;
+
+        use(remote ? formats.firstWhere((f) => f.name == 'tele') : formats.first);
+        final data = await tester.runAsync(() async {
+          final server = (await listServers()).first;
+          final cameras = await listCameras(serverId: server.id);
+          final review = (await listReviews(
+            serverId: server.id,
+            severity: SeverityDto.alert,
+            unreviewed: false,
+            limit: 10,
+          )).first;
+          final event = (await listEvents(serverId: server.id, limit: 10)).first;
+          return (server, cameras, review, event);
+        });
+        final (server, cameras, review, event) = data!;
+        // Toutes les erreurs de mise en page, avec le format où elles arrivent.
+        final problems = <String>[];
+        var format = 'vertical';
+        final previous = FlutterError.onError;
+        FlutterError.onError = (d) => problems.add('$format : ${d.exceptionAsString().split('\n').first}');
+        var shown = false;
+        try {
+          await tester.pumpWidget(FrigateApp(home: build(server, cameras, review, event)));
+          tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+          await settle(tester);
+          if (then != null) await then(tester);
+          shown = find.byType(Text).evaluate().isNotEmpty;
+          if (remote) {
+            format = 'télé';
+            for (final key in [LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowUp]) {
+              if (await _stuck(tester, key) case final where?) problems.add('bloqué (${key.debugName}) : $where');
+            }
+          }
+          for (final f in remote ? const <Format>[] : [...formats, formats.first]) {
+            format = f.name;
+            use(f);
+            await settle(tester, 2);
+            if (shots != null) {
+              await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('$shots/${f.name}/$name.png'));
+            }
+          }
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 5));
+        } finally {
+          FlutterError.onError = previous;
+        }
+        expect(shown, isTrue, reason: 'écran vide');
+        expect(problems.toSet().join('\n'), isEmpty);
+      });
     }
-    expect(shown, isTrue, reason: 'écran vide');
-    expect(problems.toSet().join('\n'), isEmpty);
-  });
+  }
 
   Future<void> tap(WidgetTester t, Finder f) async {
     await t.ensureVisible(f.first);
@@ -368,9 +424,30 @@ void main() {
   screen('configuration', (s, _, _, _) => ConfigEditorScreen(server: s));
   screen('regles', (_, _, _, _) => const RulesScreen());
   for (final sheet in ['Montre', 'Boutons des notifications']) {
-    screen('regles-$sheet', (_, _, _, _) => const RulesScreen(), then: (t) => tap(t, find.text(sheet)));
+    screen(
+      'regles-$sheet',
+      (_, _, _, _) => const RulesScreen(),
+      then: (t) async => isTv && find.text(sheet).evaluate().isEmpty ? null : tap(t, find.text(sheet)),
+    );
   }
   screen('regle', (s, _, _, _) => RuleForm(servers: [s]));
+  screen(
+    'regle-heure',
+    (s, _, _, _) => RuleForm(servers: [s]),
+    then: (t) async {
+      Future<void> bottom() async {
+        for (var i = 0; i < 5; i++) {
+          await t.drag(find.byType(ListView).first, const Offset(0, -900));
+          await settle(t, 1);
+        }
+      }
+
+      await bottom();
+      await tap(t, find.text('Pas de notification pendant une plage'));
+      await bottom();
+      await tap(t, find.text('De 22:00'));
+    },
+  );
   // Alertes activées : les réglages qui n'apparaissent qu'alors.
   Widget watching() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(

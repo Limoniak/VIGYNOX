@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frigate_mobile/rules.dart';
 import 'package:frigate_mobile/servers.dart';
 import 'package:frigate_mobile/tv.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,4 +68,62 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  testWidgets('télécommande : le score se règle et n\'empêche pas d\'atteindre « Enregistrer »', (t) async {
+    t.view.physicalSize = const Size(960, 540);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => TvKeys(child: child!),
+        home: const RuleForm(servers: []),
+      ),
+    );
+    T? around<T extends Widget>() => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<T>();
+    Future<void> pressUntil(LogicalKeyboardKey key, bool Function() done) async {
+      for (var i = 0; i < 40 && !done(); i++) {
+        await t.sendKeyEvent(key);
+        await t.pumpAndSettle();
+      }
+      expect(done(), isTrue);
+    }
+
+    await pressUntil(LogicalKeyboardKey.arrowDown, () => around<Slider>() != null);
+    expect(around<Slider>()!.value, 0, reason: 'traversé sans changer la valeur');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pumpAndSettle();
+    expect(find.text('Score minimum : 5 %'), findsOneWidget);
+    await pressUntil(LogicalKeyboardKey.arrowDown, () => around<FilledButton>() != null);
+    await pressUntil(LogicalKeyboardKey.arrowUp, () => around<TextField>() != null);
+  });
+
+  testWidgets('sélectionner une carte ne la recrée pas', (t) async {
+    final node = FocusNode();
+    addTearDown(node.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: FocusRing(
+          radius: 12,
+          child: Focus(focusNode: node, child: const _Card()),
+        ),
+      ),
+    );
+    final before = t.state(find.byType(_Card));
+    node.requestFocus();
+    await t.pumpAndSettle();
+    expect(node.hasPrimaryFocus, isTrue);
+    expect(t.state(find.byType(_Card)), same(before));
+  });
+}
+
+class _Card extends StatefulWidget {
+  const _Card();
+
+  @override
+  State<_Card> createState() => _CardState();
+}
+
+class _CardState extends State<_Card> {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
 }
