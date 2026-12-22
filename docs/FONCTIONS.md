@@ -123,6 +123,9 @@ tout se pilote à la télécommande (flèches, OK, retour ; cadre bleu sur l'él
   au débogage Android (port 5555, ou sans fil avec le code à 6 chiffres), télécharge la release adaptée,
   l'installe et accorde les droits de fenêtre et de mise à jour. À activer d'abord sur la télé : Options pour
   les développeurs › Débogage USB. À couper ensuite. Testé sur un émulateur Android 10 ; menus variables selon la marque.
+- **Direct** : la vidéo en plein écran ; les commandes s'effacent après 6 s, une touche les ramène. Gauche et droite se
+  déplacent dans le temps (30 s par appui, de plus en plus vite touche maintenue), OK met en pause, bas donne
+  Précédent, Suivant, Événements et Direct. 12 dernières heures ; plus loin avec le calendrier.
 - **Fenêtres d'alerte** : par-dessus l'app regardée, sans l'interrompre. Réglages › « Fenêtres d'alerte » : caméras,
   vidéo en direct, image de l'alerte ou texte seul, taille (15 à 100 %), neuf positions, durée, opacité, bip, réveil de l'écran,
   boutons à la télécommande (Caméra, Revoir, Silence 30 min ; Retour ferme), autre fenêtre pour les alertes urgentes, qu'une

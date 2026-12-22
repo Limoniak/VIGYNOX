@@ -4,6 +4,7 @@ import 'review.dart' show durationLabel, hourMinute, localTime;
 import 'src/rust/api/browse.dart' show labelName;
 import 'src/rust/api/core.dart';
 import 'timeline.dart';
+import 'tv.dart' show isTv;
 
 /// Sous le direct, façon Tender : onglets Événements / Chronologie / Détail et filtres Type, Objets, Zones.
 class LiveActivityPanel extends StatefulWidget {
@@ -42,7 +43,7 @@ String reviewName(ReviewView r) =>
     r.title ?? (r.labels.isEmpty ? 'Activité' : r.labels.map((l) => labelName(label: l)).join(', '));
 
 class _LiveActivityPanelState extends State<LiveActivityPanel> {
-  int _tab = 1;
+  int _tab = isTv ? 0 : 1; // télé : la chronologie est sous la vidéo (TvLiveControls)
   List<ReviewView> _reviews = const [];
   bool? _alerts; // null : alertes et détections
   final _labels = <String>{};
@@ -100,7 +101,7 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
                     showSelectedIcon: false,
                     segments: [
                       tab(0, Icons.view_list_outlined, 'Événements'),
-                      tab(1, Icons.timeline, 'Chronologie'),
+                      if (!isTv) tab(1, Icons.timeline, 'Chronologie'),
                       tab(2, Icons.info_outline, 'Détail'),
                     ],
                     selected: {_tab},
@@ -189,6 +190,7 @@ class _LiveActivityPanelState extends State<LiveActivityPanel> {
         final thumb = r.thumbUrl;
         final t = widget.now;
         return ListTile(
+          autofocus: isTv && i == 0,
           // Événement en cours de lecture en surbrillance.
           selected: t != null && reviewAt([r], t, widget.to) != null,
           leading: SizedBox(

@@ -193,8 +193,12 @@ void main() {
       await key(LogicalKeyboardKey.arrowDown);
     }
     expect(ring(), isNotNull, reason: 'une vignette sélectionnée à la télécommande');
-    final frame = find.ancestor(of: find.byWidget(ring()!.child), matching: find.byType(Container)).first;
-    expect(tester.widget<Container>(frame).foregroundDecoration, isNotNull, reason: 'cadre de focus visible');
+    final frame = find.ancestor(of: find.byWidget(ring()!.child), matching: find.byType(DecoratedBox)).first;
+    expect(
+      (tester.widget<DecoratedBox>(frame).decoration as BoxDecoration).border,
+      isNotNull,
+      reason: 'cadre de focus visible',
+    );
     await key(LogicalKeyboardKey.select);
     expect(find.byType(LivePlayerScreen), findsOneWidget, reason: 'OK ouvre le direct');
     expect(find.byTooltip('Parler (interphone)'), findsNothing, reason: 'pas de micro sur une télé');

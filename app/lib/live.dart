@@ -18,6 +18,7 @@ import 'lock.dart' show pipMode;
 import 'player.dart' show VodPlayer, ZoomView, clipPadding, clockLabel, videoFullscreen, wallClock;
 import 'recordings.dart';
 import 'live_panel.dart';
+import 'live_tv.dart';
 import 'review.dart' show dayLabel, localTime;
 import 'timeline.dart' show labelIcon;
 import 'servers.dart' show camLabel, describeError, platform, rememberLabels, savePref, uiPrefs, EmptyList, NoServer;
@@ -710,6 +711,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   double? _replayAt; // revoit l'enregistrement depuis cet instant, à la place du direct
   double _replayEnd = 0; // fin du clip de la revue, fixée à son ouverture (l'URL ne doit pas changer)
   final _seek = ValueNotifier<double>(0); // déplacement dans le clip ouvert, sans le recharger
+  final _paused = ValueNotifier(false); // relecture en pause (télé)
+  final _tvFocus = FocusNode(debugLabel: 'frise');
+  bool _tvList = false; // télé : liste des événements ouverte à droite
   final _replayTime = ValueNotifier<double?>(null); // heure lue pendant la revue
   String? _recording; // événement manuel en cours (bouton « Enregistrer »)
   DateTime? _recordingSince;
@@ -765,7 +769,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final fullscreen = videoFullscreen(context) && !isTv; // la télécommande a besoin de la barre
+    final fullscreen = isTv || videoFullscreen(context);
     if (fullscreen == _fullscreen) return;
     _fullscreen = fullscreen;
     SystemChrome.setEnabledSystemUIMode(fullscreen ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge);
@@ -776,9 +780,27 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
     _hideBars?.cancel();
     if (!_bars) setState(() => _bars = true);
     if (!_fullscreen || MediaQuery.accessibleNavigationOf(context)) return;
-    _hideBars = Timer(const Duration(seconds: 4), () {
-      if (!_disposed) setState(() => _bars = false);
+    _hideBars = Timer(Duration(seconds: isTv ? 6 : 4), () {
+      if (_disposed) return;
+      // Télé : jamais sous un menu ou une boîte ouverte, ni quand une autre commande sert.
+      if (isTv && (_tvList || _showPtz || !(ModalRoute.of(context)?.isCurrent ?? true))) return _showBars();
+      _hideNow();
     });
+  }
+
+  void _hideNow() {
+    setState(() => _bars = false);
+    if (isTv && _tvFocus.context != null) _tvFocus.requestFocus();
+  }
+
+  void _setTvList(bool open) {
+    setState(() => _tvList = open);
+    _showBars();
+    if (!open) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) _tvFocus.requestFocus();
+      });
+    }
   }
 
   double get _to => _day == null ? _historyTo : math.min(_dayStart(1), _historyTo);
@@ -847,6 +869,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
   /// [lead] : secondes revues avant l'instant visé (toucher imprécis) ; 0 en faisant défiler la frise.
   Future<void> _replay(double at, {double lead = 10}) async {
     final start = at - lead;
+    _paused.value = false;
     if (start >= _nowSecs() - 15) return _backToLive(); // instant trop récent : rien d'enregistré encore
     final wasLive = _replayAt == null;
     final open = _replayAt;
@@ -1177,6 +1200,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       endManualEvent(serverId: widget.server.id, eventId: recording).ignore(); // sinon Frigate l'arrête au plafond
     }
     _replayTime.dispose();
+    _paused.dispose();
+    _tvFocus.dispose();
     _seek.dispose();
     _closeWebRtc().whenComplete(() => _rendererReady.then((_) => _renderer.dispose(), onError: (_) {}));
     _video?.dispose();
@@ -1199,6 +1224,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             ),
             startTime: at - clipPadding,
             seek: _seek,
+            paused: isTv ? _paused : null,
             onTime: (t) {
               if (!_disposed) _replayTime.value = t;
             },
@@ -1406,7 +1432,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         ),
       ],
     );
-    return Listener(
+    final over = _fullscreen && !_tvList; // la liste, elle, se range sous la barre
+    final screen = Listener(
       onPointerDown: _fullscreen ? (_) => _showBars() : null,
       child: Scaffold(
         backgroundColor: Colors.black,
@@ -1418,8 +1445,22 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
             child: bar,
           ), // état gardé : un menu ouvert reste valable
         ),
-        extendBodyBehindAppBar: _fullscreen,
-        body: SafeArea(top: !_fullscreen, child: _body(player)),
+        extendBodyBehindAppBar: over,
+        body: SafeArea(top: !over, child: _body(player)),
+      ),
+    );
+    if (!isTv) return screen;
+    return PopScope(
+      canPop: !_tvList,
+      onPopInvokedWithResult: (popped, _) => popped ? null : _setTvList(false),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (_, _) {
+          _showBars(); // tant qu'on appuie, les commandes restent
+          return KeyEventResult.ignored;
+        },
+        child: screen,
       ),
     );
   }
@@ -1611,7 +1652,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
         Positioned.fill(child: player),
         Positioned(
           left: 12,
-          top: _fullscreen ? MediaQuery.viewPaddingOf(context).top + kToolbarHeight + 8 : 12,
+          top: _fullscreen && !_tvList ? MediaQuery.viewPaddingOf(context).top + kToolbarHeight + 8 : 12,
           child: Visibility(visible: _bars || _recording != null, child: _stamp()),
         ),
         if (ptz)
@@ -1622,7 +1663,46 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
           ),
       ],
     );
-    if (ptz || _fullscreen) return video;
+    if (ptz || (_fullscreen && !isTv)) return video;
+    if (isTv && !_tvList) {
+      return Stack(
+        children: [
+          Positioned.fill(child: video),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: ValueListenableBuilder(
+              valueListenable: _replayTime,
+              builder: (context, played, _) => TvLiveControls(
+                server: widget.server,
+                camera: widget.camera.name,
+                from: _from,
+                to: _to,
+                live: _replayAt == null,
+                pastDay: _day != null,
+                played: played ?? _replayAt,
+                paused: _paused,
+                reviews: _reviews,
+                visible: _bars,
+                focusNode: _tvFocus,
+                onKey: _showBars,
+                onHide: _hideNow,
+                onSeek: (at) => _replay(at, lead: 0),
+                onLive: () {
+                  setState(() => _day = null);
+                  _backToLive();
+                },
+                onList: () => _setTvList(true),
+                onReviews: (r) {
+                  if (!_disposed) setState(() => _reviews = r);
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
     final timeline = ValueListenableBuilder(
       valueListenable: _replayTime,

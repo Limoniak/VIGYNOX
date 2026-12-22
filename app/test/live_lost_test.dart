@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frigate_mobile/live.dart';
 import 'package:frigate_mobile/live_panel.dart';
+import 'package:frigate_mobile/live_tv.dart';
 import 'package:frigate_mobile/player.dart';
 import 'package:frigate_mobile/review.dart';
 import 'package:frigate_mobile/src/rust/api/browse.dart';
 import 'package:frigate_mobile/src/rust/api/control.dart';
 import 'package:frigate_mobile/src/rust/api/core.dart';
 import 'package:frigate_mobile/src/rust/frb_generated.dart';
+import 'package:frigate_mobile/tv.dart';
 import 'package:material_ui/material_ui.dart';
 // ignore: depend_on_referenced_packages
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
@@ -18,6 +20,7 @@ import 'package:video_player_platform_interface/video_player_platform_interface.
 class _Core implements RustLibApi {
   bool expired = false;
   int calls = 0;
+  final clips = <double>[]; // début de chaque enregistrement ouvert
 
   @override
   dynamic noSuchMethod(Invocation i) {
@@ -26,7 +29,10 @@ class _Core implements RustLibApi {
     if (name.contains('LiveMp4Url')) return 'http://127.0.0.1/live.mp4';
     if (name.contains('SnapshotUrl')) return 'http://127.0.0.1/x.webp';
     if (name.contains('MediaFileUrl')) return 'http://127.0.0.1/x.mp4';
-    if (name.contains('ReviewClipUrl')) return 'http://127.0.0.1/clip.m3u8';
+    if (name.contains('ReviewClipUrl')) {
+      clips.add(i.namedArguments[#startTime] as double);
+      return 'http://127.0.0.1/clip.m3u8';
+    }
     if (name.contains('ReviewEvents')) return Future.value(<EventView>[]);
     if (name.contains('ActiveObjects')) return Future.value(<CameraActivity>[]);
     if (name.contains('CheckServer')) {
@@ -42,6 +48,7 @@ class _Core implements RustLibApi {
 class _Player extends VideoPlayerPlatform {
   final streams = <StreamController<VideoEvent>>[];
   bool broken = false, frozen = false;
+  bool playing = false;
   int get open => streams.where((s) => s.hasListener).length;
   int _position = 0;
 
@@ -83,9 +90,9 @@ class _Player extends VideoPlayerPlatform {
   @override
   Future<void> seekTo(int playerId, Duration position) async {}
   @override
-  Future<void> play(int playerId) async {}
+  Future<void> play(int playerId) async => playing = true;
   @override
-  Future<void> pause(int playerId) async {}
+  Future<void> pause(int playerId) async => playing = false;
   @override
   Future<void> setLooping(int playerId, bool looping) async {}
   @override
@@ -292,6 +299,88 @@ void main() {
     expect(tester.view.physicalSize, const Size(412, 915));
     expect(find.byTooltip('Plein écran'), findsOneWidget);
     expect(player.streams, hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('télé : remonter le temps, mettre en pause et revenir au direct à la télécommande', (tester) async {
+    isTv = true;
+    addTearDown(() => isTv = false);
+    tester.view.physicalSize = const Size(960, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('frigate/platform'), (_) async => null);
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('FlutterWebRTC.Method'),
+      (_) async => throw PlatformException(code: 'indisponible'),
+    );
+    core.expired = false;
+    core.clips.clear();
+    final player = VideoPlayerPlatform.instance = _Player();
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => TvKeys(child: child!),
+        home: LivePlayerScreen(
+          server: _server,
+          camera: const CameraView(name: 'rue', label: 'Rue', stream: 'rue', labels: [], zones: [], streams: []),
+        ),
+      ),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    Future<void> settle([int turns = 6]) async {
+      for (var i = 0; i < turns; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    double now() => DateTime.now().millisecondsSinceEpoch / 1000;
+    bool shown() => tester.widget<TvLiveControls>(find.byType(TvLiveControls)).visible;
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await settle();
+    }
+
+    await settle(10);
+    expect(tester.getSize(find.byType(ZoomView)), const Size(960, 540), reason: 'la vidéo prend tout l\'écran');
+    await tester.pump(const Duration(seconds: 7));
+    expect(shown(), isFalse, reason: 'les commandes s\'effacent');
+
+    // Trois appuis vers la gauche : 90 s en arrière, une seule vidéo ouverte.
+    for (var i = 0; i < 3; i++) {
+      await press(LogicalKeyboardKey.arrowLeft);
+    }
+    expect(shown(), isTrue);
+    expect(core.clips, isEmpty, reason: 'rien n\'est chargé tant qu\'on cherche');
+    await settle(20);
+    expect(core.clips.toSet(), hasLength(1));
+    expect(now() - core.clips.last, closeTo(90, 5));
+    expect(find.text('Direct'), findsOneWidget, reason: 'bouton de retour au direct');
+
+    // OK : pause, puis lecture.
+    expect(player.playing, isTrue);
+    await press(LogicalKeyboardKey.select);
+    expect(player.playing, isFalse);
+    await press(LogicalKeyboardKey.select);
+    expect(player.playing, isTrue);
+
+    // Touche maintenue : on remonte bien plus vite.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+    for (var i = 0; i < 30; i++) {
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowLeft);
+    }
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    await settle(20);
+    expect(now() - core.clips.last, greaterThan(45 * 60));
+
+    // Bas : les boutons ; « Direct » se rejoint et ramène au direct.
+    await press(LogicalKeyboardKey.arrowDown);
+    for (var i = 0; i < 6; i++) {
+      await press(LogicalKeyboardKey.arrowRight);
+    }
+    await press(LogicalKeyboardKey.enter);
+    await settle(20);
+    expect(find.byTooltip('Retour au direct'), findsNothing);
+    expect(find.text('Direct · MP4'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

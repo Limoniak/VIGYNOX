@@ -51,6 +51,7 @@ class ActivityTimeline extends StatefulWidget {
     this.filter,
     this.onReviews,
     this.onScrub,
+    this.window,
   });
   final ServerView server;
   final String camera;
@@ -60,6 +61,9 @@ class ActivityTimeline extends StatefulWidget {
   final double? now;
   final void Function(double at) onSeek;
   final double? minutePx;
+
+  /// Frise horizontale : secondes montrées à la fois, autour de [now] ; toute la période si null.
+  final double? window;
 
   /// Secondes par barre de mouvement.
   final int scale;
@@ -208,14 +212,20 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final span = widget.to - widget.from;
     final t = _drag ?? widget.now;
     final scrolls = widget.minutePx != null;
+    var from = widget.from, to = widget.to;
+    final window = widget.window;
+    if (window != null && to - from > window) {
+      from = ((t ?? to) - window / 2).clamp(from, to - window);
+      to = from + window;
+    }
+    final span = to - from;
     Widget strip(Size size, [double pad = 0]) {
       // Verticale : le haut est la fin de la période (le plus récent).
       double at(Offset p) => scrolls
-          ? widget.to - ((p.dy - pad) / (size.height - 2 * pad)).clamp(0, 1) * span
-          : widget.from + (p.dx / size.width).clamp(0, 1) * span;
+          ? to - ((p.dy - pad) / (size.height - 2 * pad)).clamp(0, 1) * span
+          : from + (p.dx / size.width).clamp(0, 1) * span;
       return Semantics(
         slider: !scrolls,
         button: scrolls,
@@ -236,8 +246,8 @@ class _ActivityTimelineState extends State<ActivityTimeline> {
             painter: _TimelinePainter(
               vertical: scrolls,
               pad: pad,
-              from: widget.from,
-              to: widget.to,
+              from: from,
+              to: to,
               t: t,
               motion: _data.motion,
               reviews: widget.filter == null ? _data.reviews : _data.reviews.where(widget.filter!).toList(),

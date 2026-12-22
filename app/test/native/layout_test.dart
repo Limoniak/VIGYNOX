@@ -280,6 +280,9 @@ void main() {
               if (await _stuck(tester, key) case final where?) problems.add('bloqué (${key.debugName}) : $where');
             }
           }
+          if (remote && shots != null) {
+            await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('$shots/telecommande/$name.png'));
+          }
           for (final f in remote ? const <Format>[] : [...formats, formats.first]) {
             format = f.name;
             use(f);
@@ -317,6 +320,33 @@ void main() {
     screen('onglet-$label', (_, _, _, _) => const Shell(), then: (t) => tab(t, label));
   }
   screen('direct', (s, c, _, _) => LivePlayerScreen(server: s, camera: c.first, cameras: c));
+  screen(
+    'direct-relecture',
+    (s, c, _, _) => LivePlayerScreen(server: s, camera: c.last, cameras: c),
+    then: (t) async {
+      if (!isTv) return;
+      for (var i = 0; i < 20; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      }
+      await settle(t);
+    },
+  );
+  screen(
+    'direct-liste',
+    (s, c, _, _) => LivePlayerScreen(server: s, camera: c.last, cameras: c),
+    then: (t) async {
+      if (!isTv) return;
+      await tap(t, find.text('Événements'));
+      bool onEvent() =>
+          FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ListTile>()?.onTap != null;
+      expect(onEvent(), isTrue, reason: 'premier événement sélectionné');
+      await t.binding.handlePopRoute();
+      await settle(t);
+      expect(find.byType(LivePlayerScreen), findsOneWidget, reason: 'Retour ferme la liste, pas le direct');
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'frise');
+      await tap(t, find.text('Événements'));
+    },
+  );
   screen(
     'direct-ptz',
     (s, c, _, _) => LivePlayerScreen(server: s, camera: c.last, cameras: c),

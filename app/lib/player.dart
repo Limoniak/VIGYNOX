@@ -39,6 +39,7 @@ class VodPlayer extends StatefulWidget {
     this.back = false,
     this.onTime,
     this.seek,
+    this.paused,
   });
   final String url;
   final bool hls;
@@ -58,6 +59,9 @@ class VodPlayer extends StatefulWidget {
   /// Heure réelle où se placer (avec [startTime]), à chaque changement.
   final ValueListenable<double>? seek;
 
+  /// Pause commandée de l'extérieur : le lecteur n'affiche alors aucune commande à lui.
+  final ValueListenable<bool>? paused;
+
   @override
   State<VodPlayer> createState() => _VodPlayerState();
 }
@@ -65,7 +69,7 @@ class VodPlayer extends StatefulWidget {
 class _VodPlayerState extends State<VodPlayer> {
   VideoPlayerController? _video;
   Object? _error;
-  bool _controls = true;
+  late bool _controls = widget.paused == null;
   bool _fullscreen = false;
   Timer? _hide;
   double? _dragging; // position (ms) pendant le glissement de la barre
@@ -76,8 +80,11 @@ class _VodPlayerState extends State<VodPlayer> {
     super.initState();
     platform.invokeMethod('keepScreenOn', true);
     widget.seek?.addListener(_seekTo);
+    widget.paused?.addListener(_setPaused);
     _open();
   }
+
+  void _setPaused() => widget.paused!.value ? _video?.pause() : _video?.play();
 
   void _seekTo() {
     final v = _video, start = widget.startTime, at = widget.seek?.value;
@@ -111,7 +118,7 @@ class _VodPlayerState extends State<VodPlayer> {
         if (start != null) widget.onTime?.call(start + video.value.position.inMilliseconds / 1000);
       });
       await video.initialize();
-      await video.play();
+      if (!(widget.paused?.value ?? false)) await video.play();
       if (mounted) setState(() {});
       _scheduleHide();
     } catch (e) {
@@ -123,6 +130,7 @@ class _VodPlayerState extends State<VodPlayer> {
   void dispose() {
     _hide?.cancel();
     widget.seek?.removeListener(_seekTo);
+    widget.paused?.removeListener(_setPaused);
     platform.invokeMethod('keepScreenOn', false);
     if (_fullscreen) _setFullscreen(false);
     _video?.dispose();
@@ -137,6 +145,7 @@ class _VodPlayerState extends State<VodPlayer> {
   }
 
   void _showControls() {
+    if (widget.paused != null) return;
     setState(() => _controls = true);
     _scheduleHide();
   }
@@ -176,7 +185,18 @@ class _VodPlayerState extends State<VodPlayer> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_fullscreen,
     onPopInvokedWithResult: (popped, _) => popped ? null : _setFullscreen(false),
-    child: _content(context),
+    // Télécommande : une touche ramène les commandes effacées, sans agir sur le bouton invisible.
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: (_, event) {
+        if (!isTv || widget.paused != null || event is KeyUpEvent) return KeyEventResult.ignored;
+        final hidden = !_controls && event.logicalKey != LogicalKeyboardKey.goBack;
+        _showControls();
+        return hidden ? KeyEventResult.handled : KeyEventResult.ignored;
+      },
+      child: _content(context),
+    ),
   );
 
   Widget _content(BuildContext context) {
