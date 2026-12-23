@@ -67,7 +67,11 @@ data class PopupPrefs(
     /** La télécommande agit sur la fenêtre : boutons Caméra, Revoir et Silence ; Retour ferme. */
     val remote: Boolean = false,
 ) {
-    fun accepts(server: Long, camera: String) = on && (cams == null || "$server/$camera" in cams)
+    fun blocked(server: Long, camera: String) = when {
+        !on -> "off"
+        cams != null && "$server/$camera" !in cams -> "camera"
+        else -> null
+    }
 
     companion object {
         /**
@@ -116,6 +120,17 @@ object TvPopup {
 
     fun allowed(ctx: Context) = Settings.canDrawOverlays(ctx)
 
+    /** Échec de la dernière ouverture ; null si elle a réussi. */
+    var failure: String? = null
+        private set
+
+    private fun prefs(ctx: Context, urgent: Boolean) =
+        PopupPrefs.parse(ctx.getSharedPreferences(MainActivity.UI_PREFS, Context.MODE_PRIVATE).getString("popup", null), urgent)
+
+    /** Ce qui empêche la fenêtre de s'afficher (clé lue par rules.dart) ; null : rien. */
+    fun blocked(ctx: Context, server: Long, camera: String, urgent: Boolean): String? =
+        if (!allowed(ctx)) "overlay" else prefs(ctx, urgent).blocked(server, camera)
+
     /**
      * [id] : celui de la notification. [preview] : aperçu demandé dans les réglages, quels que soient les caméras
      * choisies et l'interrupteur ; « Revoir » et « Silence » n'y font rien.
@@ -126,8 +141,8 @@ object TvPopup {
     ) {
         if (!isTv(ctx) || !allowed(ctx)) return
         val app = ctx.applicationContext
-        val prefs = PopupPrefs.parse(app.getSharedPreferences(MainActivity.UI_PREFS, Context.MODE_PRIVATE).getString("popup", null), urgent)
-        if (!preview && !prefs.accepts(server, camera)) return
+        val prefs = prefs(app, urgent)
+        if (!preview && prefs.blocked(server, camera) != null) return
         val power = app.getSystemService(PowerManager::class.java)
         if (!power.isInteractive) {
             if (!prefs.wake) return // écran éteint : personne ne la verrait
@@ -146,7 +161,9 @@ object TvPopup {
             }
             try {
                 current = Window(app, prefs, title, body, buttons, thumb, urgent).also { it.open(server, camera) }
+                failure = null
             } catch (e: Exception) {
+                failure = "error:$e"
                 Log.w("frigate", "fenêtre d'alerte TV : $e") // autorisation retirée entre-temps
             }
         }

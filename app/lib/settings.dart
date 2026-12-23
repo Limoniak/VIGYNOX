@@ -29,10 +29,18 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late Future<List<ServerView>> _servers = listServers();
+  bool _popups = true; // télé : fenêtres autorisées par Android
+
+  Future<void> _readPopups() async {
+    if (!isTv) return;
+    final ok = await platform.invokeMethod<bool>('overlayAllowed') ?? true;
+    if (mounted) setState(() => _popups = ok);
+  }
 
   @override
   void initState() {
     super.initState();
+    _readPopups();
     serversChanged.addListener(_reload);
   }
 
@@ -98,8 +106,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       NavTile(
                         icon: Icons.picture_in_picture_alt_outlined,
                         title: 'Fenêtres d\'alerte',
-                        subtitle: 'Caméras, taille, position, durée, essai',
-                        onTap: () => openScreen(context, const TvPopupScreen()),
+                        subtitle: _popups
+                            ? 'Caméras, taille, position, durée, essai'
+                            : 'Aucune ne s\'affiche : autorisation à donner',
+                        error: !_popups,
+                        onTap: () async {
+                          await openScreen(context, const TvPopupScreen());
+                          _readPopups();
+                        },
                       ),
                     NavTile(
                       icon: Icons.tips_and_updates_outlined,

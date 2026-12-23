@@ -142,6 +142,8 @@ tout se pilote à la télécommande (flèches, OK, retour ; cadre bleu sur l'él
   vidéo en direct, image de l'alerte ou texte seul, taille (15 à 100 %), neuf positions, durée, opacité, bip, réveil de l'écran,
   boutons à la télécommande (Caméra, Revoir, Silence 30 min ; Retour ferme), autre fenêtre pour les alertes urgentes, qu'une
   alerte normale ne remplace pas. « Voir la fenêtre maintenant » et « Simuler une vraie alerte » pour essayer.
+  Si rien ne s'affiche, l'essai dit pourquoi (autorisation Android, fenêtres désactivées, caméra non choisie, règle silencieuse) et
+  mène au réglage.
   Si la TV ne propose pas l'autorisation : `adb shell appops set io.github.limoniak.vigynox SYSTEM_ALERT_WINDOW allow`.
 - **Configurer depuis le téléphone** : sur la TV, « Configurer depuis mon téléphone » (accueil) ou l'icône téléphone
   de Réglages affiche un QR code. Sur le téléphone : Réglages › ⋮ du serveur › « Envoyer vers une télé », scan, confirmation.

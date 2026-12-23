@@ -7,6 +7,7 @@ import 'src/rust/api/alerts.dart';
 import 'src/rust/api/browse.dart' show labelName;
 import 'src/rust/api/core.dart';
 import 'tv.dart';
+import 'tv_popup.dart' show TvPopupScreen;
 import 'ui.dart';
 
 const _dayShort = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
@@ -385,23 +386,30 @@ class _SimulationSheetState extends State<_SimulationSheet> {
   String? _camera, _label;
   bool _busy = false;
   String? _result;
+  String? _blocked; // ce qui empêche l'affichage, d'après Android
 
   Future<List<CameraView>> _load() async => rememberLabels(await listCameras(serverId: _server.id));
 
   Future<void> _go(CameraView camera, String label) async {
     setState(() {
       _busy = true;
-      _result = null;
+      _result = _blocked = null;
     });
     String result;
+    String? blocked;
     try {
       final alert = await simulateAlert(serverId: _server.id, camera: camera.name, label: label);
-      final shown = await platform.invokeMethod<bool>('showAlert', {'json': alert.json, 'image': alert.image});
-      result = shown == false && !isTv
-          ? 'Android bloque les notifications de VIGYNOX : autorisez-les dans ses réglages.'
-          : alert.muted == null
-          ? 'Envoyée. Une vraie alerte de ce type s\'afficherait de la même façon.'
-          : 'Envoyée pour l\'essai, mais une vraie alerte serait restée muette : ${alert.muted}.';
+      blocked = await platform.invokeMethod<String>('showAlert', {'json': alert.json, 'image': alert.image});
+      result = switch (blocked) {
+        'notifications' => 'Android bloque les notifications de VIGYNOX : autorisez-les dans ses réglages.',
+        'overlay' => 'Rien ne s\'affiche : Android n\'autorise pas VIGYNOX à s\'afficher par-dessus les autres apps.',
+        'off' => 'Rien ne s\'affiche : les fenêtres d\'alerte sont désactivées sur cette télé.',
+        'camera' => 'Rien ne s\'affiche : cette caméra n\'est pas choisie dans les fenêtres d\'alerte.',
+        'silent' => 'Rien ne s\'affiche : la règle est silencieuse, sans fenêtre sur la télé.',
+        final other? => 'La télé a refusé la fenêtre : $other',
+        null when alert.muted == null => 'Envoyée. Une vraie alerte de ce type s\'afficherait de la même façon.',
+        null => 'Envoyée pour l\'essai, mais une vraie alerte serait restée muette : ${alert.muted}.',
+      };
     } catch (e) {
       result = describeError(e);
     }
@@ -409,6 +417,7 @@ class _SimulationSheetState extends State<_SimulationSheet> {
       setState(() {
         _busy = false;
         _result = result;
+        _blocked = blocked;
       });
     }
   }
@@ -465,7 +474,20 @@ class _SimulationSheetState extends State<_SimulationSheet> {
                 onChanged: (v) => setState(() => _label = v),
               ),
               const SizedBox(height: 8),
-              if (_result != null) Notice(_result!),
+              if (_result != null)
+                Notice(
+                  _result!,
+                  error: _blocked != null,
+                  action: const ['overlay', 'off', 'camera'].contains(_blocked)
+                      ? FilledButton(
+                          onPressed: () {
+                            setState(() => _result = _blocked = null); // périmé au retour
+                            openScreen(context, const TvPopupScreen());
+                          },
+                          child: const Text('Corriger'),
+                        )
+                      : null,
+                ),
               FilledButton.icon(
                 autofocus: isTv,
                 onPressed: _busy ? null : () => _go(camera, label),

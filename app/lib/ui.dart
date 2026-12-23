@@ -209,17 +209,27 @@ class SettingsCard extends StatelessWidget {
 
 /// Ligne qui ouvre un autre écran.
 class NavTile extends StatelessWidget {
-  const NavTile({super.key, required this.icon, required this.title, this.subtitle, required this.onTap});
+  const NavTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
+    this.error = false,
+  });
   final IconData icon;
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
+  final bool error;
 
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon),
+    leading: Icon(icon, color: error ? Theme.of(context).colorScheme.error : null),
     title: Text(title),
-    subtitle: subtitle == null ? null : Text(subtitle!),
+    subtitle: subtitle == null
+        ? null
+        : Text(subtitle!, style: error ? TextStyle(color: Theme.of(context).colorScheme.error) : null),
     trailing: const Icon(Icons.chevron_right),
     onTap: onTap,
   );

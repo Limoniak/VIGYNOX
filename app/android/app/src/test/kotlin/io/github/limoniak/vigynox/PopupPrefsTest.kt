@@ -1,8 +1,8 @@
 package io.github.limoniak.vigynox
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PopupPrefsTest {
@@ -31,11 +31,11 @@ class PopupPrefsTest {
     @Test
     fun onlyChosenCamerasPop() {
         val p = PopupPrefs.parse("""{"cams":["1/entree"]}""")
-        assertTrue(p.accepts(1, "entree"))
-        assertFalse(p.accepts(2, "entree"))
-        assertTrue(PopupPrefs().accepts(2, "jardin"))
-        assertFalse(PopupPrefs.parse("""{"cams":[]}""").accepts(1, "entree"))
-        assertFalse(PopupPrefs(on = false).accepts(1, "entree"))
+        assertNull(p.blocked(1, "entree"))
+        assertEquals("camera", p.blocked(2, "entree"))
+        assertNull(PopupPrefs().blocked(2, "jardin"))
+        assertNotNull(PopupPrefs.parse("""{"cams":[]}""").blocked(1, "entree"))
+        assertEquals("off", PopupPrefs(on = false).blocked(1, "entree"))
     }
 
     @Test

@@ -271,10 +271,19 @@ class MainActivity : FlutterActivity() {
                     )
                 }.isSuccess)
                 "setWatching" -> setWatching(call.arguments as Boolean, result)
-                // Alerte d'essai (voir simulate_alert), par le même chemin qu'une vraie. Faux si Android la bloque.
+                // Alerte d'essai (voir simulate_alert), par le même chemin qu'une vraie. Rend ce qui l'empêche de s'afficher, ou null.
                 "showAlert" -> {
-                    Notifier(this).notify(call.argument<String>("json")!!, call.argument<ByteArray>("image"))
-                    result.success(getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
+                    val json = call.argument<String>("json")!!
+                    Notifier(this).notify(json, call.argument<ByteArray>("image"))
+                    val n = org.json.JSONObject(json)
+                    val style = n.getString("style")
+                    if (!TvPopup.isTv(this)) {
+                        val on = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+                        result.success(if (on) null else "notifications")
+                    } else if (style == "silent") result.success("silent")
+                    else window.decorView.post { // après l'ouverture de la fenêtre, elle aussi mise en file
+                        result.success(TvPopup.blocked(this, n.getLong("server"), n.getString("camera"), style == "urgent") ?: TvPopup.failure)
+                    }
                 }
                 // Réglages de la fenêtre TV : aperçu immédiat.
                 "previewPopup" -> {

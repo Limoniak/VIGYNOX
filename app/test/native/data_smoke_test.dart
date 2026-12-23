@@ -991,12 +991,14 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final alerts = <Map<Object?, Object?>>[];
+    String? blocked;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('frigate/platform'),
       (call) async {
+        if (call.method == 'overlayAllowed') return false;
         if (call.method != 'showAlert') return null;
         alerts.add(call.arguments as Map<Object?, Object?>);
-        return true;
+        return blocked;
       },
     );
     await tester.pumpWidget(const MaterialApp(home: RulesScreen()));
@@ -1013,6 +1015,17 @@ void main() {
     final sent = jsonDecode(alerts.single['json']! as String) as Map<String, dynamic>;
     expect(sent, containsPair('style', 'normal'));
     expect(sent['link'], startsWith('frigate://live/'));
+    // Télé sans l'autorisation : l'essai le dit, et mène au réglage.
+    blocked = 'overlay';
+    await tester.tap(find.text('Envoyer l\'alerte d\'essai'));
+    await settle(tester);
+    expect(find.textContaining('Une vraie alerte de ce type'), findsNothing);
+    await tester.tap(find.text('Corriger'));
+    await settle(tester);
+    expect(find.text('Autoriser'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    blocked = null;
     await tester.tapAt(const Offset(200, 20)); // ferme la feuille
     await settle(tester);
     await tester.tap(find.byType(Switch).first); // coupe la seule règle
