@@ -108,8 +108,12 @@ impl Core {
     /// Jeton donné par Google : l'adresse est transmise à Frigate si elle est nouvelle.
     pub async fn push_registered(&self, id: i64, token: &str) -> Result<(), Error> {
         let mut st = self.store.push(id).await?;
-        if st.vapid.is_empty() || !valid_token(token) {
+        if st.vapid.is_empty() {
             return Err(Error::Rejected("inscription inattendue".into()));
+        }
+        if !valid_token(token) {
+            self.push_failed(id, "jeton illisible").await?;
+            return Err(Error::Rejected("jeton Google illisible".into()));
         }
         let endpoint = format!("https://fcm.googleapis.com/fcm/send/{token}");
         if st.endpoint.as_ref() == Some(&endpoint) {
@@ -122,6 +126,14 @@ impl Core {
         }
         self.store.set_push(id, &st).await?;
         result
+    }
+
+    /// Google n'a pas donné de jeton : la raison est gardée pour l'écran.
+    pub async fn push_failed(&self, id: i64, reason: &str) -> Result<(), Error> {
+        let mut st = self.store.push(id).await?;
+        let reason: String = reason.chars().take(120).collect();
+        st.error = Some(format!("Google n'a pas inscrit ce téléphone : {reason}."));
+        self.store.set_push(id, &st).await
     }
 
     async fn push_subscribe(&self, id: i64, endpoint: &str) -> Result<(), Error> {

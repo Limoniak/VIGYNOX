@@ -1443,8 +1443,11 @@ async fn push_is_trusted_only_after_a_real_wakeup() {
     assert!(core.push_registered(1, token).await.is_err(), "rien n'a été demandé");
     assert_eq!(core.push_keys().await.unwrap(), [(1, key.clone())]);
     assert!(core.push_registered(1, "../../autre?x=1&y=jeton").await.is_err());
+    core.push_failed(1, "SERVICE_NOT_AVAILABLE").await.unwrap();
+    assert!(core.push_states().await.unwrap()[0].1.error.as_deref().unwrap().contains("SERVICE_NOT_AVAILABLE"));
     core.push_registered(1, token).await.unwrap();
     core.push_registered(1, token).await.unwrap();
+    assert_eq!(core.push_states().await.unwrap()[0].1.error, None, "une inscription réussie efface l'erreur");
     let sent: Vec<_> = frigate.received_requests().await.unwrap().into_iter().filter(|r| r.url.path().ends_with("/register")).collect();
     assert_eq!(sent.len(), 1, "une seule inscription");
     let sub: serde_json::Value = serde_json::from_slice(&sent[0].body).unwrap();

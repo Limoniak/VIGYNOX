@@ -20,7 +20,7 @@ class PushScreen extends StatefulWidget {
 
 class _PushScreenState extends State<PushScreen> {
   List<PushView>? _states;
-  bool _late = false; // Google ne répond pas
+  bool _late = false; // ni jeton ni erreur
   int? _testing;
   late final Timer _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
   Timer? _patience;
@@ -41,7 +41,7 @@ class _PushScreenState extends State<PushScreen> {
 
   void _sync() {
     _patience?.cancel();
-    _patience = Timer(const Duration(seconds: 30), () => mounted ? setState(() => _late = true) : null);
+    _patience = Timer(const Duration(seconds: 45), () => mounted ? setState(() => _late = true) : null);
     setState(() => _late = false);
     platform.invokeMethod('pushSync');
     _refresh();
@@ -150,7 +150,7 @@ class _PushScreenState extends State<PushScreen> {
         'Téléphone inscrit. Redémarrez Frigate pour qu\'il le prenne en compte, puis essayez. '
             'D\'ici là, la connexion permanente reste active.',
       ),
-      _ when _late => (Icons.error_outline, 'Google ne répond pas. Vérifiez la connexion et les services Google Play.'),
+      _ when _late => (Icons.error_outline, 'Pas de réponse. Vérifiez la connexion, puis réessayez.'),
       _ => (Icons.hourglass_empty, 'Inscription en cours…'),
     };
     return SettingsCard(

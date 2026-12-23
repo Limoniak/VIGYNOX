@@ -1,12 +1,22 @@
 package io.github.limoniak.vigynox
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
 import android.os.PowerManager
 import android.util.Log
 import org.json.JSONArray
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
@@ -43,27 +53,64 @@ class PushReceiver : BroadcastReceiver() {
 
         private fun request(ctx: Context, id: Long, key: String, delete: Boolean) {
             val subtype = "wp:$id:${key.take(16)}"
-            ctx.sendBroadcast(Intent("com.google.iid.TOKEN_REQUEST").apply {
-                setPackage(GMS)
-                putExtra("scope", "GCM")
-                putExtra("sender", key)
-                putExtra("subscription", key)
-                putExtra("X-subscription", key)
-                putExtra("subtype", subtype)
-                putExtra("X-subtype", subtype)
-                putExtra("kid", "0:$id") // rendu devant le jeton
-                if (delete) putExtra("delete", "1")
-                // Prouve à Google quelle app demande.
-                putExtra("app", PendingIntent.getBroadcast(ctx, 0, Intent(), PendingIntent.FLAG_IMMUTABLE))
-            })
+            val data = Bundle().apply {
+                putString("scope", "GCM")
+                for (name in listOf("sender", "subscription", "X-subscription")) putString(name, key)
+                for (name in listOf("subtype", "X-subtype")) putString(name, subtype)
+                putString("kid", "0:$id") // rendu devant le jeton
+                if (delete) putString("delete", "1")
+            }
+            val reply = runCatching { call(ctx, REGISTER, data, 30) }
+            if (delete) return
+            val answer = reply.getOrNull()?.getBundle("data")
+            val token = token(id, answer?.getString("registration_id"))
+            if (token != null) return NativeCore.pushRegistered(id, token)
+            val reason = answer?.getString("error") ?: reply.exceptionOrNull()?.let { it.message ?: "pas de réponse en 30 s" } ?: "réponse vide"
+            Log.w("frigate", "inscription Google : $reason")
+            NativeCore.pushFailed(id, reason)
         }
 
-        /** `0:<serveur>:<jeton>` ; le jeton contient lui-même des « : ». */
-        fun registration(value: String?): Pair<Long, String>? {
-            val parts = value?.split(":", limit = 3) ?: return null
-            val id = parts.getOrNull(1)?.toLongOrNull() ?: return null
-            return parts.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let { id to it }
+        private const val REGISTER = 1
+        private const val ACK = 2
+
+        /** Une question aux services Google Play et leur réponse, par la liaison qu'emploie le code de Google. Bloquant. */
+        private fun call(ctx: Context, what: Int, data: Bundle, seconds: Long): Bundle {
+            val reply = CompletableFuture<Bundle>()
+            val inbox = Messenger(Handler(Looper.getMainLooper()) { reply.complete(it.data) })
+            val link = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+                    val question = Message.obtain(null, what, 1, 0).apply {
+                        replyTo = inbox
+                        this.data = Bundle().apply {
+                            putBoolean("oneWay", what == ACK)
+                            putString("pkg", ctx.packageName)
+                            putBundle("data", data)
+                        }
+                    }
+                    runCatching { Messenger(binder).send(question) }.onFailure { reply.completeExceptionally(it) }
+                }
+
+                override fun onServiceDisconnected(name: ComponentName) {
+                    reply.completeExceptionally(IllegalStateException("services Google Play arrêtés"))
+                }
+
+                override fun onNullBinding(name: ComponentName) {
+                    reply.completeExceptionally(IllegalStateException("services Google Play fermés à cette app"))
+                }
+            }
+            try {
+                val service = Intent("com.google.android.c2dm.intent.REGISTER").setPackage(GMS)
+                check(ctx.bindService(service, link, Context.BIND_AUTO_CREATE)) { "services Google Play introuvables" }
+                return reply.get(seconds, TimeUnit.SECONDS)
+            } catch (e: ExecutionException) {
+                throw e.cause ?: e
+            } finally {
+                runCatching { ctx.unbindService(link) }
+            }
         }
+
+        /** Jeton seul, ou précédé de `0:<serveur>:`. Il contient lui-même des « : ». */
+        fun token(id: Long, value: String?) = value?.removePrefix("0:$id:")?.takeIf { it.isNotEmpty() }
 
         /** `wp:<serveur>:<début de la clé>`. */
         fun wakeup(subtype: String?): Pair<Long, String>? {
@@ -74,25 +121,24 @@ class PushReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (!isOn(ctx) || !WatchService.isOn(ctx)) return
+        if (intent.action != "com.google.android.c2dm.intent.RECEIVE" || !isOn(ctx) || !WatchService.isOn(ctx)) return
         val app = ctx.applicationContext
-        when (intent.action) {
-            "com.google.android.c2dm.intent.REGISTRATION" -> {
-                val (id, token) = registration(intent.getStringExtra("registration_id"))
-                    ?: return Unit.also { Log.w("frigate", "inscription Google refusée : ${intent.getStringExtra("error")}") }
-                thread(name = "frigate-push") { NativeCore.pushRegistered(id, token) }
-            }
-            "com.google.android.c2dm.intent.RECEIVE" -> {
-                val (id, key) = wakeup(intent.getStringExtra("subtype")) ?: return
-                if (!WatchService.isRunning()) {
-                    // Android a coupé le service : ce réveil donne le droit de le relancer, et il lira l'alerte. 60 s d'éveil au plus.
-                    ctx.getSystemService(PowerManager::class.java)
-                        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vigynox:push").acquire(60_000)
-                    runCatching { WatchService.sync(app) }.onFailure { Log.w("frigate", "surveillance non relancée : $it") }
-                    return
-                }
-                PollReceiver.read(app) { NativeCore.pushReceived(id, key) }
+        val (id, key) = wakeup(intent.getStringExtra("subtype")) ?: return
+        intent.getStringExtra("google.message_id")?.let { message ->
+            // Accusé de réception, comme le code de Google : sans lui, le message passe pour perdu.
+            val pending = goAsync()
+            thread(name = "frigate-push") {
+                runCatching { call(app, ACK, Bundle().apply { putString("google.message_id", message) }, 5) }
+                pending.finish()
             }
         }
+        if (!WatchService.isRunning()) {
+            // Android a coupé le service : ce réveil donne le droit de le relancer, et il lira l'alerte. 60 s d'éveil au plus.
+            ctx.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vigynox:push").acquire(60_000)
+            runCatching { WatchService.sync(app) }.onFailure { Log.w("frigate", "surveillance non relancée : $it") }
+            return
+        }
+        PollReceiver.read(app) { NativeCore.pushReceived(id, key) }
     }
 }

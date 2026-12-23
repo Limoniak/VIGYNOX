@@ -201,7 +201,7 @@ Tests `real_server_test`, `real_app_test` et `real_frigate_*` :
 - Lecture d'un clip Review (HLS) en entier.
 - Surveillance des alertes à distance après une connexion SSO Pangolin.
 - Certificat client (mTLS) derrière un proxy qui l'exige.
-- Réveil par Google avec de vrais services Google Play : inscription et réception simulées sur émulateur, envoi vérifié côté Frigate 0.18.4.
+- Réveil par Google avec de vrais services Google Play : inscription (liaison `c2dm.intent.REGISTER`, comme Firebase et UnifiedPush 3.1), refus et réception simulés sur émulateur, envoi vérifié côté Frigate 0.18.4. La diffusion `com.google.iid.TOKEN_REQUEST`, employée en v0.1.27, est restée sans réponse sur un vrai téléphone.
 - Écran Santé sur Frigate 0.19 (0.18 validé sur la démo).
 - Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.

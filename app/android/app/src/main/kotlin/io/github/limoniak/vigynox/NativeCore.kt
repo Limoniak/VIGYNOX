@@ -30,6 +30,7 @@ object NativeCore {
 
     /** Jeton donné par Google, transmis à Frigate. Bloquant. */
     external fun pushRegistered(serverId: Long, token: String)
+    external fun pushFailed(serverId: Long, reason: String)
     external fun pushReceived(serverId: Long, key: String)
 
     /** Tous les serveurs réveillent bien ce téléphone. */

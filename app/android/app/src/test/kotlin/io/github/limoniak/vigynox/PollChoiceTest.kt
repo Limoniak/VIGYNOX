@@ -24,8 +24,8 @@ class PollChoiceTest {
 
     @Test
     fun googleAnswersAreReadStrictly() {
-        assertEquals(12L to "abc:APA91b_x", PushReceiver.registration("0:12:abc:APA91b_x"))
-        for (bad in listOf(null, "", "abc", "0:12", "0:12:", "0:x:jeton")) assertNull(PushReceiver.registration(bad))
+        for (reply in listOf("0:12:abc:APA91b_x", "abc:APA91b_x")) assertEquals("abc:APA91b_x", PushReceiver.token(12, reply))
+        for (bad in listOf(null, "", "0:12:")) assertNull(PushReceiver.token(12, bad))
         assertEquals(3L to "BKey-_1", PushReceiver.wakeup("wp:3:BKey-_1"))
         for (bad in listOf(null, "", "wp:3", "xx:3:cle", "wp:x:cle")) assertNull(PushReceiver.wakeup(bad))
     }

@@ -101,9 +101,9 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Google réveille bien ce téléphone.'), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 45));
     await tester.pump();
-    expect(find.textContaining('Google ne répond pas'), findsOneWidget);
+    expect(find.textContaining('Pas de réponse'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

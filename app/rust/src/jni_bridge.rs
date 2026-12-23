@@ -181,6 +181,13 @@ pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushRegistered
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushFailed(mut env: JNIEnv, _class: JClass, id: jni::sys::jlong, reason: JString) {
+    if let (Ok(core), Ok(reason)) = (core(), env.get_string(&reason)) {
+        let _ = RUNTIME.block_on(core.push_failed(id, &String::from(reason)));
+    }
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushReceived(mut env: JNIEnv, _class: JClass, id: jni::sys::jlong, key: JString) {
     if let (Ok(core), Ok(key)) = (core(), env.get_string(&key)) {
         let _ = RUNTIME.block_on(core.push_received(id, &String::from(key)));
