@@ -82,9 +82,11 @@ class _PushScreenState extends State<PushScreen> {
         await _refresh();
         woken = _states?.any((s) => s.serverId == before.serverId && s.last > before.last) ?? false;
       }
-      if (mounted) {
-        say(context, woken ? 'Google réveille bien ce téléphone.' : 'Rien reçu en 20 s. Frigate a-t-il redémarré ?');
+      if (!woken) {
+        await pushDiagnose(serverId: before.serverId);
+        await _refresh();
       }
+      if (mounted) say(context, woken ? 'Google réveille bien ce téléphone.' : 'Rien reçu. La cause est affichée.');
     } catch (e) {
       if (mounted) say(context, describeError(e));
     }

@@ -1408,6 +1408,45 @@ async fn real_frigate_live_stream_keeps_going() {
 
 /// Réveil par Google : la connexion permanente ne se ferme qu'après un vrai réveil, et revient si une alerte passe sans.
 #[tokio::test]
+async fn push_test_failure_names_its_cause() {
+    let frigate = MockServer::start().await;
+    let get = |p: &str, v: serde_json::Value| Mock::given(path(p.to_owned())).respond_with(ResponseTemplate::new(200).set_body_json(v));
+    Mock::given(path("/api/version")).respond_with(ResponseTemplate::new(200).set_body_string("0.18.4")).mount(&frigate).await;
+    get("/api/config", serde_json::json!({ "auth": { "enabled": true } })).mount(&frigate).await;
+    get("/api/stats", serde_json::json!({ "cameras": {}, "service": { "uptime": 100 } })).mount(&frigate).await;
+    let user = |name: &str, role: &str| serde_json::json!({ "username": name, "role": role });
+    get("/api/profile", user("sso", "viewer")).up_to_n_times(1).mount(&frigate).await;
+    get("/api/profile", user("sso", "admin")).mount(&frigate).await;
+    get("/api/users", serde_json::json!([user("admin", "admin")])).up_to_n_times(1).mount(&frigate).await;
+    get("/api/users", serde_json::json!([user("admin", "admin"), user("sso", "admin")])).mount(&frigate).await;
+    get("/api/logs/frigate", serde_json::json!({ "totalLines": 1, "lines": ["ok"] })).up_to_n_times(1).mount(&frigate).await;
+    get("/api/logs/frigate", serde_json::json!({ "totalLines": 2, "lines": [
+        "2026-12-23 frigate.comms.webpush ERROR : Error processing notification: HTTPSConnectionPool(host='fcm.googleapis.com'): url: /fcm/send/jeton-secret (Caused by x)", "autre"
+    ] })).mount(&frigate).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db"), &[7u8; 32]).await.unwrap();
+    let conn = Arc::new(ServerConn::build(&settings(Some(frigate.uri()), None, AuthKind::None), &secrets()).unwrap());
+    core.servers.write().unwrap().insert(1, conn);
+    let refused = core.push_test(1).await.unwrap_err().to_string();
+    assert!(refused.contains("administrateur"), "{refused}");
+
+    let now = crate::realtime::now_ts();
+    // Ordre des causes : compte inconnu, pas de redémarrage, rien au journal, échec au journal.
+    for (since, cause) in [(0.0, "« sso »"), (now - 50.0, "redémarré"), (now - 500.0, "aucun échec"), (now - 500.0, "Frigate : Error processing")] {
+        let endpoint = Some("https://fcm.googleapis.com/fcm/send/jeton-secret".to_owned());
+        core.store.set_push(1, &crate::push::PushState { endpoint, since, ok: true, ..Default::default() }).await.unwrap();
+        core.push_diagnose(1).await.unwrap();
+        let st = core.store.push(1).await.unwrap();
+        let error = st.error.unwrap();
+        assert!(error.contains(cause), "{error}");
+        assert!(!error.contains("jeton-secret"));
+        assert!(!st.ok);
+        assert_eq!(st.endpoint.is_none(), cause == "« sso »");
+    }
+}
+
+#[tokio::test]
 async fn push_is_trusted_only_after_a_real_wakeup() {
     struct Quiet;
     impl crate::realtime::Sink for Quiet {
@@ -1506,4 +1545,7 @@ async fn real_frigate_registers_a_phone_and_sends() {
     }
     // Sans politique de redémarrage, le conteneur de démo s'arrête : `docker update --restart always frigate-demo` avant.
     core.push_test(id).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(14)).await;
+    core.push_diagnose(id).await.unwrap();
+    println!("{:?}", core.push_states().await.unwrap());
 }

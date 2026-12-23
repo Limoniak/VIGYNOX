@@ -34,6 +34,12 @@ pub async fn push_test(server_id: i64) -> Result<(), CoreError> {
     run(async move { core.push_test(server_id).await }).await
 }
 
+/// Essai sans réveil : cherche la cause, rendue par `push_states`.
+pub async fn push_diagnose(server_id: i64) -> Result<(), CoreError> {
+    let core = core()?;
+    run(async move { core.push_diagnose(server_id).await }).await
+}
+
 pub async fn restart_frigate(server_id: i64) -> Result<(), CoreError> {
     let core = core()?;
     run(async move { core.restart_frigate(server_id).await }).await

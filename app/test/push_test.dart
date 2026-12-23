@@ -25,6 +25,10 @@ class _Core implements RustLibApi {
     if (name.contains('ListSilences')) return Future.value(<SilenceView>[]);
     if (name.contains('NightHours')) return Future<(String, String)?>.value();
     if (name.contains('AlertMode')) return Future.value(0);
+    if (name.contains('PushDiagnose')) {
+      states = [push(1, error: 'Frigate n\'a pas redémarré'), ...states.skip(1)];
+      return Future<void>.value();
+    }
     if (name.contains('RestartFrigate') || name.contains('PushTest')) {
       asked.add(name.contains('PushTest') ? 'essai' : 'redémarrage');
       return Future<void>.value();
@@ -100,6 +104,14 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Google réveille bien ce téléphone.'), findsOneWidget);
+
+    core.states = [push(1), ...core.states.skip(1)];
+    await tester.pump(const Duration(seconds: 5));
+    await tester.tap(find.text('Essayer').first);
+    for (var i = 0; i < 21; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('Frigate n\'a pas redémarré'), findsOneWidget, reason: 'cause de l\'échec');
 
     await tester.pump(const Duration(seconds: 45));
     await tester.pump();

@@ -15,6 +15,10 @@ Future<List<PushView>> pushStates() =>
 Future<void> pushTest({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiPushPushTest(serverId: serverId);
 
+/// Essai sans réveil : cherche la cause, rendue par `push_states`.
+Future<void> pushDiagnose({required PlatformInt64 serverId}) =>
+    RustLib.instance.api.crateApiPushPushDiagnose(serverId: serverId);
+
 Future<void> restartFrigate({required PlatformInt64 serverId}) =>
     RustLib.instance.api.crateApiPushRestartFrigate(serverId: serverId);
 

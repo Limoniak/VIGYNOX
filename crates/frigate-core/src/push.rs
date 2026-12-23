@@ -23,7 +23,9 @@ pub struct PushState {
     pub ok: bool,
     /// Dernier réveil, secondes Unix.
     pub last: f64,
-    /// Ce qui a empêché la dernière inscription.
+    /// Inscription dans Frigate, secondes Unix ; 0 : inconnue.
+    pub since: f64,
+    /// Ce qui a empêché la dernière inscription ou le dernier essai.
     pub error: Option<String>,
 }
 
@@ -53,6 +55,55 @@ async fn fetch_key(conn: &ServerConn) -> Result<String, Error> {
         return Err(Error::Rejected("Clé de notification de Frigate illisible.".into()));
     }
     Ok(key)
+}
+
+/// Compte vu par Frigate : nom et rôle. `None` si cette version ne le dit pas.
+async fn account(conn: &ServerConn) -> Option<(String, String)> {
+    let v: serde_json::Value = conn.get_json("/api/profile").await.ok()?;
+    Some((v["username"].as_str()?.to_owned(), v["role"].as_str()?.to_owned()))
+}
+
+/// Frigate répond « enregistré » même quand le compte n'est pas dans ses utilisateurs, sans rien garder.
+async fn check_known(conn: &ServerConn) -> Result<(), Error> {
+    let Some((mut name, _)) = account(conn).await else { return Ok(()) };
+    let config: serde_json::Value = conn.get_json("/api/config").await?;
+    if config.pointer("/auth/enabled").and_then(|e| e.as_bool()) == Some(false) {
+        name = "admin".into(); // celui que Frigate emploie sans authentification
+    }
+    // Liste réservée aux administrateurs : sans elle, rien à conclure.
+    let Ok(users) = conn.get_json::<Vec<serde_json::Value>>("/api/users").await else { return Ok(()) };
+    if users.iter().any(|u| u["username"].as_str() == Some(&name)) {
+        return Ok(());
+    }
+    Err(Error::Rejected(format!(
+        "Frigate ne garde pas l'inscription : « {name} » n'est pas dans ses utilisateurs. Ajoutez-le dans Frigate › \
+         Paramètres › Utilisateurs, ou connectez ce serveur avec un compte Frigate, puis réessayez."
+    )))
+}
+
+/// Frigate ignore sans le dire les demandes d'un compte qui n'est pas administrateur.
+async fn check_admin(conn: &ServerConn) -> Result<(), Error> {
+    match account(conn).await {
+        Some((name, role)) if role != "admin" => Err(Error::Rejected(format!(
+            "Frigate ignore cette demande : « {name} » n'est pas administrateur (rôle {role})."
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// Dernière ligne du journal de Frigate sur un envoi raté, sans l'adresse du téléphone.
+fn log_failure(lines: &[String]) -> Option<String> {
+    const SIGNS: [&str; 5] = [
+        "Failed to send notification",
+        "Error processing notification",
+        "Skipping invalid notification",
+        "notification subscriptions for",
+        "Email must be provided",
+    ];
+    let line = lines.iter().rev().find(|l| SIGNS.iter().any(|s| l.contains(s)))?;
+    let line = line.split_once(" : ").map_or(line.as_str(), |(_, message)| message); // sans date ni module
+    let words = line.split_whitespace().map(|w| if w.contains("/fcm/send/") { "…" } else { w });
+    Some(words.collect::<Vec<_>>().join(" ").chars().take(300).collect())
 }
 
 /// Une lecture programmée a trouvé une alerte commencée à `start` : sans réveil autour, Google ne prévient plus.
@@ -122,7 +173,7 @@ impl Core {
         let result = self.push_subscribe(id, &endpoint).await;
         st.error = result.as_ref().err().map(|e| e.to_string());
         if result.is_ok() {
-            (st.endpoint, st.ok) = (Some(endpoint), false);
+            (st.endpoint, st.ok, st.since) = (Some(endpoint), false, now_ts());
         }
         self.store.set_push(id, &st).await?;
         result
@@ -137,6 +188,7 @@ impl Core {
     }
 
     async fn push_subscribe(&self, id: i64, endpoint: &str) -> Result<(), Error> {
+        check_known(&*self.conn(id)?).await?;
         let failed = |_| Error::Rejected("tirage aléatoire impossible".into());
         let rng = ring::rand::SystemRandom::new();
         // Clé privée jetée aussitôt : personne ne pourra lire ces messages, l'app comprise.
@@ -153,7 +205,7 @@ impl Core {
     pub async fn push_received(&self, id: i64, key: &str) -> Result<(), Error> {
         let mut st = self.store.push(id).await?;
         if st.endpoint.is_some() && !key.is_empty() && st.vapid.starts_with(key) {
-            (st.ok, st.last) = (true, now_ts());
+            (st.ok, st.last, st.error) = (true, now_ts(), None);
             self.store.set_push(id, &st).await?;
         }
         Ok(())
@@ -173,11 +225,45 @@ impl Core {
 
     /// Notification d'essai de Frigate, envoyée à tous ses appareils inscrits.
     pub async fn push_test(&self, id: i64) -> Result<(), Error> {
-        self.conn(id)?.ws_send("notification_test", "").await
+        let conn = self.conn(id)?;
+        check_admin(&conn).await?;
+        conn.ws_send("notification_test", "").await
+    }
+
+    /// Essai sans réveil : la connexion permanente reprend, et la cause trouvée est gardée pour l'écran.
+    pub async fn push_diagnose(&self, id: i64) -> Result<(), Error> {
+        let conn = self.conn(id)?;
+        let since = self.store.push(id).await?.since;
+        let lost = check_known(&conn).await.err().map(|e| e.to_string());
+        let forget = lost.is_some();
+        let cause = if let Some(cause) = lost {
+            cause
+        } else if self.stats(id).await.is_ok_and(|s| now_ts() - (s.service.uptime as f64) < since) {
+            "Frigate n'a pas redémarré depuis l'inscription de ce téléphone.".into()
+        } else {
+            let log = conn.get_json::<serde_json::Value>("/api/logs/frigate?start=-1000").await.ok();
+            let lines = log.and_then(|v| serde_json::from_value::<Vec<String>>(v["lines"].clone()).ok());
+            match lines.map(|l| log_failure(&l)) {
+                Some(Some(line)) => format!("Journal de Frigate : {line}"),
+                Some(None) => "Frigate ne signale aucun échec, mais aucun réveil n'est arrivé jusqu'ici.".into(),
+                None => "Aucun réveil reçu, et le journal de Frigate est illisible avec ce compte.".into(),
+            }
+        };
+        let mut st = self.store.push(id).await?;
+        if st.last >= now_ts() - 60.0 {
+            return Ok(()); // arrivé pendant la recherche
+        }
+        (st.ok, st.error) = (false, Some(cause));
+        if forget {
+            st.endpoint = None; // à refaire une fois le compte corrigé
+        }
+        self.store.set_push(id, &st).await
     }
 
     /// Frigate ne lit les nouvelles inscriptions qu'à son démarrage. Compte administrateur requis.
     pub async fn restart_frigate(&self, id: i64) -> Result<(), Error> {
-        self.conn(id)?.ws_send("restart", "").await
+        let conn = self.conn(id)?;
+        check_admin(&conn).await?;
+        conn.ws_send("restart", "").await
     }
 }

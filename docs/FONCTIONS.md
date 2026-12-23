@@ -108,6 +108,8 @@ Rien n'est changé sans confirmation ; le réglage est écrit dans Frigate et ap
     l'inscription, car Frigate 0.18 ne lit les nouveaux appareils qu'à son démarrage. L'écran « Alertes par Google » le propose.
   - La connexion permanente ne se ferme qu'après un réveil réellement reçu, et revient si une alerte arrive sans réveil.
   - Frigate n'envoie que les alertes, pas les détections ni les alertes très rapprochées : lecture de secours toutes les 15 min environ.
+  - Un essai sans réveil affiche sa cause : compte absent des utilisateurs de Frigate (il répond « enregistré » sans rien garder), compte
+    non administrateur, Frigate pas redémarré, ou échec d'envoi lu dans son journal.
   - Il faut les services Google Play. Pas proposé sur Android TV, toujours branchée.
 - Écran éteint ou autre app : direct, micro et rafraîchissements s'arrêtent, et reprennent au retour.
 - **Batterie** : si Android optimise l'app, l'onglet Réglages propose de l'exclure (certains constructeurs coupent sinon les alertes).

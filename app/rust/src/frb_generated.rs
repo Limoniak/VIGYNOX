@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1548485434;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1984156563;
 
 // Section: executor
 
@@ -2507,6 +2507,42 @@ fn wire__crate__api__control__ptz_info_impl(
                     (move || async move {
                         let output_ok =
                             crate::api::control::ptz_info(api_server_id, api_camera).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__push__push_diagnose_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "push_diagnose",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_server_id = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, crate::api::core::CoreError>(
+                    (move || async move {
+                        let output_ok = crate::api::push::push_diagnose(api_server_id).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -6159,61 +6195,64 @@ fn pde_ffi_dispatcher_primary_impl(
         62 => wire__crate__api__pair__pair_wait_impl(port, ptr, rust_vec_len, data_len),
         63 => wire__crate__api__control__ptz_impl(port, ptr, rust_vec_len, data_len),
         64 => wire__crate__api__control__ptz_info_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__push__push_states_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__push__push_test_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__library__reclassify_dataset_image_impl(
+        65 => wire__crate__api__push__push_diagnose_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__push__push_states_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__push__push_test_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__library__reclassify_dataset_image_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__library__reclassify_face_impl(port, ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__browse__recording_days_impl(port, ptr, rust_vec_len, data_len),
-        71 => {
+        69 => wire__crate__api__library__reclassify_face_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__browse__recording_days_impl(port, ptr, rust_vec_len, data_len),
+        72 => {
             wire__crate__api__admin__regenerate_description_impl(port, ptr, rust_vec_len, data_len)
         }
-        72 => wire__crate__api__control__rename_export_impl(port, ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__library__rename_face_impl(port, ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__library__reprocess_face_impl(port, ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__control__restart_frigate_impl(port, ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__push__restart_frigate_impl(port, ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__browse__review_events_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__admin__save_camera_group_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__admin__save_config_impl(port, ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__core__save_rule_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__core__save_server_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__browse__search_events_impl(port, ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__core__server_health_impl(port, ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__admin__service_logs_impl(port, ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__alerts__set_alert_mode_impl(port, ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__alerts__set_alert_zones_impl(port, ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__admin__set_description_impl(port, ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__alerts__set_night_hours_impl(port, ptr, rust_vec_len, data_len),
-        90 => {
+        73 => wire__crate__api__control__rename_export_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__library__rename_face_impl(port, ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__library__reprocess_face_impl(port, ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__control__restart_frigate_impl(port, ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__push__restart_frigate_impl(port, ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__browse__review_events_impl(port, ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__admin__save_camera_group_impl(port, ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__admin__save_config_impl(port, ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__core__save_rule_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__core__save_server_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__browse__search_events_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__core__server_health_impl(port, ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__admin__service_logs_impl(port, ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__alerts__set_alert_mode_impl(port, ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__alerts__set_alert_zones_impl(port, ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__admin__set_description_impl(port, ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__alerts__set_night_hours_impl(port, ptr, rust_vec_len, data_len),
+        91 => {
             wire__crate__api__alerts__set_object_threshold_impl(port, ptr, rust_vec_len, data_len)
         }
-        91 => wire__crate__api__control__set_reviewed_impl(port, ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__core__set_sso_cookies_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__admin__set_sub_label_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__control__set_switch_impl(port, ptr, rust_vec_len, data_len),
-        95 => wire__crate__api__core__silence_camera_impl(port, ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__alerts__simulate_alert_impl(port, ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__control__start_manual_event_impl(port, ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__motion__start_motion_search_impl(port, ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__core__stats_history_impl(port, ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__library__train_face_impl(port, ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__library__train_model_impl(port, ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__tv__tv_connect_impl(port, ptr, rust_vec_len, data_len),
-        105 => wire__crate__api__tv__tv_install_impl(port, ptr, rust_vec_len, data_len),
-        106 => wire__crate__api__tv__tv_pair_impl(port, ptr, rust_vec_len, data_len),
-        107 => wire__crate__api__core__unreviewed_alerts_impl(port, ptr, rust_vec_len, data_len),
-        108 => {
+        92 => wire__crate__api__control__set_reviewed_impl(port, ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__core__set_sso_cookies_impl(port, ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__admin__set_sub_label_impl(port, ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__control__set_switch_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__core__silence_camera_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__alerts__simulate_alert_impl(port, ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__control__start_manual_event_impl(port, ptr, rust_vec_len, data_len),
+        100 => {
+            wire__crate__api__motion__start_motion_search_impl(port, ptr, rust_vec_len, data_len)
+        }
+        101 => wire__crate__api__core__stats_history_impl(port, ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__core__tls_fingerprint_impl(port, ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__library__train_face_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__library__train_model_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__tv__tv_connect_impl(port, ptr, rust_vec_len, data_len),
+        106 => wire__crate__api__tv__tv_install_impl(port, ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__tv__tv_pair_impl(port, ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__core__unreviewed_alerts_impl(port, ptr, rust_vec_len, data_len),
+        109 => {
             wire__crate__api__core__untrusted_fingerprint_impl(port, ptr, rust_vec_len, data_len)
         }
-        109 => wire__crate__api__admin__update_export_case_impl(port, ptr, rust_vec_len, data_len),
-        110 => wire__crate__api__library__upload_face_impl(port, ptr, rust_vec_len, data_len),
-        112 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__admin__update_export_case_impl(port, ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__library__upload_face_impl(port, ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__core__webrtc_answer_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6232,10 +6271,10 @@ fn pde_ffi_dispatcher_sync_impl(
         53 => wire__crate__api__core__media_file_url_impl(ptr, rust_vec_len, data_len),
         58 => wire__crate__api__pair__pair_cancel_impl(ptr, rust_vec_len, data_len),
         59 => wire__crate__api__pair__pair_check_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__motion__recording_frame_url_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
-        111 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__motion__recording_frame_url_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__core__review_clip_url_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__core__snapshot_url_impl(ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__core__watch_statuses_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
