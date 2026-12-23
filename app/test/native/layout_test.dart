@@ -24,6 +24,7 @@ import 'package:frigate_mobile/main.dart';
 import 'package:frigate_mobile/motion.dart';
 import 'package:frigate_mobile/pair.dart';
 import 'package:frigate_mobile/player.dart';
+import 'package:frigate_mobile/push.dart';
 import 'package:frigate_mobile/recordings.dart';
 import 'package:frigate_mobile/review.dart';
 import 'package:frigate_mobile/rules.dart';
@@ -501,6 +502,7 @@ void main() {
       await tap(t, find.text('Image'));
     },
   );
+  screen('regle-google', (s, _, _, _) => PushScreen(servers: [s]));
   screen('fausses-alertes', (s, _, _, _) => FalseAlarmsScreen(servers: [s]));
   screen('serveur-nouveau', (_, _, _, _) => const ServerForm());
   screen('serveur', (s, _, _, _) => ServerForm(server: s));

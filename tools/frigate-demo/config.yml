@@ -56,3 +56,8 @@ camera_groups:
     cameras: [rue, jardin]
     icon: LuCar
     order: 1
+
+# Sans elles, Frigate ne donne pas sa clé Web Push (réveil du téléphone par Google).
+notifications:
+  enabled: true
+  email: essai@example.com

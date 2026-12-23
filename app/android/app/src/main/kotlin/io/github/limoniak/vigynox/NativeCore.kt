@@ -24,6 +24,17 @@ object NativeCore {
     /** Une lecture. Bloquant, 55 s au plus. */
     external fun poll()
 
+    /** Réveil par Google (voir [PushReceiver]). JSON `[[serveur, clé], …]` des Frigate prêts à notifier. Bloquant. */
+    external fun pushKeys(): String
+    external fun pushForget(): String
+
+    /** Jeton donné par Google, transmis à Frigate. Bloquant. */
+    external fun pushRegistered(serverId: Long, token: String)
+    external fun pushReceived(serverId: Long, key: String)
+
+    /** Tous les serveurs réveillent bien ce téléphone. */
+    external fun pushReady(): Boolean
+
     /** Bouton d'une notification (voir SnoozeReceiver). Renvoie null, ou le message d'erreur. */
     external fun alertAction(dbPath: String, dataKey: ByteArray, serverId: Long, action: String, target: String): String?
 

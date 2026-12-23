@@ -106,7 +106,7 @@ Diagnostic : l'onglet Réglages affiche l'état de la connexion en direct de cha
 journaux du core vont dans logcat (`adb logcat -s frigate`).
 
 Interrupteur « Notifications » dans l'onglet Réglages. Il démarre un service Android au premier plan
-(`specialUse`) qui garde le WebSocket de Frigate ouvert et affiche les alertes, sans serveur push.
+(`specialUse`) qui garde le WebSocket de Frigate ouvert et affiche les alertes. Au choix, `PushReceiver.kt` et `push.rs` : réveil par Google.
 Il redémarre seul après un reboot ou une mise à jour. Règle par défaut : toutes les alertes de tous les serveurs.
 Toucher une notification ouvre l'onglet Review ; le bouton « Ouvrir le clip » lance la vidéo.
 
@@ -201,6 +201,7 @@ Tests `real_server_test`, `real_app_test` et `real_frigate_*` :
 - Lecture d'un clip Review (HLS) en entier.
 - Surveillance des alertes à distance après une connexion SSO Pangolin.
 - Certificat client (mTLS) derrière un proxy qui l'exige.
+- Réveil par Google avec de vrais services Google Play : inscription et réception simulées sur émulateur, envoi vérifié côté Frigate 0.18.4.
 - Écran Santé sur Frigate 0.19 (0.18 validé sur la démo).
 - Recherche sémantique : exige `semantic_search` activé ; message affiché sinon.
 - Lecture d'une heure d'enregistrement complète, et d'un export MP4.

@@ -3,7 +3,7 @@
 //! toutes les minutes au plus si le WebSocket est indisponible. Téléphone en veille, au choix de l'utilisateur :
 //! lecture espacée (`Pace`), car Frigate diffuse tout à chaque WebSocket et réveillerait la radio sans arrêt.
 
-use crate::model::{FrigateConfig, Review, ReviewMsg, ReviewMsgKind, Stats, WsEnvelope};
+use crate::model::{FrigateConfig, Review, ReviewMsg, ReviewMsgKind, Severity, Stats, WsEnvelope};
 use crate::net::ServerConn;
 use crate::notify::{self, NotificationRequest, Outcome};
 use crate::store::Store;
@@ -234,9 +234,11 @@ fn connected(conn: &ServerConn, sink: &dyn Sink, mem: &mut Memory) {
 }
 
 /// Une lecture, téléphone en veille : alertes depuis la précédente (celles en cours comprises) et caméras hors ligne.
-async fn poll_once(conn: &ServerConn, store: &Store, sink: &dyn Sink, mem: &mut Memory) -> Result<(), Error> {
+pub(crate) async fn poll_once(conn: &ServerConn, store: &Store, sink: &dyn Sink, mem: &mut Memory) -> Result<(), Error> {
     mem.pending.clear(); // relues par le rattrapage
-    catch_up(conn, store, sink, mem).await?;
+    if let Some(start) = catch_up(conn, store, sink, mem).await? {
+        crate::push::check_missed(store, conn.id, start).await?;
+    }
     connected(conn, sink, mem);
     // Présence à confirmer, visage à reconnaître : quelques secondes, le téléphone reste éveillé.
     while let Some(due) = mem.next_due() {
@@ -360,13 +362,15 @@ async fn deliver(conn: &ServerConn, store: &Store, sink: &dyn Sink, msg: &Review
     }
 }
 
-/// Repasse les reviews terminées ou en cours depuis la dernière connexion.
-pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink, mem: &mut Memory) -> Result<(), Error> {
+/// Repasse les reviews terminées ou en cours depuis la dernière connexion. Rend le début de la dernière alerte
+/// nouvelle, sauf toute récente : son réveil par Google est peut-être encore en route.
+pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink, mem: &mut Memory) -> Result<Option<f64>, Error> {
     let now = now_ts();
     store.purge(now).await?;
     let Some(cursor) = store.poll_cursor(conn.id).await? else {
         // Premier lancement : pas de rafale de vieilles alertes.
-        return store.set_poll_cursor(conn.id, now).await;
+        store.set_poll_cursor(conn.id, now).await?;
+        return Ok(None);
     };
     let after = cursor.max(now - MAX_CATCH_UP_SECS) - CATCH_UP_OVERLAP_SECS;
     // Frigate renvoie les plus récentes d'abord : on recule page par page avec `before`
@@ -387,11 +391,14 @@ pub(crate) async fn catch_up(conn: &ServerConn, store: &Store, sink: &dyn Sink, 
         }
     }
     reviews.sort_by(|a, b| a.start_time.total_cmp(&b.start_time));
+    let fresh = |r: &&Review| r.severity == Severity::Alert && r.start_time > cursor && r.start_time < now - 30.0;
+    let last_alert = reviews.iter().filter(fresh).map(|r| r.start_time).next_back();
     for review in reviews {
         let kind = if review.data.metadata.is_some() { ReviewMsgKind::Genai } else { ReviewMsgKind::Update };
         deliver(conn, store, sink, &ReviewMsg { kind, after: review }, mem).await;
     }
-    store.set_poll_cursor(conn.id, now).await
+    store.set_poll_cursor(conn.id, now).await?;
+    Ok(last_alert)
 }
 
 pub fn now_ts() -> f64 {

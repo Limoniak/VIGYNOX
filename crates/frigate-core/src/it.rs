@@ -1405,3 +1405,102 @@ async fn real_frigate_live_stream_keeps_going() {
     println!("{:.1} s, {bytes} octets, plus long silence {gap:.1} s", start.elapsed().as_secs_f64());
     assert!(start.elapsed().as_secs() >= 45, "direct terminé tout seul");
 }
+
+/// Réveil par Google : la connexion permanente ne se ferme qu'après un vrai réveil, et revient si une alerte passe sans.
+#[tokio::test]
+async fn push_is_trusted_only_after_a_real_wakeup() {
+    struct Quiet;
+    impl crate::realtime::Sink for Quiet {
+        fn notify(&self, _: notify::NotificationRequest) {}
+        fn auth_required(&self, _: i64, _: bool) {}
+    }
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+    let frigate = MockServer::start().await;
+    version_ok(&frigate).await;
+    let config = |on: bool, email: &str| ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        "cameras": { "rue": { "notifications": { "enabled": on } } }, "notifications": { "enabled": on, "email": email }
+    }));
+    Mock::given(path("/api/config")).respond_with(config(false, "")).up_to_n_times(1).mount(&frigate).await;
+    Mock::given(path("/api/config")).respond_with(config(true, "")).up_to_n_times(1).mount(&frigate).await;
+    Mock::given(path("/api/config")).respond_with(config(true, "a@example.com")).mount(&frigate).await;
+    let mut point = [7u8; 65];
+    point[0] = 4;
+    let key = B64.encode(point);
+    Mock::given(path("/api/notifications/pubkey")).respond_with(ResponseTemplate::new(200).set_body_json(&key)).mount(&frigate).await;
+    Mock::given(path("/api/notifications/register")).respond_with(ResponseTemplate::new(200)).mount(&frigate).await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let core = crate::Core::open(&dir.path().join("c.db"), &[7u8; 32]).await.unwrap();
+    assert!(!core.push_ready().await, "aucun serveur");
+    let conn = Arc::new(ServerConn::build(&settings(Some(frigate.uri()), None, AuthKind::None), &secrets()).unwrap());
+    core.servers.write().unwrap().insert(1, conn.clone());
+
+    for missing in ["désactivées", "e-mail"] {
+        assert!(core.push_keys().await.unwrap().is_empty());
+        assert!(core.store.push(1).await.unwrap().error.unwrap().contains(missing));
+    }
+    let token = "abcdefghijk:APA91b_test-jeton";
+    assert!(core.push_registered(1, token).await.is_err(), "rien n'a été demandé");
+    assert_eq!(core.push_keys().await.unwrap(), [(1, key.clone())]);
+    assert!(core.push_registered(1, "../../autre?x=1&y=jeton").await.is_err());
+    core.push_registered(1, token).await.unwrap();
+    core.push_registered(1, token).await.unwrap();
+    let sent: Vec<_> = frigate.received_requests().await.unwrap().into_iter().filter(|r| r.url.path().ends_with("/register")).collect();
+    assert_eq!(sent.len(), 1, "une seule inscription");
+    let sub: serde_json::Value = serde_json::from_slice(&sent[0].body).unwrap();
+    assert_eq!(sub["sub"]["endpoint"], format!("https://fcm.googleapis.com/fcm/send/{token}"));
+    assert_eq!(B64.decode(sub["sub"]["keys"]["p256dh"].as_str().unwrap()).unwrap().len(), 65);
+    assert_eq!(B64.decode(sub["sub"]["keys"]["auth"].as_str().unwrap()).unwrap().len(), 16);
+
+    assert!(!core.push_ready().await, "inscrit, mais rien de reçu");
+    core.push_received(1, "autre-cle").await.unwrap();
+    assert!(!core.push_ready().await, "réveil d'un autre Frigate");
+    core.push_received(1, &key[..16]).await.unwrap();
+    assert!(core.push_ready().await);
+
+    // Lecture programmée : une alerte annoncée par un réveil, puis une autre passée sans.
+    let now = crate::realtime::now_ts();
+    let alert = |t: f64| ResponseTemplate::new(200).set_body_json([serde_json::json!({
+        "id": format!("{t}"), "camera": "rue", "start_time": t, "end_time": null, "severity": "alert", "thumb_path": "",
+        "data": { "objects": ["person"] }
+    })]);
+    Mock::given(path("/api/review")).respond_with(alert(now - 300.0)).mount(&frigate).await;
+    for (last, trusted) in [(now - 299.0, true), (now - 900.0, false)] {
+        let mut st = core.store.push(1).await.unwrap();
+        (st.ok, st.last) = (true, last);
+        core.store.set_push(1, &st).await.unwrap();
+        core.store.set_poll_cursor(1, now - 600.0).await.unwrap();
+        crate::realtime::poll_once(&conn, &core.store, &Quiet, &mut Default::default()).await.unwrap();
+        assert_eq!(core.push_ready().await, trusted);
+    }
+
+    assert_eq!(core.push_forget().await.unwrap(), [(1, key)]);
+    assert_eq!(core.store.push(1).await.unwrap(), Default::default());
+}
+
+/// Vrai Frigate (`tools/frigate-demo`, notifications activées) : inscription d'un faux jeton, redémarrage, essai. L'envoi
+/// vers `fcm.googleapis.com` se lit dans les journaux de Frigate (`frigate.comms.webpush`).
+#[tokio::test]
+#[ignore = "demande le Frigate de démo, qui redémarre"]
+async fn real_frigate_registers_a_phone_and_sends() {
+    let dir = std::env::var("FRIGATE_DEMO_DIR").unwrap();
+    let mut s = settings(Some(std::env::var("FRIGATE_DEMO").unwrap()), None, AuthKind::Frigate);
+    s.local_tls_pin = Some(std::env::var("FRIGATE_DEMO_PIN").unwrap());
+    let password = Some(std::fs::read_to_string(format!("{dir}/admin.pw")).unwrap().trim().to_owned());
+    let tmp = tempfile::tempdir().unwrap();
+    let core = crate::Core::open(&tmp.path().join("c.db"), &[7u8; 32]).await.unwrap();
+    let id = core.save_server(&ServerSettings { id: 0, ..s }, Some(ServerSecrets { password, ..Default::default() })).await.unwrap();
+    let keys = core.push_keys().await.unwrap();
+    assert_eq!(keys.len(), 1, "{:?}", core.push_states().await.unwrap());
+    core.push_registered(id, "essai-vigynox:APA91b_faux-jeton").await.unwrap();
+    core.restart_frigate(id).await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+    for _ in 0..60 {
+        if core.stats(id).await.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    }
+    // Sans politique de redémarrage, le conteneur de démo s'arrête : `docker update --restart always frigate-demo` avant.
+    core.push_test(id).await.unwrap();
+}

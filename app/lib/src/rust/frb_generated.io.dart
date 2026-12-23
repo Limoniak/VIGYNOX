@@ -11,6 +11,7 @@ import 'api/core.dart';
 import 'api/library.dart';
 import 'api/motion.dart';
 import 'api/pair.dart';
+import 'api/push.dart';
 import 'api/tv.dart';
 
 import 'dart:async';
@@ -225,6 +226,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<PushView> dco_decode_list_push_view(dynamic raw);
+
+  @protected
   List<RecentFace> dco_decode_list_recent_face(dynamic raw);
 
   @protected
@@ -315,6 +319,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PtzInfo dco_decode_ptz_info(dynamic raw);
+
+  @protected
+  PushView dco_decode_push_view(dynamic raw);
 
   @protected
   RecentFace dco_decode_recent_face(dynamic raw);
@@ -626,6 +633,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<PushView> sse_decode_list_push_view(SseDeserializer deserializer);
+
+  @protected
   List<RecentFace> sse_decode_list_recent_face(SseDeserializer deserializer);
 
   @protected
@@ -732,6 +742,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PtzInfo sse_decode_ptz_info(SseDeserializer deserializer);
+
+  @protected
+  PushView sse_decode_push_view(SseDeserializer deserializer);
 
   @protected
   RecentFace sse_decode_recent_face(SseDeserializer deserializer);
@@ -1134,6 +1147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_push_view(List<PushView> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_recent_face(
     List<RecentFace> self,
     SseSerializer serializer,
@@ -1273,6 +1289,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_ptz_info(PtzInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_push_view(PushView self, SseSerializer serializer);
 
   @protected
   void sse_encode_recent_face(RecentFace self, SseSerializer serializer);

@@ -82,6 +82,7 @@ class WatchService : Service() {
                 }
             }
             synchronized(lock) { if (alive == null) NativeCore.stop() else PollReceiver.apply(app) }
+            PushReceiver.sync(app) // l'adresse donnée par Google peut avoir changé
         }
         registerReceiver(paceReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)

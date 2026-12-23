@@ -101,6 +101,14 @@ Rien n'est changé sans confirmation ; le réglage est écrit dans Frigate et ap
 - **Batterie en veille** (Réglages › « Alertes en veille ») : alertes immédiates par une connexion permanente, ou lues toutes les 1 ou
   5 min quand l'écran est éteint et le téléphone non branché. Frigate envoie toute son activité à chaque connexion ouverte : la lecture
   espacée laisse la radio dormir. Écran allumé ou en charge, les alertes restent immédiates. Aucune n'est perdue, seulement retardée.
+- **Alertes par Google** (même réglage, facultatif) : écran éteint, l'app se déconnecte ; Frigate prévient Google (Web Push, comme pour un
+  navigateur), qui réveille le téléphone, et l'app lit l'alerte directement dans Frigate. Ni compte Firebase, ni serveur intermédiaire.
+  Google voit quand une alerte arrive, jamais son contenu : la clé qui le déchiffrerait est jetée à l'inscription.
+  - Dans Frigate : notifications activées pour toutes les caméras, avec une adresse e-mail (transmise à Google), et un redémarrage après
+    l'inscription, car Frigate 0.18 ne lit les nouveaux appareils qu'à son démarrage. L'écran « Alertes par Google » le propose.
+  - La connexion permanente ne se ferme qu'après un réveil réellement reçu, et revient si une alerte arrive sans réveil.
+  - Frigate n'envoie que les alertes, pas les détections ni les alertes très rapprochées : lecture de secours toutes les 15 min environ.
+  - Il faut les services Google Play. Pas proposé sur Android TV, toujours branchée.
 - Écran éteint ou autre app : direct, micro et rafraîchissements s'arrêtent, et reprennent au retour.
 - **Batterie** : si Android optimise l'app, l'onglet Réglages propose de l'exclure (certains constructeurs coupent sinon les alertes).
 - **Caméra hors ligne** : notification quand une caméra activée ne transmet plus d'image (une fois par heure au plus ; canal « Caméras hors ligne », à couper dans les réglages Android). Pas d'alerte pour une caméra déjà hors ligne à la connexion.

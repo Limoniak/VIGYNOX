@@ -145,6 +145,48 @@ pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_poll(_env: JNI
     }
 }
 
+/// Serveurs et clés en JSON : `[[id, clé], …]`.
+fn keys_json(env: JNIEnv, keys: Result<Vec<(i64, String)>, frigate_core::Error>) -> jstring {
+    let json = serde_json::json!(keys.unwrap_or_default()).to_string();
+    env.new_string(json).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
+/// Réveil par Google : clé de chaque Frigate prêt à notifier. Bloquant (réseau).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushKeys(env: JNIEnv, _class: JClass) -> jstring {
+    let keys = core().map(|c| RUNTIME.block_on(c.push_keys())).unwrap_or(Ok(Vec::new()));
+    keys_json(env, keys)
+}
+
+/// Google abandonné ; rend les clés dont annuler l'inscription.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushForget(env: JNIEnv, _class: JClass) -> jstring {
+    let keys = core().map(|c| RUNTIME.block_on(c.push_forget())).unwrap_or(Ok(Vec::new()));
+    keys_json(env, keys)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushReady(_env: JNIEnv, _class: JClass) -> jni::sys::jboolean {
+    core().is_ok_and(|c| RUNTIME.block_on(c.push_ready())).into()
+}
+
+/// Jeton donné par Google. Bloquant (réseau).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushRegistered(mut env: JNIEnv, _class: JClass, id: jni::sys::jlong, token: JString) {
+    if let (Ok(core), Ok(token)) = (core(), env.get_string(&token))
+        && let Err(e) = RUNTIME.block_on(core.push_registered(id, &String::from(token)))
+    {
+        tracing::warn!(server = id, error = %e, "réveil par Google non inscrit");
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_github_limoniak_vigynox_NativeCore_pushReceived(mut env: JNIEnv, _class: JClass, id: jni::sys::jlong, key: JString) {
+    if let (Ok(core), Ok(key)) = (core(), env.get_string(&key)) {
+        let _ = RUNTIME.block_on(core.push_received(id, &String::from(key)));
+    }
+}
+
 /// Données d'un widget d'écran d'accueil : choisit le serveur et la caméra (ceux demandés s'ils
 /// existent encore, sinon les premiers), compte les alertes depuis `since` et écrit la dernière
 /// image dans `image_path`. Renvoie un JSON `{server_id, server, camera, alerts}` ou `{error}`.

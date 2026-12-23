@@ -18,9 +18,35 @@ import kotlin.concurrent.thread
  */
 class PollReceiver : BroadcastReceiver() {
     companion object {
-        /** Minutes entre deux lectures ; 0 : connexion permanente. */
-        fun minutes(pref: String?, interactive: Boolean, plugged: Boolean): Int =
-            if (interactive || plugged) 0 else pref?.toIntOrNull()?.coerceIn(0, 10) ?: 0
+        /** Réveil par Google : lecture de secours, pour ce que Frigate n'envoie pas (détections, alertes rapprochées). */
+        private const val BACKUP = 15
+
+        /** Minutes entre deux lectures ; 0 : connexion permanente, y compris tant que Google n'a pas fait ses preuves. */
+        fun minutes(pref: String?, interactive: Boolean, plugged: Boolean, pushReady: () -> Boolean): Int = when {
+            interactive || plugged -> 0
+            pref == PushReceiver.MODE -> if (pushReady()) BACKUP else 0
+            else -> pref?.toIntOrNull()?.coerceIn(0, 10) ?: 0
+        }
+
+        /** Lecture immédiate, écran éteint. [first] : à faire avant, hors du thread principal. */
+        fun read(ctx: Context, first: () -> Unit = {}) {
+            // Le téléphone reste éveillé le temps de la lecture, pas plus.
+            val lock = ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vigynox:poll")
+            lock.acquire(60_000)
+            thread(name = "frigate-poll") {
+                try {
+                    first()
+                    // La prochaine lecture est prévue avant celle-ci, quoi qu'il arrive.
+                    if (WatchService.isRunning() && apply(ctx)) {
+                        NativeCore.poll()
+                        // Alerte passée sans réveil de Google : retour à la connexion permanente.
+                        if (WatchService.isRunning()) apply(ctx)
+                    }
+                } finally {
+                    if (lock.isHeld) lock.release()
+                }
+            }
+        }
 
         private fun minutes(ctx: Context): Int {
             val battery = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -28,6 +54,7 @@ class PollReceiver : BroadcastReceiver() {
                 ctx.getSharedPreferences(MainActivity.UI_PREFS, Context.MODE_PRIVATE).getString("pollMinutes", null),
                 ctx.getSystemService(PowerManager::class.java).isInteractive,
                 (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0,
+                NativeCore::pushReady,
             )
         }
 
@@ -58,17 +85,6 @@ class PollReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
-        // Service arrêté entre-temps : on ne relance rien. La prochaine lecture est prévue avant celle-ci, quoi qu'il arrive.
-        if (!WatchService.isRunning() || !apply(ctx)) return
-        // Le téléphone reste éveillé le temps de la lecture, pas plus.
-        val lock = ctx.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vigynox:poll")
-        lock.acquire(60_000)
-        thread(name = "frigate-poll") {
-            try {
-                NativeCore.poll()
-            } finally {
-                if (lock.isHeld) lock.release()
-            }
-        }
+        if (WatchService.isRunning()) read(ctx.applicationContext) // service arrêté entre-temps : on ne relance rien
     }
 }

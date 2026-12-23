@@ -4,6 +4,7 @@ use crate::model::Event;
 use crate::net::{AuthKind, ServerSettings};
 use crate::notify::{in_hours, Rule};
 use crate::Error;
+use crate::push::PushState;
 use chrono::NaiveTime;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool, SqlitePoolOptions};
 use sqlx::Row;
@@ -103,6 +104,7 @@ impl Store {
             "DELETE FROM snoozes WHERE server_id = ?",
             "DELETE FROM poll_cursor WHERE server_id = ?",
             "DELETE FROM settings WHERE key = 'cameras/' || ?",
+            "DELETE FROM settings WHERE key = 'push/' || ?",
         ] {
             sqlx::query(sql).bind(id).execute(&mut *tx).await?;
         }
@@ -241,6 +243,16 @@ impl Store {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    /// Réveil par Google d'un serveur (voir `push.rs`).
+    pub async fn push(&self, server_id: i64) -> Result<PushState, Error> {
+        let saved = self.setting(&format!("push/{server_id}")).await?;
+        Ok(saved.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default())
+    }
+
+    pub async fn set_push(&self, server_id: i64, st: &PushState) -> Result<(), Error> {
+        self.set_setting(&format!("push/{server_id}"), &serde_json::to_string(st)?).await
     }
 
     /// Mode à l'heure `t` : 0 maison, 1 absent, 2 nuit. Aux heures de nuit, « maison » devient « nuit ».

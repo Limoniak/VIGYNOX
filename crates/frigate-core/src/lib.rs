@@ -11,6 +11,7 @@ pub mod net;
 pub mod notify;
 pub mod pair;
 pub mod proxy;
+pub mod push;
 pub mod realtime;
 pub mod store;
 pub mod tls;

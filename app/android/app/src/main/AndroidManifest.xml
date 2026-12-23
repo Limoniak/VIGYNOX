@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="com.google.android.c2dm.permission.RECEIVE"/>
     <!-- Demande d'exclusion de l'optimisation de batterie, proposée quand les alertes sont actives. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- Verrou de l'application (empreinte, visage ou code du téléphone), si activé. -->
@@ -65,14 +66,14 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
-        <!-- Connexion permanente à Frigate pour des notifications sans serveur push (APK direct). -->
+        <!-- Connexion permanente à Frigate, ou lectures quand le téléphone dort (APK direct). -->
         <service
             android:name=".WatchService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Connexion WebSocket permanente au NVR Frigate auto-hébergé de l'utilisateur, pour afficher ses alertes de vidéosurveillance sans service de push tiers." />
+                android:value="Connexion WebSocket permanente au NVR Frigate auto-hébergé de l'utilisateur, pour afficher ses alertes de vidéosurveillance dès qu'elles arrivent." />
         </service>
         <!-- Tuile des Réglages rapides : pause ou reprise des alertes. -->
         <service
@@ -100,6 +101,16 @@
         </receiver>
         <receiver android:name=".SnoozeReceiver" android:exported="false" />
         <receiver android:name=".PollReceiver" android:exported="false" />
+        <!-- Réveil par Google, si l'utilisateur le choisit : seuls les services Google Play ont cette permission. -->
+        <receiver
+            android:name=".PushReceiver"
+            android:exported="true"
+            android:permission="com.google.android.c2dm.permission.SEND">
+            <intent-filter>
+                <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+                <action android:name="com.google.android.c2dm.intent.REGISTRATION" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.share"
@@ -132,6 +143,7 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <package android:name="com.google.android.gms" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

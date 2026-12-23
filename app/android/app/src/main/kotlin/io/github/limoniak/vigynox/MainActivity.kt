@@ -222,6 +222,10 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "watching" -> result.success(WatchService.isOn(this))
+                // Réveil par Google. Faux sans les services Google Play.
+                "pushAvailable" -> result.success(PushReceiver.available(this))
+                "pushSync" -> { PushReceiver.sync(this); result.success(null) }
+                "pushForget" -> { PushReceiver.forget(this); result.success(null) }
                 // Données mobiles (ou partage de connexion) : la grille du direct ralentit.
                 "metered" -> result.success(
                     getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered,

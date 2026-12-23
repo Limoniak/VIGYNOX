@@ -8,6 +8,7 @@ import 'brand.dart';
 import 'false_alarms.dart';
 import 'lock.dart';
 import 'pair.dart';
+import 'push.dart';
 import 'review.dart' show hourMinute;
 import 'rules.dart';
 import 'servers.dart';
@@ -47,6 +48,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _edit([ServerView? server]) async {
     await openScreen<bool>(context, ServerForm(server: server));
+    if (uiPrefs['pollMinutes'] == 'google') platform.invokeMethod('pushSync');
     serversChanged.value++; // même sans succès : le serveur a pu être enregistré avant l'échec du test
   }
 
@@ -280,6 +282,25 @@ class _WatchState extends State<_Watch> {
     }
   }
 
+  Future<void> _pickPace() async {
+    final google = await platform.invokeMethod<bool>('pushAvailable') ?? false;
+    if (!mounted) return;
+    final before = uiPrefs['pollMinutes'];
+    final v = await pickAction(context, 'Alertes en veille', [
+      ('0', Icons.bolt_outlined, 'Immédiates'),
+      if (google) ('google', Icons.notifications_paused_outlined, 'Immédiates par Google : économe'),
+      ('1', Icons.battery_5_bar, 'Chaque minute'),
+      ('5', Icons.battery_saver_outlined, 'Toutes les 5 min'),
+    ]);
+    if (v == null || !mounted) return;
+    setState(() => savePref('pollMinutes', v == '0' ? null : v));
+    if (v == 'google') {
+      await openScreen(context, PushScreen(servers: widget.servers)); // l'inscription part de là
+    } else if (before == 'google') {
+      await platform.invokeMethod('pushForget');
+    }
+  }
+
   Future<void> _set(bool on) async {
     final now = await platform.invokeMethod<bool>('setWatching', on) ?? false;
     if (!mounted) return;
@@ -297,7 +318,7 @@ class _WatchState extends State<_Watch> {
         SwitchListTile(
           secondary: const Icon(Icons.notifications_active_outlined),
           title: const Text('Notifications'),
-          subtitle: const Text('Alertes en direct, sans serveur push. Une notification discrète reste affichée.'),
+          subtitle: const Text('Alertes en direct. Une notification discrète reste affichée.'),
           value: _on ?? false,
           onChanged: _on == null ? null : _set,
         ),
@@ -358,17 +379,18 @@ class _WatchState extends State<_Watch> {
               title: 'Alertes en veille',
               subtitle: switch (uiPrefs['pollMinutes']) {
                 null => 'Immédiates, écran éteint aussi. Consomme le plus de batterie.',
+                'google' => 'Écran éteint et non branché : réveil par Google. Sinon, connexion directe.',
                 final m =>
                   'Écran éteint et non branché : lues ${m == '1' ? 'chaque minute' : 'toutes les $m min'}. Sinon, immédiates.',
               },
-              onTap: () async {
-                final v = await pickAction(context, 'Alertes en veille', const [
-                  ('0', Icons.bolt_outlined, 'Immédiates'),
-                  ('1', Icons.battery_5_bar, 'Chaque minute'),
-                  ('5', Icons.battery_saver_outlined, 'Toutes les 5 min : le plus économe'),
-                ]);
-                if (v != null && mounted) setState(() => savePref('pollMinutes', v == '0' ? null : v));
-              },
+              onTap: _pickPace,
+            ),
+          if (!isTv && uiPrefs['pollMinutes'] == 'google')
+            NavTile(
+              icon: Icons.notifications_paused_outlined,
+              title: 'Alertes par Google',
+              subtitle: 'Inscription, état et essai',
+              onTap: () => openScreen(context, PushScreen(servers: widget.servers)),
             ),
           ListTile(
             leading: const Icon(Icons.shield_outlined),
