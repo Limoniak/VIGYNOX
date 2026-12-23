@@ -1408,6 +1408,38 @@ async fn real_frigate_live_stream_keeps_going() {
 
 /// Réveil par Google : la connexion permanente ne se ferme qu'après un vrai réveil, et revient si une alerte passe sans.
 #[tokio::test]
+async fn account_wins_over_the_web_page_session_and_sees_role_changes() {
+    use wiremock::matchers::header;
+    let frigate = MockServer::start().await;
+    let ok = |v: serde_json::Value| ResponseTemplate::new(200).set_body_json(v);
+    Mock::given(path("/api/version")).respond_with(ResponseTemplate::new(200).set_body_string("0.18.4")).mount(&frigate).await;
+    Mock::given(path("/api/config")).respond_with(ok(serde_json::json!({ "auth": { "enabled": true } }))).mount(&frigate).await;
+    let login = |jwt: &str| ResponseTemplate::new(200).insert_header("set-cookie", format!("frigate_token={jwt}; Path=/"));
+    Mock::given(path("/api/login")).respond_with(login("ancien")).up_to_n_times(1).mount(&frigate).await;
+    Mock::given(path("/api/login")).respond_with(login("nouveau")).mount(&frigate).await;
+    for (jwt, role) in [("ancien", "viewer"), ("nouveau", "admin")] {
+        Mock::given(path("/api/profile"))
+            .and(header("cookie", format!("frigate_token={jwt}")))
+            .respond_with(ok(serde_json::json!({ "username": "moi", "role": role })))
+            .mount(&frigate)
+            .await;
+    }
+    Mock::given(path("/api/profile")).respond_with(ResponseTemplate::new(401)).with_priority(9).mount(&frigate).await;
+
+    let conn = ServerConn::build(&settings(Some(frigate.uri()), None, AuthKind::Frigate), &secrets()).unwrap();
+    crate::push::check_admin(&conn).await.unwrap(); // rôle passé à admin : la nouvelle session le voit
+
+    let page = "p_session=1; frigate_token=page-web";
+    for (kind, kept) in [(AuthKind::Frigate, false), (AuthKind::None, true)] {
+        let conn = ServerConn::build(&settings(None, Some("https://cam.example".into()), kind), &secrets()).unwrap();
+        conn.set_sso_cookies(page);
+        let sent = conn.cookies_for("https://cam.example/");
+        assert!(sent.contains("p_session=1"));
+        assert_eq!(sent.contains("page-web"), kept, "{sent}");
+    }
+}
+
+#[tokio::test]
 async fn push_test_failure_names_its_cause() {
     let frigate = MockServer::start().await;
     let get = |p: &str, v: serde_json::Value| Mock::given(path(p.to_owned())).respond_with(ResponseTemplate::new(200).set_body_json(v));

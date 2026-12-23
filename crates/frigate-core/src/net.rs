@@ -166,8 +166,18 @@ impl ServerConn {
     pub fn set_sso_cookies(&self, cookies: &str) {
         let Some(remote) = &self.remote else { return };
         for part in cookies.split(';').map(str::trim).filter(|p| p.contains('=')) {
+            // Session Frigate de la page web : valide, elle passerait avant le compte saisi, qui ne servirait jamais.
+            if self.login.is_some() && part.starts_with("frigate_token=") {
+                continue;
+            }
             self.jar.add_cookie_str(&format!("{part}; Secure; HttpOnly"), &remote.base);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cookies_for(&self, url: &str) -> String {
+        use reqwest::cookie::CookieStore;
+        self.jar.cookies(&url.parse().unwrap()).map_or(String::new(), |v| v.to_str().unwrap().to_owned())
     }
 
     /// Vérifie que des cookies SSO ouvrent bien Frigate par l'accès distant, sans les garder.
@@ -316,6 +326,16 @@ impl ServerConn {
             });
         }
         Ok(resp.into_websocket().await?)
+    }
+
+    /// Nouvelle session avec le compte enregistré : Frigate garde l'ancien rôle dans une session ouverte. `false` : pas de compte.
+    pub async fn relogin(&self) -> Result<bool, Error> {
+        if self.login.is_none() {
+            return Ok(false);
+        }
+        self.login(self.route().await?, self.login_gen.load(Ordering::Acquire)).await?;
+        self.control.lock().await.0 = None; // ouverte avec l'ancien rôle
+        Ok(true)
     }
 
     /// `gen_before` : génération vue avant la requête refusée. Si un autre appel s'est

@@ -82,13 +82,22 @@ async fn check_known(conn: &ServerConn) -> Result<(), Error> {
 }
 
 /// Frigate ignore sans le dire les demandes d'un compte qui n'est pas administrateur.
-async fn check_admin(conn: &ServerConn) -> Result<(), Error> {
-    match account(conn).await {
-        Some((name, role)) if role != "admin" => Err(Error::Rejected(format!(
-            "Frigate ignore cette demande : « {name} » n'est pas administrateur (rôle {role})."
-        ))),
-        _ => Ok(()),
+pub(crate) async fn check_admin(conn: &ServerConn) -> Result<(), Error> {
+    let refused = |a: &Option<(String, String)>| a.as_ref().is_some_and(|(_, role)| role != "admin");
+    let mut who = account(conn).await;
+    // Rôle changé depuis l'ouverture de la session ?
+    if refused(&who) && conn.relogin().await? {
+        who = account(conn).await;
     }
+    let Some((name, role)) = who.filter(|(_, role)| role != "admin") else { return Ok(()) };
+    let config: serde_json::Value = conn.get_json("/api/config").await?;
+    if config.pointer("/auth/enabled").and_then(|e| e.as_bool()) == Some(false) {
+        return Err(Error::Rejected(format!(
+            "Frigate ignore cette demande : son authentification est désactivée, et il donne alors à tous le rôle {role}, \
+             quel que soit le compte (réglage « default_role » de la section « proxy »)."
+        )));
+    }
+    Err(Error::Rejected(format!("Frigate ignore cette demande : « {name} » n'est pas administrateur (rôle {role}).")))
 }
 
 /// Dernière ligne du journal de Frigate sur un envoi raté, sans l'adresse du téléphone.
