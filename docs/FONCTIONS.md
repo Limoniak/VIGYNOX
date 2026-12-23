@@ -17,7 +17,7 @@ un compte « viewer » reste presque partout en lecture. Les objets et les sons 
 - Écran mural : toutes les caméras en plein écran, sans mise en veille, pour une tablette en moniteur.
 
 **Le direct d'une caméra**
-- WebRTC, repli MP4. Une caméra en AAC n'a pas de son en WebRTC : activer le son passe le direct en MP4.
+- WebRTC, repli MP4 (aussi quand l'appareil reçoit le flux sans savoir le décoder). Une caméra en AAC n'a pas de son en WebRTC : activer le son passe le direct en MP4.
 - Direct coupé ou image figée : l'écran le dit et relance tout seul toutes les 10 s. Session expirée : bouton « Se connecter ».
 - Choix du flux, zoom jusqu'à ×8 (pincer ou double toucher), glisser pour passer à la caméra voisine.
 - Téléphone à l'horizontale : la vidéo seule, en direct comme dans les clips ; toucher l'écran ramène les commandes. Tablette : la chronologie reste à droite.

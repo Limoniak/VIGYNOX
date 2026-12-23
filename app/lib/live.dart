@@ -636,11 +636,12 @@ class _CameraTileState extends State<_CameraTile> {
   }
 }
 
-/// Octets vidéo reçus d'après les statistiques WebRTC ; null si elles ne le disent pas.
-int? videoBytes(List<StatsReport> stats) {
+/// Images décodées d'après les statistiques WebRTC ; null si elles ne le disent pas. Pas les octets reçus : ils
+/// arrivent aussi quand l'appareil ne sait pas décoder le flux.
+int? videoFrames(List<StatsReport> stats) {
   for (final r in stats) {
     if (r.type != 'inbound-rtp' || (r.values['kind'] ?? r.values['mediaType']) != 'video') continue;
-    return int.tryParse('${r.values['bytesReceived']}');
+    return int.tryParse('${r.values['framesDecoded']}');
   }
   return null;
 }
@@ -661,7 +662,7 @@ class _Stall {
 
   /// Un seul des deux lecteurs est ouvert à la fois.
   Future<bool> frozen(RTCPeerConnection? pc, VideoPlayerController? video) async {
-    if (pc != null) return check(pc, pc.getStats().then(videoBytes));
+    if (pc != null) return check(pc, pc.getStats().then(videoFrames));
     if (video != null) return check(video, video.position);
     return false;
   }
@@ -1141,7 +1142,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
       if (e.track.kind == 'video' && e.streams.isNotEmpty) _renderer.srcObject = e.streams.first;
       if (e.track.kind == 'audio') e.track.enabled = !_muted;
     };
-    final answer = await negotiateWebRtc(pc, widget.server.id, _stream, _webrtcTimeout);
+    final answer = await negotiateWebRtc(pc, widget.server.id, _stream, _webrtcTimeout, frames: !_talk);
     _webrtcNoAudio = !sdpHasAudio(answer);
     pc.onConnectionState = (s) {
       if (s == RTCPeerConnectionState.RTCPeerConnectionStateFailed && identical(_pc, pc)) _lost();
@@ -1164,7 +1165,8 @@ class _LivePlayerScreenState extends State<LivePlayerScreen> {
 
   Future<void> _toggleMute() async {
     setState(() => _muted = !_muted);
-    final toMp4 = !_muted && _mode == _Mode.webrtc, backToWebRtc = _muted && _mode == _Mode.mp4;
+    final toMp4 = !_muted && _mode == _Mode.webrtc,
+        backToWebRtc = _muted && _mode == _Mode.mp4 && !_undecodable.contains('${widget.server.id}/$_stream');
     if (_webrtcNoAudio && !_talk && (toMp4 || backToWebRtc)) {
       // Son activé sans audio WebRTC : passage en MP4 ; son coupé : retour au WebRTC, plus réactif.
       if (!_muted) {
@@ -1958,9 +1960,22 @@ class _ArrangeCamerasState extends State<ArrangeCameras> {
   }
 }
 
-/// Offre complète à go2rtc (pas de trickle ICE), réponse appliquée, puis attente de la connexion.
+/// Flux connectés en WebRTC mais que cet appareil n'a pas su décoder : MP4 directement.
+// shortcut: oubliés à la fermeture de l'app ; à enregistrer si l'attente au premier essai gêne.
+final _undecodable = <String>{};
+
+/// Offre complète à go2rtc (pas de trickle ICE), réponse appliquée, puis attente de la connexion et, si [frames],
+/// de la première image : un boîtier TV peut recevoir le flux sans savoir le décoder (écran noir).
 /// Rend la réponse SDP. Les pistes et `onTrack` sont à poser avant l'appel.
-Future<String> negotiateWebRtc(RTCPeerConnection pc, PlatformInt64 serverId, String stream, Duration timeout) async {
+Future<String> negotiateWebRtc(
+  RTCPeerConnection pc,
+  PlatformInt64 serverId,
+  String stream,
+  Duration timeout, {
+  bool frames = true,
+}) async {
+  final key = '$serverId/$stream';
+  if (frames && _undecodable.contains(key)) throw StateError('flux non décodable');
   final connected = Completer<void>();
   pc.onConnectionState = (s) {
     if (connected.isCompleted) return;
@@ -1977,5 +1992,14 @@ Future<String> negotiateWebRtc(RTCPeerConnection pc, PlatformInt64 serverId, Str
   final answer = await webrtcAnswer(serverId: serverId, stream: stream, offerSdp: offer);
   await pc.setRemoteDescription(RTCSessionDescription(answer, 'answer'));
   await connected.future.timeout(timeout);
+  // 6 s : plus que l'écart habituel entre deux images complètes. Connexion fermée entre-temps : getStats échoue.
+  for (var i = 0; frames && (videoFrames(await pc.getStats()) ?? 0) == 0; i++) {
+    if (i == 30) {
+      // Encore connecté : c'est le décodage, pas le réseau.
+      if (pc.connectionState == RTCPeerConnectionState.RTCPeerConnectionStateConnected) _undecodable.add(key);
+      throw StateError('aucune image décodée');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
   return answer;
 }

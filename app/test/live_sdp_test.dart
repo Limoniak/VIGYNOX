@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' show StatsReport;
-import 'package:frigate_mobile/live.dart' show sdpHasAudio, videoBytes;
+import 'package:frigate_mobile/live.dart' show sdpHasAudio, videoFrames;
 
 void main() {
   const head = 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\nt=0 0\r\n';
@@ -23,19 +23,19 @@ void main() {
     expect(sdpHasAudio('$head$video'), isFalse);
   });
 
-  test('octets vidéo reçus : seul le flux vidéo entrant compte', () {
+  test('images décodées : seul le flux vidéo entrant compte', () {
     StatsReport r(String type, Map<String, Object> v) => StatsReport('x', type, 0, v);
     expect(
-      videoBytes([
-        r('inbound-rtp', {'kind': 'audio', 'bytesReceived': 5}),
-        r('transport', {'bytesReceived': 9}),
-        r('inbound-rtp', {'kind': 'video', 'bytesReceived': '1200'}),
+      videoFrames([
+        r('inbound-rtp', {'kind': 'audio', 'framesDecoded': 5}),
+        r('transport', {'framesDecoded': 9}),
+        r('inbound-rtp', {'kind': 'video', 'framesDecoded': '1200'}),
       ]),
       1200,
     );
     expect(
-      videoBytes([
-        r('inbound-rtp', {'kind': 'audio', 'bytesReceived': 5}),
+      videoFrames([
+        r('inbound-rtp', {'kind': 'audio', 'framesDecoded': 5}),
       ]),
       isNull,
     );

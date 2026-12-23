@@ -33,6 +33,7 @@ class _Core implements RustLibApi {
       clips.add(i.namedArguments[#startTime] as double);
       return 'http://127.0.0.1/clip.m3u8';
     }
+    if (name.contains('WebrtcAnswer')) return Future.value('v=0\r\n');
     if (name.contains('ReviewEvents')) return Future.value(<EventView>[]);
     if (name.contains('ActiveObjects')) return Future.value(<CameraActivity>[]);
     if (name.contains('CheckServer')) {
@@ -188,6 +189,89 @@ void main() {
     await settle();
     expect(find.text('Connexion SSO requise (Pangolin).'), findsOneWidget);
     expect(find.text('Se connecter'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('WebRTC connecté mais aucune image décodée : passe en MP4, et s\'en souvient', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('frigate/platform'), (_) async => null);
+    var frames = 0, offers = 0;
+    const params = {
+      'transactionId': '',
+      'rtcp': {'cname': '', 'reducedSize': false},
+      'headerExtensions': [],
+      'encodings': [],
+      'codecs': [],
+    };
+    messenger.setMockMethodCallHandler(const MethodChannel('FlutterWebRTC.Method'), (c) async {
+      switch (c.method) {
+        case 'createVideoRenderer':
+          return {'textureId': 7};
+        case 'createPeerConnection':
+          return {'peerConnectionId': 'pc'};
+        case 'addTransceiver':
+          return {
+            'transceiverId': 't',
+            'direction': 'recvonly',
+            'mid': '',
+            'sender': {'senderId': 's', 'track': {}, 'rtpParameters': params, 'ownsTrack': false},
+            'receiver': {'receiverId': 'r', 'track': {}, 'rtpParameters': params},
+          };
+        case 'createOffer' || 'getLocalDescription':
+          return {'sdp': 'v=0', 'type': 'offer'};
+        case 'setRemoteDescription':
+          offers++;
+          void send(String event, String state) => messenger.handlePlatformMessage(
+            'FlutterWebRTC/peerConnectionEventpc',
+            const StandardMethodCodec().encodeSuccessEnvelope({'event': event, 'state': state}),
+            (_) {},
+          );
+          send('peerConnectionState', 'connected');
+        case 'getStats':
+          return {
+            'stats': [
+              {
+                'id': 'v',
+                'type': 'inbound-rtp',
+                'timestamp': 0.0,
+                'values': {'kind': 'video', 'bytesReceived': 90000, 'framesDecoded': frames},
+              },
+            ],
+          };
+      }
+      return null;
+    });
+    for (final c in ['FlutterWebRTC/peerConnectionEventpc', 'FlutterWebRTC/Texture7']) {
+      messenger.setMockStreamHandler(EventChannel(c), MockStreamHandler.inline(onListen: (_, _) {}));
+    }
+    core.expired = false;
+    VideoPlayerPlatform.instance = _Player();
+    Future<void> open(String stream) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LivePlayerScreen(
+            key: UniqueKey(),
+            server: _server,
+            camera: CameraView(name: 'rue', label: 'Rue', stream: stream, labels: [], zones: [], streams: []),
+          ),
+        ),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      for (var i = 0; i < 100; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await open('large');
+    expect(find.text('Direct · MP4'), findsOneWidget, reason: 'un écran noir n\'est pas un direct');
+    expect(offers, 1);
+    await open('large');
+    expect(find.text('Direct · MP4'), findsOneWidget);
+    expect(offers, 1, reason: 'le flux qui ne se décode pas n\'est pas retenté');
+
+    frames = 12;
+    await open('normal');
+    expect(find.text('Direct'), findsOneWidget, reason: 'WebRTC gardé dès qu\'une image arrive');
     await tester.pumpWidget(const SizedBox());
   });
 
