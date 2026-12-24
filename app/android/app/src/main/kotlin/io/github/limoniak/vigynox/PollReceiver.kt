@@ -21,10 +21,10 @@ class PollReceiver : BroadcastReceiver() {
         /** Réveil par Google : lecture de secours, pour ce que Frigate n'envoie pas (détections, alertes rapprochées). */
         private const val BACKUP = 15
 
-        /** Minutes entre deux lectures ; 0 : connexion permanente, y compris tant que Google n'a pas fait ses preuves. */
+        /** Minutes entre deux lectures ; 0 : connexion permanente. Google n'a pas fait ses preuves : chaque minute. */
         fun minutes(pref: String?, interactive: Boolean, plugged: Boolean, pushReady: () -> Boolean): Int = when {
             interactive || plugged -> 0
-            pref == PushReceiver.MODE -> if (pushReady()) BACKUP else 0
+            pref == PushReceiver.MODE -> if (pushReady()) BACKUP else 1
             else -> pref?.toIntOrNull()?.coerceIn(0, 10) ?: 0
         }
 
@@ -39,7 +39,7 @@ class PollReceiver : BroadcastReceiver() {
                     // La prochaine lecture est prévue avant celle-ci, quoi qu'il arrive.
                     if (WatchService.isRunning() && apply(ctx)) {
                         NativeCore.poll()
-                        // Alerte passée sans réveil de Google : retour à la connexion permanente.
+                        // Alerte passée sans réveil de Google : retour à une lecture par minute.
                         if (WatchService.isRunning()) apply(ctx)
                     }
                 } finally {

@@ -393,7 +393,7 @@ class _WatchState extends State<_Watch> {
               title: 'Alertes en veille',
               subtitle: switch (uiPrefs['pollMinutes']) {
                 null => 'Immédiates, écran éteint aussi. Consomme le plus de batterie.',
-                'google' => 'Écran éteint et non branché : réveil par Google. Sinon, connexion directe.',
+                'google' => 'Écran éteint et non branché : réveil par Google, ou lecture chaque minute s\'il ne répond pas. Sinon, immédiates.',
                 final m =>
                   'Écran éteint et non branché : lues ${m == '1' ? 'chaque minute' : 'toutes les $m min'}. Sinon, immédiates.',
               },

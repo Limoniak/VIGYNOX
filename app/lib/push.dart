@@ -145,12 +145,12 @@ class _PushScreenState extends State<PushScreen> {
       PushView(:final error?) => (Icons.error_outline, error),
       PushView(registered: true, last: > 0) => (
         Icons.sync_problem,
-        'Une alerte est arrivée sans réveil. La connexion permanente a repris, jusqu\'au prochain réveil réussi.',
+        'Une alerte est arrivée sans réveil. L\'app lit les alertes chaque minute, jusqu\'au prochain réveil réussi.',
       ),
       PushView(registered: true) => (
         Icons.restart_alt,
         'Téléphone inscrit. Redémarrez Frigate pour qu\'il le prenne en compte, puis essayez. '
-            'D\'ici là, la connexion permanente reste active.',
+            'D\'ici là, l\'app lit les alertes chaque minute.',
       ),
       _ when _late => (Icons.error_outline, 'Pas de réponse. Vérifiez la connexion, puis réessayez.'),
       _ => (Icons.hourglass_empty, 'Inscription en cours…'),

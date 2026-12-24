@@ -106,7 +106,7 @@ Rien n'est changé sans confirmation ; le réglage est écrit dans Frigate et ap
   Google voit quand une alerte arrive, jamais son contenu : la clé qui le déchiffrerait est jetée à l'inscription.
   - Dans Frigate : notifications activées pour toutes les caméras, avec une adresse e-mail (transmise à Google), et un redémarrage après
     l'inscription, car Frigate 0.18 ne lit les nouveaux appareils qu'à son démarrage. L'écran « Alertes par Google » le propose.
-  - La connexion permanente ne se ferme qu'après un réveil réellement reçu, et revient si une alerte arrive sans réveil.
+  - Tant qu'aucun réveil n'est réellement arrivé, ou si une alerte arrive sans réveil, les alertes sont lues chaque minute.
   - Frigate n'envoie que les alertes, pas les détections ni les alertes très rapprochées : lecture de secours toutes les 15 min environ.
   - Un essai sans réveil affiche sa cause : compte absent des utilisateurs de Frigate (il répond « enregistré » sans rien garder), compte
     non administrateur, Frigate pas redémarré, ou échec d'envoi lu dans son journal.

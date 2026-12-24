@@ -15,8 +15,8 @@ class PollChoiceTest {
     }
 
     @Test
-    fun googleKeepsTheConnectionUntilItHasProvenItself() {
-        assertEquals(0, PollReceiver.minutes("google", interactive = false, plugged = false) { false })
+    fun googleIsReadEveryMinuteUntilItHasProvenItself() {
+        assertEquals(1, PollReceiver.minutes("google", interactive = false, plugged = false) { false })
         assertEquals(15, PollReceiver.minutes("google", interactive = false, plugged = false) { true })
         assertEquals(0, PollReceiver.minutes("google", interactive = true, plugged = false) { true })
         assertEquals(0, PollReceiver.minutes("google", interactive = false, plugged = true) { true })

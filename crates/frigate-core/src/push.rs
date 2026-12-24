@@ -138,7 +138,7 @@ impl Core {
         Ok(out)
     }
 
-    /// Tous les serveurs réveillent bien ce téléphone : la connexion permanente peut se fermer.
+    /// Tous les serveurs réveillent bien ce téléphone : la lecture chaque minute peut s'espacer.
     pub async fn push_ready(&self) -> bool {
         self.push_states().await.is_ok_and(|s| !s.is_empty() && s.iter().all(|(_, st)| st.ok))
     }
@@ -239,7 +239,7 @@ impl Core {
         conn.ws_send("notification_test", "").await
     }
 
-    /// Essai sans réveil : la connexion permanente reprend, et la cause trouvée est gardée pour l'écran.
+    /// Essai sans réveil : la lecture chaque minute reprend, et la cause trouvée est gardée pour l'écran.
     pub async fn push_diagnose(&self, id: i64) -> Result<(), Error> {
         let conn = self.conn(id)?;
         let since = self.store.push(id).await?.since;

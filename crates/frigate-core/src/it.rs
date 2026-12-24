@@ -1406,7 +1406,7 @@ async fn real_frigate_live_stream_keeps_going() {
     assert!(start.elapsed().as_secs() >= 45, "direct terminé tout seul");
 }
 
-/// Réveil par Google : la connexion permanente ne se ferme qu'après un vrai réveil, et revient si une alerte passe sans.
+/// Réveil par Google : la lecture chaque minute ne s'espace qu'après un vrai réveil, et revient si une alerte passe sans.
 #[tokio::test]
 async fn account_wins_over_the_web_page_session_and_sees_role_changes() {
     use wiremock::matchers::header;
